@@ -7,7 +7,10 @@ import {
 
 export default [
   // Whatever needs a person is in here. The four below need nobody, and a test names them.
-  layout("routes/signed-in.tsx", [index("routes/home.tsx")]),
+  layout("routes/signed-in.tsx", [
+    index("routes/home.tsx"),
+    route("preferences/amounts", "routes/preferences.amounts.tsx"),
+  ]),
   route("auth/sign-in", "routes/auth.sign-in.tsx"),
   route("auth/callback", "routes/auth.callback.tsx"),
   route("auth/sign-out", "routes/auth.sign-out.tsx"),

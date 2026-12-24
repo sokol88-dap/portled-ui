@@ -89,9 +89,13 @@ async function errorsOf(own: Server): Promise<Record<string, unknown>[]> {
   return (await logOf(own)).filter(({ event }) => event === "error.unhandled");
 }
 
+/** How often portled-api was asked who somebody is. The page asks for more. */
+const timesAskedWho = ({ subject }: Person) =>
+  api.requests(subject).filter(({ call }) => call === "GET /auth/me").length;
+
 function greets(visit: Visit, { name }: Person): void {
   expect(visit.status).toBe(200);
-  expect(visit.body).toContain(text("home.greeting", { name: name ?? "" }));
+  expect(visit.body).toContain(text("frame.person", { name: name ?? "" }));
 }
 
 /** A page of ours, and neither a session nor a redirect. */
@@ -153,9 +157,10 @@ describe("the whole way", () => {
       state: expect.stringMatching(/^[\w-]+\.first\.[\w-]{43}$/) as string,
       nonce: expect.stringMatching(/^[\w-]{43}$/) as string,
     });
-    expect(api.requests(person.subject)).toMatchObject([
-      { call: "GET /auth/me" },
-    ]);
+    expect(api.requests(person.subject)[0]).toMatchObject({
+      call: "GET /auth/me",
+    });
+    expect(timesAskedWho(person)).toBe(1);
   });
 
   test("sets two cookies, for this browser alone", async () => {
@@ -202,7 +207,7 @@ describe("the whole way", () => {
 
     expect(page.status).toBe(200);
     expect(page.body).not.toContain("undefined");
-    expect(page.body).not.toContain(text("home.greeting", { name: "" }).trim());
+    expect(page.body).not.toContain(text("frame.person", { name: "" }).trim());
   });
 
   test("a second sign-in of the same browser ends the session before", async () => {
@@ -570,7 +575,7 @@ test("a ledger that comes back is asked who it is, once", async () => {
 
   greets(await visitor.open("/"), person);
   greets(await visitor.open("/"), person);
-  expect(api.requests(person.subject)).toHaveLength(1);
+  expect(timesAskedWho(person)).toBe(1);
 });
 
 test("a session outlives its access token", async () => {

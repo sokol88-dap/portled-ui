@@ -40,13 +40,13 @@ A directory exists only once a step puts code in it.
 | `app/root.tsx` | The document, its stylesheets and the error pages. Nothing about a person: it is rendered for a `404` too, where no middleware runs. | `components`, `text`, `amounts`, `dates`, `styles` |
 | `app/routes.ts` | Every route, written out. The [specimen](#the-specimen) is there only in its own build. | — |
 | `app/entry.server.tsx`, `app/entry.client.tsx` | Rendering with the nonce, and hydration. The second also listens for a [signing out](#ending) in another tab. | What a route may, but `app/entry.client.tsx` nothing of `app/.server` |
-| `app/context.ts` | The React Router contexts: the nonce, the request ID, the [caller](#the-caller). | types |
+| `app/context.ts` | The React Router contexts: the nonce, the request ID, the [caller](#the-caller), the [chosen date and currency](#the-chosen-date-and-currency). | types |
 | `app/routes/` | Route modules: `loader`, `action`, `middleware`, `meta` and the screen. Thin. | `app/context.ts`, everything below |
-| `app/components/` | Components that several screens use, each with its CSS Module, `<Amount>` and `<BusinessDate>` among them. | `text`, `amounts`, `dates`, `view` |
+| `app/components/` | Components that several screens use, each with its CSS Module, `<Amount>`, `<BusinessDate>` and `<HowKnown>` among them, and `<Frame>`, what stands around every screen of a signed-in person. | `text`, `amounts`, `dates`, `view` |
 | `app/styles/` | `tokens.css`, every colour, size and space, and `base.css`, the look of native elements ([ADR-0004](decisions/0004-native-elements-and-css-modules.md)). Only `app/root.tsx` imports them. | nothing of the app |
 | `app/text/` | `en.ts`, the catalog of all text, and `text.ts`, which reads it: `text()` and `<Text>`. `codes.ts` has the sentence for each code of the API: `reasonText`, `failureText` and `issueText`. `specimen.ts` is the catalog of the specimen, because `en.ts` ships. | nothing of the app |
 | `app/amounts/`, `app/dates/` | Decimal strings, business dates and moments: their types and format, and `AmountsHidden`, the context that says whether amounts are hidden ([ADR-0005](decisions/0005-amounts-and-dates-are-strings.md)). | `text` |
-| `app/view/` | The chosen date and currency: reading them from the address, `ViewLink`, `viewPath`. | `dates`, `text` |
+| `app/view/` | The chosen date and currency: `readView` reads them from the address, `shownDay` says which day is shown, `ViewLink` and `viewPath` keep them on the way to another screen, and `changedView` changes them on this one. | `dates`, `text` |
 | `app/forms/` | What every form shares: fields, refusals, drafts, the key ([ADR-0008](decisions/0008-forms-keep-their-key-and-their-text.md)). Also the forms of one kind of operation, and the button to sign out, because it clears the drafts. | `text`, `amounts`, `dates`, `view`, `components` |
 | `app/pdf/` | The PDF page ([ADR-0009](decisions/0009-pdf-pages-on-a-canvas.md)). The only place that turns a string into a number to draw with. | `components` |
 | `app/contract/api.ts` | Types generated from the contract file ([ADR-0002](decisions/0002-types-from-the-contract-by-our-own-script.md)). Never edited. | The types of `amounts` and `dates`, and nothing else |
@@ -139,6 +139,8 @@ A loader gets `context.get(callerContext)`, a `Caller`:
 | `person` | The `id` that `GET /auth/me` gave, and the name from the ID token. The token also holds the email address and the user name, which nobody reads, keeps or logs. |
 
 It has no token, and nothing on it can return one.
+
+A call of `api` that ends in `SessionEnded` ends the session and sends the browser to sign in, whichever route made it. The middleware of the layout sees to that, so no loader or action handles it.
 
 ### What a page may ask for
 
@@ -251,7 +253,7 @@ What a call can end in:
 | `ApiUnreachable`, for a read | No connection, a lost one, a time limit, any other `5xx`, or an answer that makes no sense, such as a redirect or a success that isn't JSON. The API answers `500` while PostgreSQL is down. | The ledger can't be reached |
 | `ApiUnreachable`, for a change | No connection was made. **Nothing was sent.** | The ledger can't be reached. Nothing was saved. |
 | `OutcomeUnknown`, for a change only | The request was sent and no whole answer came, or one that is neither a success nor a refusal: any `5xx` but a `503` with a reason, a redirect, a success that isn't JSON. The API's `internal_server_error` says nothing about what was saved, so it counts here. | It isn't known whether this was saved. |
-| `SessionEnded` | A second `401`, or no token can be had | To sign-in |
+| `SessionEnded` | A second `401`, or no token can be had | To sign-in, by [the caller](#the-caller) itself |
 | `NoTokenNow`, for both | There is no token now, because Keycloak can't be reached. **Nothing was saved**, and the session stays. The session throws it, and the client passes it on: the ledger wasn't asked, or had refused with `401`. | Signing in isn't possible now |
 
 - **A change doesn't get `request.signal`.** The browser aborts a request when a person moves on, and passing that on would turn a cancelled navigation into an unknown outcome. Reads and downloads do get it. A read that ends this way ends with the signal's own reason and with none of the results above.
@@ -274,6 +276,8 @@ In production an `Error` reaches an `ErrorBoundary` without its class and its fi
 | `ApiRefused` | `{problem: "refused", reason, retryAfter}` with the API's status. `retryAfter` is the header `Retry-After` if it is a whole number of seconds, and otherwise `null`. | For `403` "No access" with the reason, and the button to sign out. Otherwise the reason, the time to wait if there is one, and Try again. |
 | `NoTokenNow` | `{problem: "sign_in_unavailable"}`, `503` | Signing in isn't possible now, and Try again |
 | Anything else | The error as it is | The general error page |
+
+**The error page stands in the frame**, so the date, the navigation and signing out stay. There is no frame around "No access", because there is nowhere to go. If the middleware itself fails, nothing is known of the person yet, and the frame has only the navigation and the button to sign out.
 
 Nothing else of the API's answer gets on. `handleError` isn't called for the first three: the lines `api.request` and `session.renewed` say why.
 
@@ -315,17 +319,28 @@ What an action answers, `FormAnswer` in `app/forms/answer.ts`, has one of four s
 
 The API's today is the current date in UTC, and so is the interface's. East of Greenwich a person's day begins earlier.
 - Without a chosen date, the screens show today in UTC, and forms start with it.
-- After hydration the browser compares its own calendar day with it. If they differ, a line at the date control says, for example, "Where you are it is already 25 Dec. This shows 24 Dec, today in UTC", with a button that chooses the local day.
+- After hydration the browser compares its own calendar day with it, as long as no date is chosen. If they differ, a line at the date control says, for example, "Where you are it is already 25 Dec 2026. This shows 24 Dec 2026, today in UTC", or in the west "it is still 23 Dec 2026", with a link that chooses the local day.
+- The middleware of the layout asks for today once for each request, so that the frame and the screen in it have the same one at midnight too.
 - No date field has a maximum. An entry dated after the chosen date is saved, and the message says that it isn't counted there yet, with a link to its day.
 - A timestamp, such as when a file was uploaded, is a moment and not a business date. It is rendered in UTC, which it names, and changes to the browser's zone after hydration.
 
 ### The chosen date and currency
 
-They live in the address, as `on=2026-10-31` and `in=USD`, on every screen that shows amounts. Links between those screens keep them. Without `on` the date is today, and stays today tomorrow. Without `in` the currency is the saved display currency. A date that no calendar has is refused beside the control, and no amounts are shown.
+They live in the address, as `on=2026-10-31` and `in=USD`, on every screen that shows amounts. Links between those screens keep them. Without `on` the date is today, and stays today tomorrow. Without `in` the currency is the saved display currency. A date that no calendar has is refused beside the control, and no amounts are shown: the ledger isn't asked for any.
+
+- **The middleware of the layout reads the address**, once for each request, into `viewContext`. A loader takes the day from there.
+- **Both are chosen in one form of the frame** and take effect with its button or with Enter. A date field reports a change for each part that is typed, and on the way to 2026 the year 0002 is a date too, so nothing happens at a change. The form works before the page is hydrated as well. What is chosen is in its controls alone: a choice from before the hydration, or one that the browser brings back with the page, counts, and React knows of neither.
+- Today and the saved display currency aren't written into the address when they are chosen, so that they are still that tomorrow. If midnight in UTC has passed since the page was loaded, a day that is picked is written down, also the one that was today then. A choice of the currency alone still writes no day. An empty `on` or `in` counts as none.
+- **The currencies to choose from** are the person's own, by code: the three of their settings, and each that an account has ever listed, for which the API has a fiat asset. Step 2.1 adds the others.
+- An `in` that isn't three capital letters is refused beside the control. No quantity depends on the currency, so holdings are shown all the same. Another code that isn't the person's own counts as chosen: only the API's list knows which codes exist.
+- If the ledger doesn't give the settings, the frame stands without the currencies to choose from.
 
 ### Hidden amounts
 
 - The cookie `portled_ui_amounts` keeps the choice, so the server's first rendering already follows it, also after a restart and before a sign-in.
+- The button in the frame posts `amounts=hidden` or `amounts=shown` to `/preferences/amounts?return_to=<path>`, and the answer leads back to that path. The browser stays on the page while it asks, so the page keeps its address, its place and the focus, and its address also if the request fails. `return_to` goes through the same check as that of a [sign-in](#signing-in).
+- If the session is gone when the button is pressed, the browser comes back from the sign-in with a `GET`. That leads back to the page and changes nothing, because any site can link to it. The person presses the button again.
+- Only a request for a whole document can end on that address, and only if it fails, as after such a sign-in or without a script. It shows the layout's error page. Try again leads back to the page, and the navigation takes `on` and `in` from `return_to`, and nothing else.
 - While amounts are hidden, `<Amount>` renders dots and the words "amount hidden" for assistive technology. The amount is in no attribute and no title. Excerpts and PDF pages are covered too, because they hold amounts.
 - Market prices and rates stay visible: they say nothing about the person.
 - Page titles never contain an amount, hidden or not.

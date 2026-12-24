@@ -27,6 +27,6 @@ test("an unknown address says so, and leads back", async ({ page, person }) => {
   await page.getByRole("link", { name: text("error.start") }).click();
   await expect(page).toHaveURL("/");
   await expect(
-    page.getByRole("heading", { level: 1, name: text("app.name") }),
+    page.getByRole("heading", { level: 1, name: text("assets.title") }),
   ).toBeFocused();
 });

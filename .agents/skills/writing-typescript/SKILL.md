@@ -21,7 +21,7 @@ The linter and the compiler enforce the general rules ([ADR-0003](../../../docs/
 
 - No arithmetic, no comparison of size, no conversion. The linter knows `Number()` and `parseFloat`. It doesn't know `a < b`, `a - b` after a cast, `sort()` on amounts, or `reduce` to a total. Don't write those either.
 - Whether an amount is zero or negative: `isZero`, `isNegative`. Whether two are equal: `same`, because `"5"` and `"5.00"` are.
-- Never `new Date("2026-10-31")`. Use the functions of `app/dates/`. "Today" is `todayInUtc()`, on the server only, and is passed down. A moment of the API is a `Timestamp`, and `now()` makes one.
+- Never `new Date("2026-10-31")`. Use the functions of `app/dates/`. "Today" is `todayInUtc()`, on the server only, and is passed down. The one exception is an event handler in the browser that asks whether the day it was given is over, as in `<Frame>`: a page can be open past midnight. Never while rendering. A moment of the API is a `Timestamp`, and `now()` makes one.
 
 ## Functions and modules
 

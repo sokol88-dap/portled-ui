@@ -66,6 +66,7 @@ Words of the ledger mean what portled-api's [glossary](https://github.com/sokol8
 | **Record** | On the screen, what a person does with a reviewed statement. The API's commit. |
 | **Chosen date** | The day at whose end everything on the screen is shown, `on` in the address. A business date, without a time zone. |
 | **Chosen currency** | The currency in which values are shown, `in` in the address. |
+| **Frame** | What stands around every screen of a signed-in person: the navigation, the chosen date and currency, hiding amounts, their name, and signing out. |
 | **Gate** | What every request passes before React Router sees it: request ID, headers, `Host`, `Origin`. |
 | **Caller** | The signed-in person, as a loader or action sees them: their name, their ID and the API bound to their session. Never a token. |
 | **Draft** | What a person typed into a form and hasn't saved, with the form's key, in the tab's `sessionStorage`. |

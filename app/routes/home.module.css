@@ -1,0 +1,9 @@
+/* A fact, and no warning. */
+.quiet {
+  color: var(--text-quiet);
+}
+
+/* The name of an asset can be long. A number beside it keeps its digits together. */
+.unit {
+  overflow-wrap: anywhere;
+}

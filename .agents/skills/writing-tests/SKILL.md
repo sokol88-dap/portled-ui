@@ -45,7 +45,7 @@ Take `test` from `tests/browser/test.ts`, which starts the server, and `open` an
 ## Write it well
 
 - Name the behaviour: `keeps the typed amount when the ledger refuses it`.
-- Prepare only what the test is about, on top of `portfolio()`. Say each answer of the API in the test, so that a reader sees where a number comes from.
+- Prepare only what the test is about, on top of `portfolio()`, and give it to the person with `holds(api, person, …)`. A new person has nothing recorded. Say each answer of the API in the test, so that a reader sees where a number comes from.
 - Look things up by role and name, with texts from the catalog.
 - Assert what a person sees **and** what the API got: `api.requests(person)`.
 - Failures are the main part here. For each call a screen makes: refused, unreachable, outcome unknown where it changes something.

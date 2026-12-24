@@ -8,6 +8,7 @@ import {
   daysBetween,
   formatDate,
   isCalendarDate,
+  todayHere,
   todayInUtc,
 } from "../../app/dates/business-date";
 import { formatMoment, now, type Timestamp } from "../../app/dates/timestamp";
@@ -113,6 +114,32 @@ test.each([
 ])("at %s today is %s", (moment, today) => {
   vi.useFakeTimers({ now: new Date(moment) });
   expect(todayInUtc()).toBe(today);
+});
+
+test("the machine's own calendar has another day than UTC, or the same", () => {
+  // At the first moment a day has begun in the east, and at the second one hasn't yet in the west.
+  const days = ["2026-10-31T10:30:00Z", "2026-10-31T02:30:00Z"].map(
+    (moment) => {
+      vi.useFakeTimers({ now: new Date(moment) });
+      return todayHere();
+    },
+  );
+  const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+  const EXPECTED: Record<string, string[]> = {
+    UTC: ["2026-10-31", "2026-10-31"],
+    "Pacific/Kiritimati": ["2026-11-01", "2026-10-31"],
+    "America/Los_Angeles": ["2026-10-31", "2026-10-30"],
+  };
+  const expected = EXPECTED[timeZone];
+  // The run in the machine's own zone promises none, and only the form can be told.
+  if (expected === undefined) expect(days.every(isCalendarDate)).toBe(true);
+  else expect(days).toEqual(expected);
+});
+
+test("a day and a month of one digit are written with two", () => {
+  // Noon, so that it is the 5th in most zones, and the 4th or the 6th in the others.
+  vi.useFakeTimers({ now: new Date("2026-01-05T12:00:00Z") });
+  expect(todayHere()).toMatch(/^2026-01-0[456]$/);
 });
 
 /** As the API sends it. */

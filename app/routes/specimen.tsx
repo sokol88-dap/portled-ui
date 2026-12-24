@@ -14,6 +14,8 @@ import { Choice } from "../components/choice";
 import { DateField } from "../components/date-field";
 import { Dialog } from "../components/dialog";
 import { DocumentText } from "../components/document-text";
+import { Frame } from "../components/frame";
+import { HowKnown } from "../components/how-known";
 import { Message } from "../components/message";
 import { Page } from "../components/page";
 import { SelectField } from "../components/select-field";
@@ -36,6 +38,7 @@ const UPLOADED = "2026-12-22T21:15:30.123456Z" as Moment;
 const SENT = day("2026-10-02");
 const FIRST = day("2026-10-01");
 const CHOSEN = day("2026-10-31");
+const EARLIER = day("2026-09-30");
 
 const LONG_NAME = caption("specimen.long_name");
 const LONG_AMOUNT = amount("12345678901234567890.123456789012345678");
@@ -48,6 +51,18 @@ function day(written: string): Day {
   if (!isCalendarDate(written)) throw new Error("The calendar has no such day");
   return written;
 }
+
+/** Its other states depend on the address and the clock, and are in tests/browser/frame.spec.ts. */
+const FRAME = {
+  name: LONG_NAME,
+  view: {
+    today: SENT,
+    on: CHOSEN,
+    in: "GEL",
+    refused: { on: false, in: false },
+  },
+  currencies: { display: "USD", own: ["GEL", "USD"] },
+};
 
 /** Has nothing to say. With it a navigation asks the server, and fails if there is no answer. */
 export function loader() {
@@ -63,23 +78,29 @@ export default function Specimen() {
   const hidden = query.get("amounts") === "hidden";
   return (
     <AmountsHidden value={hidden}>
-      <Page title={caption("specimen.title")}>
-        <div>
-          <LinkButton to={hidden ? "/specimen" : "/specimen?amounts=hidden"}>
-            {caption(hidden ? "specimen.show" : "specimen.hide")}
-          </LinkButton>
-        </div>
-        <Buttons />
-        <Fields />
-        <Messages />
-        <Holdings />
-        <Amounts />
-        <Section title={caption("document.heading")}>
-          <DocumentText>{EXCERPT}</DocumentText>
-          <DocumentText>{"x".repeat(4000)}</DocumentText>
-          <DocumentText>{""}</DocumentText>
-        </Section>
-      </Page>
+      <Frame
+        data={{ ...FRAME, amountsHidden: hidden }}
+        signOut={<SignOutButton />}
+      >
+        <Page title={caption("specimen.title")}>
+          <div>
+            <LinkButton to={hidden ? "/specimen" : "/specimen?amounts=hidden"}>
+              {caption(hidden ? "specimen.show" : "specimen.hide")}
+            </LinkButton>
+          </div>
+          <Buttons />
+          <Fields />
+          <Messages />
+          <Holdings />
+          <Amounts />
+          <Known />
+          <Section title={caption("document.heading")}>
+            <DocumentText>{EXCERPT}</DocumentText>
+            <DocumentText>{"x".repeat(4000)}</DocumentText>
+            <DocumentText>{""}</DocumentText>
+          </Section>
+        </Page>
+      </Frame>
     </AmountsHidden>
   );
 }
@@ -364,6 +385,29 @@ function Amounts() {
       <p>
         {caption("amounts.moment")} <Timestamp moment={UPLOADED} />
       </p>
+    </Section>
+  );
+}
+
+function Known() {
+  const states = [
+    ["anchored", CHOSEN],
+    ["anchored", null],
+    ["anchored", EARLIER],
+    ["unanchored", null],
+    ["before_first_anchor", null],
+    // What a newer ledger may say.
+    ["estimated", null],
+  ] as const;
+  return (
+    <Section title={caption("known.heading")}>
+      <ul>
+        {states.map(([history, observedOn]) => (
+          <li key={`${history} ${observedOn ?? ""}`}>
+            <HowKnown history={history} observedOn={observedOn} on={CHOSEN} />
+          </li>
+        ))}
+      </ul>
     </Section>
   );
 }

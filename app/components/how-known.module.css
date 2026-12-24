@@ -1,0 +1,4 @@
+/* A fact, and no warning. */
+.known {
+  color: var(--text-quiet);
+}

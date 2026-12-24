@@ -10,9 +10,10 @@ How a request travels is in [architecture.md](../../../docs/architecture.md#the-
 ## Where a route goes
 
 - Add it to `app/routes.ts` by hand, **under the `signed-in` layout**. Only signing in, the callback, signing out and the signed-out page are outside, and a server test names them one by one. The specimen is outside too, and only in a [build of its own](../../../docs/architecture.md#the-specimen).
-- Take the person from `context.get(callerContext)`. Never read a cookie or a session in a route.
+- Take the person from `context.get(callerContext)`, and the day to show from `shownDay(context.get(viewContext))`. It is `null` for a date that no calendar has: then ask the ledger for nothing. Never read a cookie, a session or `on` in a route, and never call `todayInUtc()` there. Only the layout does that, once for each request.
 - **`root.tsx` and its error page show nothing about a person.** Middleware doesn't run for a `404`, but the root is rendered. It does run for a `POST` to a route without an action, before the `405`.
 - **`root.tsx` keeps an `ErrorBoundary` of its own.** React Router's prints the path on the server, and has styles that the policy blocks. Its `meta` gives the error pages their title. It doesn't hear of a page that fails to render in the browser, so the `ErrorBoundary` sets `document.title` too, and gives the old one back. React Router also keeps an `ErrorBoundary` when one failing page follows another, so what belongs to one failure, such as its time, has the `key` of `useLocation()`. `ErrorPage` and `FailurePage` of `app/components/error-page.tsx` do both, so an `ErrorBoundary` of another route shows one of them. Every other route exports a `meta` with a title of its own.
+- **A route under the layout that a browser can open as a document exports a component**, also if its loader and action always redirect. Without a component and an `ErrorBoundary` of its own it answers with data alone, and what the layout's middleware throws is sent as JSON instead of the error page. Its action throws a refusal, `throw data(null, {status: 400})`: after a returned one the loader would run and redirect.
 - **A route sets no header that the gate sets** ([the table](../../../docs/architecture.md#response-headers)). Both would be sent.
 - Protection comes from the middleware of the layout, not from a parent's loader: loaders run in parallel, and a browser can ask for a child's alone. The layout keeps a loader so that its middleware runs on every navigation.
 
@@ -23,13 +24,13 @@ How a request travels is in [architecture.md](../../../docs/architecture.md#the-
 - Use the `url` argument. `request.url` contains `.data` and React Router's own parameters.
 - Pass `request.signal` to reads and downloads.
 - Ask in parallel with `Promise.all`. **What has to fit together comes from one answer.** Figures that have to agree, such as a holding, its value and its statement, never come from two answers: a change may lie between them. If no call gives them together, report that portled-api lacks it. Allowed are names from the catalog, and opening balances set among an account's operations, because each of those rows is right by itself.
-- Throw to leave, with `throw pageFailure(error)` for `ApiUnreachable`, `ApiRefused` and `NoTokenNow` ([what a route throws](../../../docs/architecture.md#what-a-route-throws)). In production an `Error` reaches the layout without its class, and would get the general page. `pageFailure` gives every other error back as it is. Don't catch one to return half a screen.
+- Throw to leave, with `throw pageFailure(error)` for `ApiUnreachable`, `ApiRefused` and `NoTokenNow` ([what a route throws](../../../docs/architecture.md#what-a-route-throws)). In production an `Error` reaches the layout without its class, and would get the general page. `pageFailure` gives every other error back as it is. `SessionEnded` never comes to a route: the caller's `api` leads to sign in instead. Don't catch one to return half a screen.
 
 ## Actions
 
 - One action does one thing. Read the form with the shared form helpers, send the change, answer with a `FormAnswer`. The only further calls are those that `building-forms` asks for, after an unknown outcome or a reused key.
 - **Never pass `request.signal` to a change.** The browser aborts requests when a person moves on, and the change would have an unknown outcome.
-- **After a success an action of a form with a draft returns `saved` with the address to go to.** It never redirects: the shared `Form` has to clear the draft first, and then goes there and replaces the history entry, so that a reload sends nothing. Only an action without a draft, such as signing out or hiding amounts, answers with `redirect`.
+- **After a success an action of a form with a draft returns `saved` with the address to go to.** It never redirects: the shared `Form` has to clear the draft first, and then goes there and replaces the history entry, so that a reload sends nothing. Only an action without a draft, such as signing out or hiding amounts, answers with `redirect`. If it leads back to the page that it was sent from, its form has `navigate={false}` and it answers with `replace`: then the page keeps its address if the request fails, and gets no second entry in the history.
 - **An answer with a `4xx` or `5xx` status doesn't make the loaders run again.** That keeps the form as it is. If the screen has to show new facts, such as a newer revision, the action reads them and returns them.
 - An action of an upload never calls `request.formData()`: that holds the file in memory (`calling-the-api`).
 
@@ -37,7 +38,7 @@ How a request travels is in [architecture.md](../../../docs/architecture.md#the-
 
 - What a person would expect to find again after a reload is in the address: date, currency, grouping, filters, the open item. Not in state.
 - **Links between screens with amounts use `ViewLink`, and the address in `saved` or in a redirect comes from `viewPath`**. Both keep `on` and `in`. A plain `Link` loses the chosen date.
-- Change a search parameter without dropping the others.
+- Change a search parameter without dropping the others: `changedView` does it for the date and the currency.
 - Build paths with `href("/accounts/:accountId", {accountId})`. The compiler then knows them.
 - `return_to`, and every other target that comes from outside, goes through `safeReturnTo`.
 - To another origin, or to a path that answers with a redirect to one, use `redirectDocument`. A download is a plain `<a>`, not a `Link`.

@@ -8,18 +8,25 @@ import {
 } from "react-router";
 
 import { callerApi } from "../.server/api/caller";
+import type { CallerApi } from "../.server/api/client";
 import { me } from "../.server/api/identity";
 import { pageFailure, type PageProblem } from "../.server/api/page-failure";
 import { SessionEnded } from "../.server/api/results";
+import { amountsAreHidden } from "../.server/identity/cookies";
 import { signInPath } from "../.server/identity/return-to";
 import { endSession, sessionOf } from "../.server/identity/sessions";
+import { currenciesOf } from "../.server/screens/frame";
+import { AmountsHidden } from "../amounts/hidden";
 import { LinkButton } from "../components/button";
 import { ErrorPage, errorTitle, FailurePage } from "../components/error-page";
-import { callerContext, requestIdContext } from "../context";
+import { Frame } from "../components/frame";
+import { callerContext, requestIdContext, viewContext } from "../context";
+import { todayInUtc } from "../dates/business-date";
 import { useSigningOutElsewhere } from "../forms/drafts";
 import { SignOutButton } from "../forms/sign-out-button";
 import { reasonText } from "../text/codes";
 import { text } from "../text/text";
+import { readView } from "../view/view";
 import type { Route } from "./+types/signed-in";
 
 export const middleware: Route.MiddlewareFunction[] = [
@@ -47,13 +54,41 @@ export const middleware: Route.MiddlewareFunction[] = [
       }
     }
     const { personId, name } = session;
-    context.set(callerContext, { api, person: { id: personId, name } });
+    context.set(callerContext, {
+      api: leaving(api, () => {
+        endSession(session, requestId);
+        return toSignIn();
+      }),
+      person: { id: personId, name },
+    });
+    context.set(viewContext, readView(url.searchParams, todayInUtc()));
   },
 ];
 
-/** Has nothing to say. With it the middleware runs on each navigation in the browser too. */
-export function loader() {
-  return null;
+/** The same calls. One that the ledger accepts no token for ends the session, and leads to sign in from any route. */
+function leaving(api: CallerApi, leave: () => Response): CallerApi {
+  const failed = (error: unknown): never => {
+    throw error instanceof SessionEnded ? leave() : error;
+  };
+  return {
+    read: (call, sent) => api.read(call, sent).catch(failed),
+    change: (call, sent) => api.change(call, sent).catch(failed),
+  };
+}
+
+/** What the frame shows. With a loader the middleware also runs on each navigation in the browser. */
+export async function loader({ request, context }: Route.LoaderArgs) {
+  const { api, person } = context.get(callerContext);
+  const [currencies, amountsHidden] = await Promise.all([
+    currenciesOf(api, request.signal),
+    amountsAreHidden(request),
+  ]);
+  return {
+    name: person.name,
+    view: context.get(viewContext),
+    currencies,
+    amountsHidden,
+  };
 }
 
 // For the error page alone. Every route below has a title of its own.
@@ -61,13 +96,30 @@ export const meta: Route.MetaFunction = ({ error }) => [
   { title: text("page.title", { page: titleOf(error) }) },
 ];
 
-export default function SignedIn() {
+export default function SignedIn({ loaderData }: Route.ComponentProps) {
   useSigningOutElsewhere();
-  return <Outlet />;
+  return (
+    <AmountsHidden value={loaderData.amountsHidden}>
+      <Frame data={loaderData} signOut={<SignOutButton />}>
+        <Outlet />
+      </Frame>
+    </AmountsHidden>
+  );
 }
 
-export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
+/** The page of the failure in the frame, as far as anything is known for that. */
+export function ErrorBoundary({ error, loaderData }: Route.ErrorBoundaryProps) {
   useSigningOutElsewhere();
+  // There is nothing to go to without access, and the page has the button to sign out.
+  if (isNoAccess(error)) return <Failure error={error} />;
+  return (
+    <Frame data={loaderData} signOut={<SignOutButton />}>
+      <Failure error={error} />
+    </Frame>
+  );
+}
+
+function Failure({ error }: { error: unknown }) {
   const { pathname, search } = useLocation();
   const problem = problemOf(error);
   if (problem === null) return <ErrorPage error={error} />;

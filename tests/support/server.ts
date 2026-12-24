@@ -184,6 +184,7 @@ export interface Question {
   path?: string;
   /** `Host` is the public URL's if it isn't given, and isn't sent if it is `null`. */
   headers?: Record<string, string | null>;
+  body?: string;
   /** Holds connections to use again. */
   agent?: Agent;
 }
@@ -197,7 +198,7 @@ export interface Answer {
 /** One request, on a connection of its own if no agent is given. Unlike `fetch`, it can send any `Host`, method and target. */
 export async function ask(
   { port, publicUrl }: Pick<Server, "port" | "publicUrl">,
-  { method = "GET", path = "/", headers = {}, agent }: Question = {},
+  { method = "GET", path = "/", headers = {}, body, agent }: Question = {},
 ): Promise<Answer> {
   const { host = new URL(publicUrl).host, ...others } = Object.fromEntries(
     Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]),
@@ -223,6 +224,6 @@ export async function ask(
       });
     }, reject);
   });
-  outgoing.end();
+  outgoing.end(body);
   return promise;
 }

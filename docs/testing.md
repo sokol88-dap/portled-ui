@@ -35,7 +35,7 @@ No time zone touches a business date, and a test on one machine can't show that.
 - `startServer(environment)` takes a free port, sets the public URL to match, and resolves once `/health/ready` answers. The process gets what the test gives and nothing of the shell, so a developer's own settings change no result. A test that needs portled-api or Keycloak gives the addresses of its stand-ins. Otherwise they are at a port that `fetch` never opens, so no test reaches a service that runs on this PC. `vitest.config.ts` gives the same ones to the tests that import `app/.server/config.ts`.
 - **A restart.** A test that gives `PORTLED_UI_LISTEN__PORT`, the port of a server that it has stopped, starts that one again at the same address.
 - **A clock that a test moves.** `startServer(environment, MOVING_CLOCK)` and `elevenMinutesLater(server, keycloak)` of `tests/support/moving-clock.ts` end a sign-in and an access token without waiting. The clock of the stand-in moves with the server's. Without it the server would refuse the next ID token as too old, so leave it out only if none follows.
-- `ask(server, {method, path, headers})` sends one request with `node:http`, because `fetch` can't set `Host`. It sends the public URL's `Host` unless the test gives another one, or `null` for none. Each request has a connection of its own, unless the test gives an `agent`.
+- `ask(server, {method, path, headers, body})` sends one request with `node:http`, because `fetch` can't set `Host`. It sends the public URL's `Host` unless the test gives another one, or `null` for none. Each request has a connection of its own, unless the test gives an `agent`.
 - `server.stop()` sends `SIGTERM` and waits for the end. `server.output()` is what the process wrote. **A test of the log stops the server first**: then everything has been written, and there is nothing to wait for. `logOf(server)` does both, and gives the lines.
 - `launch(environment)` is for a start that has to fail. It adds nothing, so a required variable can be missing.
 - Both take `["--specimen"]` as their last argument, for the build of the [specimen](architecture.md#the-specimen).
@@ -47,8 +47,9 @@ A test file starts one server and stops it at its end. A test about the start, t
 `playwright.config.ts` runs `tests/browser/*.spec.ts` in Chromium.
 
 - **`test` comes from `tests/browser/test.ts`**, not from Playwright. It starts a server with its two [stand-ins](#stand-ins) once for each worker, on the build that ships, and a test opens paths on it. After each test it takes back what the test changed at the stand-in for Keycloak, and fails the test for whatever either of them was asked wrongly. `test.use({ specimen: true })` at the top of a file takes the [specimen](architecture.md#the-specimen).
-- **`person`** is a fixture: somebody new, whom portled-api knows and Keycloak signs in without a page. With it `open(page, "/")` signs in by itself.
-- **`open(page, path)`** of `tests/browser/screen.ts` opens a page and waits until React has it. After a bare `page.goto` a click can come too early, and then does nothing.
+- **`person`** is a fixture: somebody new, whom portled-api knows and Keycloak signs in without a page. With it `open(page, "/")` signs in by itself. They have nothing recorded, until the test calls `holds(api, person, portfolio())`.
+- **The browser is in UTC**, as `playwright.config.ts` says, whatever the machine's zone is. Elsewhere the frame has a line about the local day for some hours. A test about it sets `timezoneId` and the clock.
+- **`open(page, path)`** of `tests/browser/screen.ts` opens a page and waits until React has it. After a bare `page.goto` a click can come too early, and then does nothing. `untilHydrated(page)` waits alone, for a page that was opened with the back button, or whose scripts a test has held back.
 - **`checkScreen(page)`** makes the [shared checks](#rules) of the screen as it is at that moment. With a dialog open it walks through the dialog. `screen.spec.ts` proves it on pages that break one rule each.
 - **`markup(page)`** gives the page with its attributes and its title, without the scripts, to search for amounts that have to be hidden.
 - `npm run test:browser` builds the specimen every time, so an old one is never tested. The build that ships comes from `npm run build`.
@@ -83,7 +84,7 @@ They live in `tests/support/`, serve HTTP on a free port, and run in the test's 
 
 - **It speaks JSON only.** Preparing a download throws, and an upload counts as broken, until steps 2.3.1 and 4.1.1 need them.
 - **It doesn't calculate.** If a test needs a balance after an entry, the test says what the balance is.
-- `tests/support/portfolio.ts`, from step 1.3, has one made-up portfolio that fits together: Bank A, Broker C and Broker D, Pension fund P, a wallet, with the amounts of the approved screens. Tests start from it and change what they are about. A step that uses more of the contract adds it there.
+- `tests/support/portfolio.ts` has one made-up portfolio that fits together: Bank A, Broker C and Broker D, Pension fund P, a wallet, and Bank E in Canada, with the amounts of the approved screens. `portfolio()` gives a new one each time. A test changes what it is about, and `holds(api, person, …)` has the stand-in answer with it. `nothing()` is what somebody has who has just come. The holdings are the same for whichever day is asked for. A step that uses more of the contract adds it there.
 
 ### Keycloak
 
@@ -95,7 +96,7 @@ They live in `tests/support/`, serve HTTP on a free port, and run in the test's 
 - As the real one with a dynamic back channel: `issuer`, the authorization, the end-session **and the revocation** endpoint name the public address, the token endpoint and the keys the address that was asked. Both addresses are free ports of `127.0.0.1`. **The public one serves only what a browser opens.** A call to any other path there, such as a revocation that wasn't sent to the back channel, fails the test.
 - An ID token can be signed with a key that isn't among the published ones, `signsWithUnpublishedKey()`, or carry another nonce, `givesNonce(nonce)`. The discovery document can name another issuer, `namesIssuer(issuer)`.
 - **Revoking the refresh token ends the session**, if a test hasn't said with `sharesSession(person)` that another application shares it. Then the end-session endpoint leads straight back. If one shares it, that endpoint shows a page that asks, and only its button ends the session. As long as a session is there, the next sign-in goes through without a password.
-- Tokens are signed with an RSA key made for the run, with `node:crypto`. Lifetimes are set by the test, `tokensLive({access, refresh})`, so nothing waits for five minutes. With `access: 30` a token is due for a renewal and still good. The callback and the first page then renew it already, so count from after the sign-in. `issued()` lists every token, to search answers and logs for them, and `revoked()` those that were revoked.
+- Tokens are signed with an RSA key made for the run, with `node:crypto`. Lifetimes are set by the test, `tokensLive({access, refresh})`, so nothing waits for five minutes. With `access: 30` a token is due for a renewal and still good. The callback, the first page and its calls then renew it already, so count from after the sign-in. `issued()` lists every token, to search answers and logs for them, and `revoked()` those that were revoked.
 - `movesClock(milliseconds)` sets its clock ahead. `reset()` leaves it there, because the server's stays ahead too.
 - Refresh tokens rotate. One used twice ends the session, as in the realm. **`renewals(person)` counts every refresh token that came in**, whatever it got for an answer. A test of a renewal counts them: the pages look the same with twenty renewals.
 - `holdsRenewal()` holds the next refresh token until `release()`, and its `reached` resolves when it has come. `leavesAfterRenewal()` answers the next one, and then nothing listens at the back channel, so the keys can't be fetched.
@@ -105,7 +106,7 @@ They live in `tests/support/`, serve HTTP on a free port, and run in the test's 
 
 `tests/support/visitor.ts` has the people, and a browser for the server layer:
 
-- `newPerson(api, name?)` makes somebody with an ID, a name and an address of their own, and prepares `GET /auth/me` for them. `null` is a person without a name. The test names them to Keycloak: `keycloak.signsIn(person)`.
+- `newPerson(api, name?)` makes somebody with an ID, a name and an address of their own, and prepares `GET /auth/me` and an empty portfolio for them, so every page can be opened. `null` is a person without a name. The test names them to Keycloak: `keycloak.signsIn(person)`.
 - `new Visitor(server)` is a browser without JavaScript. It keeps cookies by host, and `open` and `follow` go one step at a time, so that a test can change something between two redirects. `signIn(path)` goes the whole way through Keycloak and ends at the path. `visits` is everything that it got. `new Visitor(server, agent)` keeps its connections, for a test that asks hundreds of times.
 
 ## Rules

@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import type { Agent } from "node:http";
 
+import { holds, nothing } from "./portfolio";
 import { type Answer, ask, type Server } from "./server";
 import type { StandInApi } from "./stand-in-api";
 import type { KeycloakPerson } from "./stand-in-keycloak";
@@ -13,7 +14,10 @@ export interface Person extends KeycloakPerson {
   id: string;
 }
 
-/** Somebody new, whom portled-api knows. A name of their own, unless the test gives one, or `null` for none. */
+/**
+ * Somebody new, whom portled-api knows and who has nothing recorded yet. A name of their own, unless the test gives one,
+ * or `null` for none.
+ */
 export function newPerson(api: StandInApi, name?: string | null): Person {
   const id = randomUUID();
   const mark = id.slice(0, 8);
@@ -24,6 +28,7 @@ export function newPerson(api: StandInApi, name?: string | null): Person {
     email: `person-${mark}@mail.example`,
   };
   knows(api, person);
+  holds(api, person, nothing());
   return person;
 }
 
@@ -44,6 +49,7 @@ export interface Visit extends Answer {
 interface Asking {
   method?: string;
   headers?: Record<string, string>;
+  body?: string;
 }
 
 interface StoredCookie {
@@ -68,7 +74,7 @@ export class Visitor {
   /** One request, with the cookies that belong to it. A path is one of portled-ui. */
   async open(
     address: string,
-    { method = "GET", headers = {} }: Asking = {},
+    { method = "GET", headers = {}, body }: Asking = {},
   ): Promise<Visit> {
     const url = new URL(address, this.#publicUrl);
     const cookies = [...(this.#cookies.get(url.hostname) ?? [])]
@@ -84,6 +90,7 @@ export class Visitor {
           ...(method !== "GET" && { Origin: this.#publicUrl }),
           ...headers,
         },
+        ...(body !== undefined && { body }),
         ...(this.#agent && { agent: this.#agent }),
       },
     );
