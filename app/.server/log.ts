@@ -3,6 +3,18 @@
 
 import { config, type LogLevel } from "./config";
 
+/** Why a request to portled-api has no whole answer that can be read. */
+export type ApiFailure =
+  /** None was made, so nothing was sent. */
+  | "no_connection"
+  | "connection_lost"
+  /** The time in all was over. */
+  | "time_limit"
+  /** The browser gave up the request for which this was read. */
+  | "cancelled"
+  /** A success that isn't JSON. */
+  | "unreadable";
+
 type LogEvent =
   | {
       event: "http.request";
@@ -15,6 +27,19 @@ type LogEvent =
       duration_ms: number;
     }
   | {
+      event: "api.request";
+      request_id: string;
+      method: string;
+      /** As the contract writes it, so without an ID. */
+      route: string;
+      /** `null` if no answer came. */
+      status: number | null;
+      failure: ApiFailure | null;
+      duration_ms: number;
+      /** The code of the API's refusal. */
+      reason: string | null;
+    }
+  | {
       event: "error.unhandled";
       /** Missing for what ends the process, because no request is known then. */
       request_id?: string;
@@ -25,6 +50,7 @@ type LogEvent =
 
 const LEVEL_OF: Record<LogEvent["event"], LogLevel> = {
   "http.request": "info",
+  "api.request": "info",
   "error.unhandled": "error",
 };
 const RANK: Record<LogLevel, number> = { debug: 0, info: 1, warn: 2, error: 3 };

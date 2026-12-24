@@ -49,7 +49,11 @@ interface ReceivedRequest {
   headers: Record<string, string>;
   /** The parsed JSON, or undefined without a body. */
   body: unknown;
+  /** The client's port, which tells one connection from another. */
+  connection: number | undefined;
 }
+
+type Headers = Readonly<Record<string, string>>;
 
 /** What a request that is being held up lets the test wait for. */
 interface Held {
@@ -63,27 +67,31 @@ interface Person {
     call: C,
     body: Success<C> | ((request: ReceivedRequest) => Success<C>),
   ): void;
-  /** An error envelope. `details` are the other fields of the contract's ErrorDetail. */
+  /** An error envelope. `details` are the other fields of the contract's ErrorDetail, and `headers` what it lacks. */
   refuses<C extends Call>(
     call: C,
     status: RefusalStatus<C>,
     reason: ErrorReason,
     details?: Partial<Omit<ErrorDetail, "reason" | "message">>,
+    headers?: Headers,
   ): void;
+  /** An answer outside the contract, such as a proxy's 502. It is sent as it is, and nothing checks it. */
+  sends(call: Call, status: number, body: string, headers?: Headers): void;
 }
 
 /** What the next request of a call meets. */
 interface Obstacle {
   call: Call;
-  kind: "hang" | "close" | "hold";
+  kind: "hang" | "close" | "hold" | "cut";
   reach: () => void;
   released: Promise<void>;
 }
 
-/** What a person gets for a call: the status, and the JSON for a request. */
+/** What a person gets for a call. */
 interface Prepared {
   status: number;
-  json: (request: ReceivedRequest) => string;
+  headers?: Headers;
+  body: (request: ReceivedRequest) => string;
 }
 
 interface Schema {
@@ -199,7 +207,7 @@ export class StandInApi {
         );
         prepare(call, prepared(route, Number(status), body));
       },
-      refuses: (call, status, reason, details) => {
+      refuses: (call, status, reason, details, headers = {}) => {
         const envelope: ErrorEnvelope = {
           error: {
             reason,
@@ -208,7 +216,11 @@ export class StandInApi {
             ...details,
           },
         };
-        prepare(call, prepared(routeOf(call), Number(status), envelope));
+        const refusal = prepared(routeOf(call), Number(status), envelope);
+        prepare(call, { ...refusal, headers });
+      },
+      sends: (call, status, body, headers = {}) => {
+        prepare(call, { status, headers, body: () => body });
       },
     };
   }
@@ -245,6 +257,11 @@ export class StandInApi {
   /** The next request of the call gets its status, its headers and the start of its body. The rest waits for `release`. */
   holdBody(call: Call): Held & { release(): void } {
     return this.#hinder(call, "hold");
+  }
+
+  /** The next request of the call gets its status, its headers and the start of its body. Then its connection closes. */
+  cutBody(call: Call): Held {
+    return this.#hinder(call, "cut");
   }
 
   /** Throws an error that names everything that broke the contract since the last check, and forgets it. */
@@ -311,6 +328,7 @@ export class StandInApi {
           query: checkedQuery(route, new URLSearchParams(query.join("?"))),
           headers: checkedHeaders(route, request.headers),
           body: checkedBody(route, request.headers["content-type"], content),
+          connection: request.socket.remotePort,
         };
         const requests = this.#requests.get(person) ?? [];
         this.#requests.set(person, [...requests, received]);
@@ -326,14 +344,24 @@ export class StandInApi {
       const answer = this.#prepared.get(person)?.get(route.call);
       if (answer === undefined)
         throw new Error(`the test prepared no answer for ${person}`);
-      let body = Buffer.from(answer.json(received));
+      let body = Buffer.from(answer.body(received));
       response.writeHead(answer.status, {
         "content-type": JSON_TYPE,
+        ...answer.headers,
         "content-length": body.length,
       });
       if (obstacle !== undefined) {
         const half = Math.ceil(body.length / 2);
-        response.write(body.subarray(0, half));
+        // It has left once this resolves, so closing the connection can't take it back.
+        await new Promise<void>((resolve) => {
+          response.write(body.subarray(0, half), () => {
+            resolve();
+          });
+        });
+        if (obstacle.kind === "cut") {
+          request.socket.destroy();
+          return;
+        }
         await obstacle.released;
         body = body.subarray(half);
       }
@@ -353,11 +381,11 @@ function prepared(route: Route, status: number, body: unknown): Prepared {
   if (typeof body === "function") {
     // `answers` takes no other function.
     const give = body as (request: ReceivedRequest) => unknown;
-    return { status, json: (request) => jsonOf(route, status, give(request)) };
+    return { status, body: (request) => jsonOf(route, status, give(request)) };
   }
   try {
     const json = jsonOf(route, status, body);
-    return { status, json: () => json };
+    return { status, body: () => json };
   } catch (error) {
     throw new Error(`${route.call}: ${messageOf(error)}`, { cause: error });
   }

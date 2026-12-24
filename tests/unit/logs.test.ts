@@ -15,7 +15,7 @@ import {
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { type GateLocals, identify } from "../../app/.server/http/request";
-import { logError } from "../../app/.server/log";
+import { log, logError } from "../../app/.server/log";
 import { nonceContext, requestIdContext } from "../../app/context";
 import * as entry from "../../app/entry.server";
 
@@ -322,6 +322,24 @@ test("something thrown that is no error is named by its type", () => {
       error: "string",
       stack: [],
     },
+  ]);
+});
+
+test("a call of the API leaves a line with these fields and no others", () => {
+  const event = {
+    event: "api.request",
+    request_id: REQUEST_ID,
+    method: "GET",
+    route: "/api/v1/accounts/{account_id}",
+    status: null,
+    failure: "time_limit",
+    duration_ms: 15_000,
+    reason: null,
+  } as const;
+  log(event);
+
+  expect(lines()).toEqual([
+    { time: expect.any(String) as string, level: "info", ...event },
   ]);
 });
 

@@ -14,6 +14,9 @@ const ZONES = [
   { name: "America/Los_Angeles", localDay: 31, offset: 7 * 60 },
 ];
 
+/** For the tests that import app/.server/config.ts, which reads this when it is loaded. `fetch` never opens the port. */
+const SERVER_CODE = { PORTLED_UI_API_URL: "http://127.0.0.1:9" };
+
 export default defineConfig({
   test: {
     projects: [
@@ -21,6 +24,7 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["tests/unit/**/*.test.ts"],
+          env: SERVER_CODE,
           provide: { zone: undefined },
         },
       },
@@ -33,7 +37,13 @@ export default defineConfig({
           provide: { zone },
         },
       })),
-      { test: { name: "server", include: ["tests/server/**/*.test.ts"] } },
+      {
+        test: {
+          name: "server",
+          include: ["tests/server/**/*.test.ts"],
+          env: SERVER_CODE,
+        },
+      },
     ],
   },
 });

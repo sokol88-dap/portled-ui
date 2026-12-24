@@ -6,9 +6,16 @@ import { isIP } from "node:net";
 const LOG_LEVELS = ["debug", "info", "warn", "error"] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
+const LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
+/** What `readOrigin` asks for, in the words of an error. */
+const AS_AN_ORIGIN =
+  "as a browser writes an origin: without a path, a query, a slash at the end, credentials or the default port";
+
 export interface Config {
   /** Exactly what a browser sends as `Origin` and as `Host`. */
   publicUrl: { origin: string; host: string };
+  /** The origin of portled-api, without /api/v1. */
+  apiUrl: string;
   listen: { host: string; port: number };
   logLevel: LogLevel;
 }
@@ -20,6 +27,7 @@ export const config = readConfig(process.env);
 export function readConfig(environment: Environment): Config {
   return {
     publicUrl: readPublicUrl(environment),
+    apiUrl: readApiUrl(environment),
     listen: {
       host: readListenHost(environment),
       port: readListenPort(environment),
@@ -37,18 +45,35 @@ function given(environment: Environment, name: string): string | undefined {
 function readPublicUrl(environment: Environment): Config["publicUrl"] {
   const name = "PORTLED_UI_PUBLIC_URL";
   const value = given(environment, name) ?? "http://127.0.0.1:3000";
-  // `new URL` would throw an error that carries the value.
-  const url = URL.parse(value);
-  if (
-    url?.protocol !== "http:" ||
-    !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
-    // Refuses a path, a query, a slash at the end, credentials and the default port in one comparison.
-    url.origin !== value
-  )
+  const url = readOrigin(value);
+  if (url === undefined || !LOOPBACK.includes(url.hostname))
     throw new Error(
-      `${name} has to be an http:// URL of localhost, 127.0.0.1 or [::1], as a browser writes an origin: without a path, a query, a slash at the end, credentials or the default port`,
+      `${name} has to be an http:// URL of localhost, 127.0.0.1 or [::1], ${AS_AN_ORIGIN}`,
     );
   return { origin: url.origin, host: url.host };
+}
+
+/** Tokens go there without TLS, so it has to be this machine or a name that only a Docker network knows. */
+function readApiUrl(environment: Environment): string {
+  const name = "PORTLED_UI_API_URL";
+  const url = readOrigin(given(environment, name) ?? "");
+  if (
+    url === undefined ||
+    // An IPv6 address has no dot either.
+    (!LOOPBACK.includes(url.hostname) && /[.[]/.test(url.hostname))
+  )
+    throw new Error(
+      `${name} has to be an http:// URL of localhost, 127.0.0.1, [::1] or a name without a dot, such as portled-api, ${AS_AN_ORIGIN}`,
+    );
+  return url.origin;
+}
+
+/** Undefined for what isn't an http:// URL in exactly the form of an origin. */
+function readOrigin(value: string): URL | undefined {
+  // `new URL` would throw an error that carries the value.
+  const url = URL.parse(value);
+  // One comparison refuses a path, a query, a slash at the end, credentials and the default port.
+  return url?.protocol === "http:" && url.origin === value ? url : undefined;
 }
 
 function readListenHost(environment: Environment): string {

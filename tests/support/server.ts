@@ -95,7 +95,11 @@ export function launch(
   };
 }
 
-/** Resolves once the server is ready. What the test gives wins over the free port and its URL. */
+/**
+ * Resolves once the server is ready. What the test gives wins over the free port and its URL. A test that needs
+ * portled-api gives the address of its stand-in. Without one the server gets a port that `fetch` never opens, so that no
+ * test reaches a portled-api that runs on this PC.
+ */
 export async function startServer(
   environment: Environment = {},
   nodeArguments: readonly string[] = [],
@@ -105,6 +109,7 @@ export async function startServer(
   const settings = {
     PORTLED_UI_LISTEN__PORT: `${port}`,
     PORTLED_UI_PUBLIC_URL: `http://127.0.0.1:${port}`,
+    PORTLED_UI_API_URL: "http://127.0.0.1:9",
     ...environment,
   };
   const child = launch(settings, nodeArguments, serverArguments);
