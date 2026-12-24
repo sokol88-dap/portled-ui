@@ -19,9 +19,11 @@ There is no function that takes a path, and nothing in this repository names `/i
 ## Tokens and sessions
 
 - Only the identity code sees a token ([source layout](../../../docs/architecture.md#source-layout)). A `Caller` has none, no log has one, and no error carries one.
-- **A refresh token is sent once in its life.** One renewal at a time for each session, and all others wait for the same promise. Never repeat a renewal whose answer was lost: Keycloak ends a session whose refresh token comes twice.
-- `sessionOf` gives routes a session without its refresh token. Only `Sessions.end` gives that one, to signing out.
+- **A refresh token is sent once in its life.** One renewal at a time for each session, and all others wait for the same promise, which is stored before the first `await`. Only `SessionTokens` in `app/.server/identity/renewal.ts` renews. Never repeat a renewal whose answer was lost: Keycloak ends a session whose refresh token comes twice.
+- `sessionOf` gives routes a session without its tokens. Only signing out gets the refresh token: `Sessions.end` gives the session, and `giveUp` of its tokens waits for a renewal and gives what is left to revoke.
 - Tell three failures apart: Keycloak refused (the session ends), no connection was made (keep everything), the answer was lost (the refresh token is spent, the access token still works).
+- **A renewal counts as not sent only if no connection to the token endpoint was made**, which the socket's event `connect` tells. Never decide it by an error's code. A failure to fetch the keys comes after the refresh token was used.
+- Keycloak is called with `node:http` on a new connection each time ([why](../../../docs/architecture.md#two-addresses-of-keycloak)). Never with `fetch` or a pool.
 - Repeat a request after `401` once, with a renewed token. Never an upload: its body is gone.
 - **Before the browser is sent to Keycloak, ask whether Keycloak answers**, with two seconds, for signing in and for signing out. A configuration found earlier proves nothing.
 - Signing out: delete the session, revoke the refresh token with `tokenRevocation`, then the end-session endpoint. Never an `id_token_hint`.
@@ -34,6 +36,7 @@ There is no function that takes a path, and nothing in this repository names `/i
 - **A read** that gets no usable answer is `ApiUnreachable`, whatever the cause: no connection, a lost one, a time limit, any `5xx` but a `503` with a reason. A read never has an unknown outcome.
 - **A change** is `ApiUnreachable` only if nothing was sent. The client notes whether undici began to write the request. **Never decide it by an error's code**: `EAI_AGAIN`, `EHOSTUNREACH` or an `AggregateError` are as good as `ECONNREFUSED`, and a time limit can end a call before there is a connection. Everything later is `OutcomeUnknown`: `ECONNRESET`, a time limit, those `5xx`. The person reads "nothing was saved" for the one, and must not for the other.
 - Only a read is repeated, once, after a failed connection. `fetch` repeats a request by itself after a `421`, so the client stops that.
+- **`NoTokenNow`**, for a read and a change: Keycloak can't be reached for a new token. Nothing was saved and the session stays, so never send the person to sign in for it. The token source throws it, and the client passes it on as it is.
 - An error of undici goes no further than the client: it may quote an answer. The log has the kind of failure.
 - `reason` of an `ApiRefused` is `null` if the answer wasn't the API's envelope. Show the general sentence then.
 - Words come from `reason`, never from `message`.

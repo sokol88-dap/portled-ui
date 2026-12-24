@@ -58,6 +58,12 @@ interface Asked {
 
 type Endpoint = (asked: Asked) => Answered;
 
+/** A renewal that is being held up. */
+interface Held {
+  reach: () => void;
+  released: Promise<void>;
+}
+
 const CLIENT = "portled-ui";
 const REALM = "/realms/portled";
 const PROTOCOL = `${REALM}/protocol/openid-connect`;
@@ -91,6 +97,10 @@ export class StandInKeycloak {
   #refusesCodes = false;
   #refusesRefresh = false;
   #failure: "hangs" | "unavailable" | "answers lost" | undefined;
+  #held: Held | undefined;
+  #leavesAfterRenewal = false;
+  /** In milliseconds. */
+  #ahead = 0;
 
   readonly #sessions = new Map<string, BrowserSession>();
   readonly #shared = new Set<string>();
@@ -101,6 +111,9 @@ export class StandInKeycloak {
   >();
   readonly #signIns: { subject: string; askedForPassword: boolean }[] = [];
   readonly #issued: string[] = [];
+  readonly #revoked: string[] = [];
+  /** The subject of each refresh token that came in. */
+  readonly #renewals: string[] = [];
   #broken: string[] = [];
 
   static async start(): Promise<StandInKeycloak> {
@@ -182,9 +195,47 @@ export class StandInKeycloak {
     this.#shared.add(subject);
   }
 
-  /** Every token that was given out. */
+  /** Every token that was given out: for each sign-in and each renewal the access, the ID and the refresh token. */
   issued(): readonly string[] {
     return [...this.#issued];
+  }
+
+  /** Every token that was revoked. */
+  revoked(): readonly string[] {
+    return [...this.#revoked];
+  }
+
+  /** How many refresh tokens of the person came in, whatever each of them got for an answer. */
+  renewals({ subject }: KeycloakPerson): number {
+    return this.#renewals.filter((it) => it === subject).length;
+  }
+
+  /** The next refresh token waits for `release`. `reached` resolves when it has come. */
+  holdsRenewal(): { reached: Promise<void>; release(): void } {
+    const reached = Promise.withResolvers<undefined>();
+    const released = Promise.withResolvers<undefined>();
+    this.#held = {
+      reach: () => {
+        reached.resolve(undefined);
+      },
+      released: released.promise,
+    };
+    return {
+      reached: reached.promise,
+      release: () => {
+        released.resolve(undefined);
+      },
+    };
+  }
+
+  /** Answers the next refresh token, and from then on nothing listens at the back channel. */
+  leavesAfterRenewal(): void {
+    this.#leavesAfterRenewal = true;
+  }
+
+  /** Sets its clock ahead, so that its tokens are valid for a server whose clock was moved. */
+  movesClock(milliseconds: number): void {
+    this.#ahead += milliseconds;
   }
 
   /** In seconds. Without a lifetime of the access token the answer doesn't say when it ends. */
@@ -265,7 +316,10 @@ export class StandInKeycloak {
     }
   }
 
-  /** Takes back whatever a test has changed. The sessions stay, because each test has people of its own. */
+  /**
+   * Takes back whatever a test has changed. The sessions stay, because each test has people of its own, and so does the
+   * clock, because that of the server stays ahead too.
+   */
   async reset(): Promise<void> {
     await this.recovers();
     this.#person = undefined;
@@ -277,6 +331,8 @@ export class StandInKeycloak {
     this.#denies = false;
     this.#refusesCodes = false;
     this.#refusesRefresh = false;
+    this.#held = undefined;
+    this.#leavesAfterRenewal = false;
   }
 
   /** Throws an error that names everything it was asked wrongly since the last check, and forgets it. */
@@ -305,15 +361,22 @@ export class StandInKeycloak {
       // The client left in the middle of its request, so nobody hears an answer.
       return;
     }
+    const { method = "", url = "", headers } = request;
+    const [path = "", query = ""] = url.split("?");
+    const call = `${method} ${path}`;
+    const renews = this.#noteRenewal(call, content);
+    if (renews) {
+      const held = this.#held;
+      this.#held = undefined;
+      held?.reach();
+      await held?.released;
+    }
     if (this.#failure === "hangs") return;
     if (this.#failure === "unavailable") {
       response.writeHead(503, { "content-type": "text/plain" });
       response.end("Service Unavailable");
       return;
     }
-    const { method = "", url = "", headers } = request;
-    const [path = "", query = ""] = url.split("?");
-    const call = `${method} ${path}`;
     const endpoint = endpoints[call];
     try {
       if (endpoint === undefined) throw new Error("nothing is served there");
@@ -330,6 +393,12 @@ export class StandInKeycloak {
         request.socket.destroy();
         return;
       }
+      if (renews && this.#leavesAfterRenewal) {
+        this.#leavesAfterRenewal = false;
+        // No new connection from here on. This one gets its answer.
+        for (const { server, port } of this.#servers)
+          if (port === request.socket.localPort) server.close();
+      }
       response.writeHead(status, more);
       response.end(body);
     } catch (error) {
@@ -339,6 +408,16 @@ export class StandInKeycloak {
       response.writeHead(501, { "content-type": "text/plain" });
       response.end(problem);
     }
+  }
+
+  /** Whether the request brings a refresh token. It counts before anything can go wrong with it. */
+  #noteRenewal(call: string, content: string): boolean {
+    if (call !== `POST ${PROTOCOL}/token`) return false;
+    const sent = new URLSearchParams(content);
+    if (sent.get("grant_type") !== "refresh_token") return false;
+    const known = this.#refreshTokens.get(sent.get("refresh_token") ?? "");
+    if (known !== undefined) this.#renewals.push(known.session.person.subject);
+    return true;
   }
 
   #sessionOf(cookies = ""): BrowserSession | undefined {
@@ -448,7 +527,7 @@ export class StandInKeycloak {
   #tokensFor(session: BrowserSession, nonce?: string): Answered {
     const { subject, name, email } = session.person;
     const { access, refresh } = this.#lifetimes;
-    const now = Math.floor(Date.now() / 1000);
+    const now = Math.floor((Date.now() + this.#ahead) / 1000);
     const common = {
       iss: this.issuer,
       sub: subject,
@@ -502,8 +581,10 @@ export class StandInKeycloak {
 
   #revoke({ sent }: Asked): Answered {
     if (!this.#knowsClient(sent)) return refusal(401, "invalid_client");
-    const known = this.#refreshTokens.get(needed(sent, "token"));
+    const token = needed(sent, "token");
+    const known = this.#refreshTokens.get(token);
     if (known === undefined) throw new Error("the token is none of ours");
+    this.#revoked.push(token);
     known.used = true;
     const { id, person } = known.session;
     if (!this.#shared.has(person.subject)) this.#sessions.delete(id);

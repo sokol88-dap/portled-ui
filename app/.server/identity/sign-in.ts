@@ -8,6 +8,7 @@ import {
   signInCookie,
 } from "./cookies";
 import { keycloak, NoAnswer, SignInRefused } from "./keycloak";
+import { SessionTokens } from "./renewal";
 import { type RouteSession, Session, sessions } from "./sessions";
 import { signIns } from "./sign-ins";
 
@@ -58,12 +59,19 @@ export async function finishSignIn(
   const { nonce, codeVerifier, returnTo } = signIn;
   let session: Session;
   try {
-    const tokens = await keycloak.exchange(search, {
+    const { tokens, name } = await keycloak.exchange(search, {
       state,
       nonce,
       codeVerifier,
     });
-    session = new Session(tokens, () => Date.now());
+    session = new Session(
+      name,
+      new SessionTokens(
+        tokens,
+        (refreshToken, report) => keycloak.renew(refreshToken, report),
+        () => Date.now(),
+      ),
+    );
   } catch (error) {
     if (error instanceof SignInRefused) return { outcome: "refused", returnTo };
     logMistake(error, requestId);
@@ -74,8 +82,8 @@ export async function finishSignIn(
   if (answer === "not_accepted") return { outcome: "not_accepted", returnTo };
   session.personId = answer.personId;
   const before = await readCookie(sessionCookie, request);
-  if (before !== null) sessions.end(before);
-  sessions.add(session);
+  if (before !== null) sessions.end(before, "replaced", requestId);
+  sessions.add(session, requestId);
   return {
     outcome: "signed_in",
     returnTo,

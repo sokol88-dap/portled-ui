@@ -15,6 +15,18 @@ export type ApiFailure =
   /** A success that isn't JSON. */
   | "unreadable";
 
+/** Why a session is gone. */
+export type SessionEnd =
+  | "signed_out"
+  /** The same browser has signed in again. */
+  | "replaced"
+  /** Keycloak has refused a renewal. */
+  | "refused"
+  /** The API has. */
+  | "not_accepted"
+  /** Its last token has run out. */
+  | "expired";
+
 type LogEvent =
   | {
       event: "http.request";
@@ -39,6 +51,21 @@ type LogEvent =
       /** The code of the API's refusal. */
       reason: string | null;
     }
+  // None of these names the session: its ID is the value of a cookie.
+  | { event: "session.started"; request_id: string }
+  | {
+      event: "session.renewed";
+      /** The request that began it. Others may have waited for it. */
+      request_id: string;
+      /** `null` for new tokens, and otherwise why there are none. That Keycloak refused is the end of the session. */
+      why: "unreachable" | "lost" | "rejected" | null;
+    }
+  | {
+      event: "session.ended";
+      /** Missing if the sweep found it. */
+      request_id?: string;
+      why: SessionEnd;
+    }
   | {
       event: "error.unhandled";
       /** Missing for what ends the process, because no request is known then. */
@@ -51,6 +78,9 @@ type LogEvent =
 const LEVEL_OF: Record<LogEvent["event"], LogLevel> = {
   "http.request": "info",
   "api.request": "info",
+  "session.started": "info",
+  "session.renewed": "info",
+  "session.ended": "info",
   "error.unhandled": "error",
 };
 const RANK: Record<LogLevel, number> = { debug: 0, info: 1, warn: 2, error: 3 };

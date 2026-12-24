@@ -6,6 +6,7 @@ import {
   ApiUnreachable,
   SessionEnded,
 } from "../../app/.server/api/results";
+import { NoTokenNow } from "../../app/.server/identity/renewal";
 import type { ErrorDetail } from "../../app/contract/api";
 
 const REFUSAL: ErrorDetail = {
@@ -17,6 +18,13 @@ const REFUSAL: ErrorDetail = {
 test("a ledger that can't be reached", () => {
   expect(pageFailure(new ApiUnreachable())).toMatchObject({
     data: { problem: "unreachable" },
+    init: { status: 503 },
+  });
+});
+
+test("no token now", () => {
+  expect(pageFailure(new NoTokenNow())).toMatchObject({
+    data: { problem: "sign_in_unavailable" },
     init: { status: 503 },
   });
 });

@@ -12,7 +12,9 @@ export async function signOut(
   requestId: string,
 ): Promise<{ address: string; cookie: string }> {
   const id = await readCookie(sessionCookie, request);
-  const refreshToken = id === null ? undefined : sessions.end(id);
+  const session =
+    id === null ? undefined : sessions.end(id, "signed_out", requestId);
+  const refreshToken = session?.tokens.giveUp() ?? Promise.resolve(undefined);
   const address = await keycloak.signOutUrl(refreshToken, (error) => {
     logError(error, requestId);
   });

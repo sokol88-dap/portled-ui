@@ -38,6 +38,7 @@ portled-ui signs people in as the client `portled-ui` of Keycloak. Keycloak made
 |---|---|---|
 | The container is unhealthy, and its log says `PORTLED_UI_OIDC__CLIENT_SECRET has to be …` | It is missing. | The steps above |
 | After Keycloak's page "Signing in isn't possible now", each time, and the log has an `error.unhandled` with `ResponseBodyError` | It is wrong, or was [rotated](https://github.com/sokol88-dap/portled-api/blob/main/docs/operations.md#rotating-the-web-interfaces-secret). | The steps above |
+| Open sessions end within five minutes, and the log has `session.renewed` with `"why":"rejected"` beside an `error.unhandled` | The same, while the server was running: Keycloak refuses to renew a token with that secret. | The steps above |
 | Keycloak's own page says that the client wasn't found | The realm is older than the client. Keycloak never imports a realm again that it has. | [Add the client once](https://github.com/sokol88-dap/portled-api/blob/main/docs/operations.md#upgrading-to-the-web-interfaces-client), and then the steps above |
 | Keycloak's own page says that `redirect_uri` is invalid | It has another address of portled-ui registered. | Correct both addresses of the client in Keycloak |
 | "The ledger doesn't accept this sign-in" | portled-api refuses Keycloak's token: another issuer or audience. | Compare its `PORTLED_OIDC__*` with this `PORTLED_UI_OIDC__ISSUER` |

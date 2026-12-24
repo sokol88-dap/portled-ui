@@ -2,6 +2,7 @@
 // portled-ui and Keycloak, one at a time.
 
 import { randomUUID } from "node:crypto";
+import type { Agent } from "node:http";
 
 import { type Answer, ask, type Server } from "./server";
 import type { StandInApi } from "./stand-in-api";
@@ -54,11 +55,14 @@ export class Visitor {
   /** Everything that this browser got, in its order. */
   readonly visits: Visit[] = [];
   readonly #publicUrl: string;
+  readonly #agent: Agent | undefined;
   // A browser keeps a cookie for a host, whatever the port is.
   readonly #cookies = new Map<string, Map<string, StoredCookie>>();
 
-  constructor({ publicUrl }: Pick<Server, "publicUrl">) {
+  /** With an agent it keeps its connections, as a browser does. A test that asks hundreds of times gives one. */
+  constructor({ publicUrl }: Pick<Server, "publicUrl">, agent?: Agent) {
     this.#publicUrl = publicUrl;
+    this.#agent = agent;
   }
 
   /** One request, with the cookies that belong to it. A path is one of portled-ui. */
@@ -80,6 +84,7 @@ export class Visitor {
           ...(method !== "GET" && { Origin: this.#publicUrl }),
           ...headers,
         },
+        ...(this.#agent && { agent: this.#agent }),
       },
     );
     for (const cookie of answer.headers["set-cookie"] ?? [])

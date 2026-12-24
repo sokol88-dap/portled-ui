@@ -9,7 +9,7 @@ import {
 
 import { callerApi } from "../.server/api/caller";
 import { me } from "../.server/api/identity";
-import { type LedgerProblem, pageFailure } from "../.server/api/page-failure";
+import { pageFailure, type PageProblem } from "../.server/api/page-failure";
 import { SessionEnded } from "../.server/api/results";
 import { signInPath } from "../.server/identity/return-to";
 import { endSession, sessionOf } from "../.server/identity/sessions";
@@ -26,9 +26,15 @@ export const middleware: Route.MiddlewareFunction[] = [
   async ({ request, url, context }) => {
     const toSignIn = () =>
       redirectDocument(signInPath(url.pathname + url.search));
-    const session = await sessionOf(request);
+    const requestId = context.get(requestIdContext);
+    // It renews the token if that is due, so a page doesn't begin for someone whose session Keycloak has ended.
+    const session = await sessionOf(request, requestId).catch(
+      (error: unknown) => {
+        throw pageFailure(error);
+      },
+    );
     if (session === null) return toSignIn();
-    const api = callerApi(session, context.get(requestIdContext));
+    const api = callerApi(session, requestId);
     if (session.personId === null) {
       // The ledger couldn't be asked at the sign-in, or refused.
       try {
@@ -36,7 +42,7 @@ export const middleware: Route.MiddlewareFunction[] = [
       } catch (error) {
         if (!(error instanceof SessionEnded)) throw pageFailure(error);
         // The callback has the page about it, so this doesn't go round.
-        endSession(session);
+        endSession(session, requestId);
         return toSignIn();
       }
     }
@@ -83,9 +89,11 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   );
 }
 
-function Explanation(problem: LedgerProblem) {
+function Explanation(problem: PageProblem) {
   if (problem.problem === "unreachable")
     return <p>{text("ledger.unreachable_help")}</p>;
+  if (problem.problem === "sign_in_unavailable")
+    return <p>{text("sign_in.unavailable_help")}</p>;
   const { reason, retryAfter } = problem;
   return (
     <>
@@ -99,8 +107,9 @@ function Explanation(problem: LedgerProblem) {
 }
 
 function titleOf(error: unknown): string {
-  if (problemOf(error)?.problem === "unreachable")
-    return text("ledger.unreachable");
+  const problem = problemOf(error)?.problem;
+  if (problem === "unreachable") return text("ledger.unreachable");
+  if (problem === "sign_in_unavailable") return text("sign_in.unavailable");
   return isNoAccess(error) ? text("access.none") : errorTitle(error);
 }
 
@@ -112,12 +121,12 @@ function isNoAccess(error: unknown): boolean {
   );
 }
 
-/** What `pageFailure` has said of the ledger, or `null` for every other error. */
-function problemOf(error: unknown): LedgerProblem | null {
+/** What `pageFailure` has said, or `null` for every other error. */
+function problemOf(error: unknown): PageProblem | null {
   if (!isRouteErrorResponse(error)) return null;
   const said: unknown = error.data;
   return typeof said === "object" && said !== null && "problem" in said
     ? // Nothing else gives an error this field.
-      (said as LedgerProblem)
+      (said as PageProblem)
     : null;
 }

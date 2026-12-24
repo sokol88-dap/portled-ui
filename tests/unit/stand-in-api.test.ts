@@ -208,6 +208,26 @@ describe("an answer", () => {
   });
 });
 
+test("a token that is refused gets 401, and another one of the person doesn't", async () => {
+  api.for("person-a").answers("GET /settings", SETTINGS);
+  const authorization = bearer({ sub: "person-a", jti: "1" });
+  const before = api.requests("person-a").length;
+  api.refusesToken(authorization.slice("Bearer ".length));
+
+  for (let time = 0; time < 2; time++) {
+    const { status, body } = await ask("GET /settings", { authorization });
+    expect(status).toBe(401);
+    expect(JSON.parse(body)).toMatchObject({
+      error: { reason: "invalid_token", fields: [] },
+    });
+  }
+  const other = bearer({ sub: "person-a", jti: "2" });
+  expect(await askJson("GET /settings", { authorization: other })).toEqual(
+    SETTINGS,
+  );
+  expect(api.requests("person-a")).toHaveLength(before + 3);
+});
+
 describe("an answer outside the contract", () => {
   test("is sent as it is, and nobody complains", async () => {
     api.for("person-a").sends("GET /settings", 502, "<h1>Bad Gateway</h1>", {
