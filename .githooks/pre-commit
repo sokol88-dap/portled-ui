@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# The checks that need no Docker, on the working tree.
+# A person turns it on once per clone: git config core.hooksPath .githooks
+
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+run() {
+  echo "pre-commit: $*"
+  "$@"
+}
+
+run node --test tests/skills/*.test.ts
+run node scripts/check-skills.ts

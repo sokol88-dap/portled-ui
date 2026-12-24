@@ -18,7 +18,7 @@ One step per session, one pull request per step. The step's **Done when** is the
 7. **Write the tests first**, from the Done when, and see them fail for the reason you expect (`writing-tests`).
 8. **Implement** the smallest code that makes them pass, rule by rule as the skills say.
 9. **Stay in scope.** Build only what this step lists. If something of a later step seems necessary, stop and say so.
-10. **Look at it.** Run the built server and open the screen at 1280 px and at 360 px, in light and in dark, and with amounts hidden.
+10. **Look at it**, if the step changes a screen. Run the built server and open the screen at 1280 px and at 360 px, in light and in dark, and with amounts hidden.
 11. **Verify** with `verifying-work`: every check, and every command of the Done when.
 12. **Update documents and skills** in the same change (`writing-docs`). A rule that turned out wrong or missing is corrected in its skill now, in this pull request. If this step builds a name on the list `NOT_YET_BUILT` of `scripts/check-skills.ts`, run the command, correct the skill if it behaves differently, and remove the entry.
 13. **Review your own diff** with `reviewing-code`, and fix what it finds.
