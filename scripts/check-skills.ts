@@ -18,11 +18,7 @@ export interface NotYetBuilt {
 }
 
 /** What the skills name and a later step builds. That step removes the entry. */
-const NOT_YET_BUILT: readonly NotYetBuilt[] = [
-  { name: "app/components/", step: "0.5.1" },
-  { name: "app/styles/tokens.css", step: "0.5.1" },
-  { name: "tests/browser/", step: "0.5.1" },
-];
+const NOT_YET_BUILT: readonly NotYetBuilt[] = [];
 
 const SKILLS = ".agents/skills";
 const CLAUDE_SKILLS = ".claude/skills";

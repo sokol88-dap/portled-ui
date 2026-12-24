@@ -16,6 +16,10 @@ interface App {
 const LONGEST_STOP = 10_000;
 
 const development = process.argv.includes("--dev");
+/** Where the build is. The specimen is a build of its own, which never ships. */
+const directory = process.argv.includes("--specimen")
+  ? "build-specimen"
+  : "build";
 // React and Express read this variable, and without it they take the server for one in development, which shows stack
 // traces. So the mode sets the variable, and never the other way round.
 process.env.NODE_ENV = development ? "development" : "production";
@@ -56,7 +60,7 @@ server.listen(app.config.listen.port, app.config.listen.host, () => {
 
 async function fromBuild(): Promise<{ app: App; listener: RequestListener }> {
   // A variable, because the compiler would look for a file that exists only after a build.
-  const build = "./build/server/index.js";
+  const build = `./${directory}/server/index.js`;
   const app = (await import(build)) as App;
   return { app, listener: app.createApp() };
 }

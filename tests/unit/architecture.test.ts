@@ -60,7 +60,13 @@ const ROWS: readonly Row[] = [
   },
   {
     path: "app/root.tsx",
-    imports: ["app/components/", "app/text/", "app/amounts/"],
+    imports: [
+      "app/components/",
+      "app/text/",
+      "app/amounts/",
+      "app/dates/",
+      "app/styles/",
+    ],
   },
   { path: "app/routes.ts", imports: [] },
   {
@@ -78,6 +84,7 @@ const ROWS: readonly Row[] = [
     path: "app/components/",
     imports: ["app/text/", "app/amounts/", "app/dates/", "app/view/"],
   },
+  { path: "app/styles/", imports: [] },
   { path: "app/text/", imports: [] },
   { path: "app/amounts/", imports: ["app/text/"] },
   { path: "app/dates/", imports: ["app/text/"] },
@@ -330,6 +337,11 @@ const BROKEN: readonly Case[] = [
     "../routes/home",
   ],
   [
+    "app/components/a.tsx",
+    'import "../styles/tokens.css";',
+    "../styles/tokens.css",
+  ],
+  [
     "app/text/en.ts",
     'import { isZero } from "../amounts/zero";',
     "../amounts/zero",
@@ -437,7 +449,7 @@ const ALLOWED: readonly [file: string, code: string][] = [
   ],
   [
     "app/root.tsx",
-    'import "react-router"; import "./components/frame"; import "./text/en"; import "./amounts/hidden"; import type { Route } from "./+types/root";',
+    'import "react-router"; import "./components/frame"; import "./text/en"; import "./amounts/hidden"; import "./dates/a"; import "./styles/tokens.css"; import type { Route } from "./+types/root";',
   ],
   ["app/routes.ts", 'import { index } from "@react-router/dev/routes";'],
   [

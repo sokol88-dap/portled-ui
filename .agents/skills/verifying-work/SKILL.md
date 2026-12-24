@@ -16,7 +16,7 @@ For every claim: name the command that proves it, run it now and in full, read t
 - `scripts/checks`, to its last line. It installs, builds and tests from scratch.
 - Every command that the step's Done when names.
 - The [end-to-end tests](../../../docs/testing.md#end-to-end), for a change to signing in, the API client, the image, Compose or the pinned commit.
-- For a screen: open the built server and look, at 1280 px and 360 px, light and dark, with amounts hidden. Use the keyboard alone once.
+- For a screen: open the built server and look, at 1280 px and 360 px, light and dark, with amounts hidden. For a component, `npm run specimen` does that. Use the keyboard alone once.
 - For a bug: take the fix out, see the test fail, put it back.
 
 ## Read the output

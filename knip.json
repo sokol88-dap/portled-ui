@@ -1,6 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
+    "app/routes/specimen.tsx",
     "deploy/docker/healthcheck.ts",
     "scripts/check-skills.ts",
     "tests/skills/*.test.ts"

@@ -15,7 +15,7 @@ description: How to write tests in portled-ui. Tests come first (red, green, ref
 
 A test that passes on its first run proves nothing. If the code came first, take it out, see the test fail, and put it back.
 
-**The server and browser layers test the build.** After a change of code run `npm run build` first, or you test the old one.
+**The server and browser layers test the build.** After a change of code run `npm run build` first, or you test the old one. `npm run test:browser` builds the [specimen](../../../docs/architecture.md#the-specimen) itself, and only that. So never start `npx playwright test` alone after a change.
 
 ## Pick the layer
 
@@ -23,7 +23,7 @@ A test that passes on its first run proves nothing. If the code came first, take
 |---|---|
 | A function on values | `tests/unit/` |
 | A header, a cookie, a redirect, a time limit, a renewal, a stream, a log line | `tests/server/` |
-| A screen, a form, focus, layout | `tests/browser/` |
+| A screen, a component, a form, focus, layout | `tests/browser/` |
 | Something the stand-ins only claim about portled-api or Keycloak | [End to end](../../../docs/testing.md#end-to-end), one test for a journey |
 
 ## A test of dates
@@ -34,6 +34,10 @@ Each function of `app/dates/` is tested in `tests/unit/business-date.test.ts`. T
 
 Start the server with `startServer` of `tests/support/server.ts` in `beforeAll`, stop it in `afterAll`, and ask it with `ask`, which can send any `Host`, `Origin` and method ([testing.md](../../../docs/testing.md#the-server-under-test)). A test of the log starts its own server, and calls `server.stop()` before it reads `server.output()`.
 
+## A browser test
+
+Take `test` from `tests/browser/test.ts`, which starts the server, and `open` and `checkScreen` from `tests/browser/screen.ts` ([testing.md](../../../docs/testing.md#the-browser-layer)). A page is opened with `open(page, path)`, never with `page.goto`: a click before React has the page does nothing, and the test fails now and then. A component is tested on the specimen, with `test.use({ specimen: true })`.
+
 ## Write it well
 
 - Name the behaviour: `keeps the typed amount when the ledger refuses it`.
@@ -43,7 +47,8 @@ Start the server with `startServer` of `tests/support/server.ts` in `beforeAll`,
 - Failures are the main part here. For each call a screen makes: refused, unreachable, outcome unknown where it changes something.
 - Two things at once: hold the first at the stand-in, start the second, then let go. Never a pause.
 - A security rule has a test that breaks it: the wrong `Origin`, another `Host`, no cookie, another person's cookie.
-- End a screen's test with `checkScreen(page)`.
+- End a screen's test with `checkScreen(page)`. It checks the page as it is, so call it again for another state, such as an open dialog.
+- With amounts hidden, search `markup(page)` for each made-up amount, and first show that the search finds them while they are visible. Compare the list with every number that the visible page shows, as `specimen.spec.ts` does, or one is forgotten unnoticed.
 
 ## Never
 

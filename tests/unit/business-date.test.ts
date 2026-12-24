@@ -10,6 +10,7 @@ import {
   isCalendarDate,
   todayInUtc,
 } from "../../app/dates/business-date";
+import { formatMoment, now, type Timestamp } from "../../app/dates/timestamp";
 
 function day(written: string): BusinessDate {
   if (!isCalendarDate(written)) throw new Error(`${written} is no date`);
@@ -112,4 +113,30 @@ test.each([
 ])("at %s today is %s", (moment, today) => {
   vi.useFakeTimers({ now: new Date(moment) });
   expect(todayInUtc()).toBe(today);
+});
+
+/** As the API sends it. */
+const moment = (written: string) => written as Timestamp;
+
+test.each([
+  ["2026-10-31T09:05:59.123456Z", "UTC", "31 Oct 2026, 09:05 UTC"],
+  ["2026-10-31T00:00:00Z", "UTC", "31 Oct 2026, 00:00 UTC"],
+  ["2026-10-31T23:30:00+04:00", "UTC", "31 Oct 2026, 19:30 UTC"],
+  // The same moment lies on another day elsewhere.
+  ["2026-10-31T10:30:00Z", "Pacific/Kiritimati", "1 Nov 2026, 00:30"],
+  ["2026-11-01T06:30:00Z", "America/Los_Angeles", "31 Oct 2026, 23:30"],
+  ["2026-01-02T03:04:00Z", "Asia/Kathmandu", "2 Jan 2026, 08:49"],
+])("the moment %s is shown in %s as %s", (written, zone, shown) => {
+  expect(formatMoment(moment(written), zone)).toBe(shown);
+});
+
+test("without a zone a moment is shown in the one of the machine", () => {
+  const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+  const noon = moment("2026-10-31T12:00:00Z");
+  expect(formatMoment(noon)).toBe(formatMoment(noon, timeZone));
+});
+
+test("now is a moment in UTC", () => {
+  vi.useFakeTimers({ now: new Date("2026-10-31T23:59:59.999Z") });
+  expect(now()).toBe("2026-10-31T23:59:59.999Z");
 });

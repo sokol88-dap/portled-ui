@@ -4,8 +4,15 @@
  */
 export const en = {
   "app.name": "Portled",
+  "page.title": "{page} · Portled",
+
+  "amount.hidden": "amount hidden",
+  "document.hidden": "Text hidden, because it can hold amounts",
+  "document.empty": "No text",
 
   "date.day": "{day} {month} {year}",
+  "moment.local": "{day}, {time}",
+  "moment.utc": "{day}, {time} UTC",
   "month.january": "Jan",
   "month.february": "Feb",
   "month.march": "Mar",
@@ -20,5 +27,10 @@ export const en = {
   "month.december": "Dec",
 
   "error.general": "Something went wrong",
+  "error.general_help":
+    "This page can't be shown. Load it again, or go to the start page.",
+  "error.time":
+    "It happened on {moment}. The time helps to find the cause in the log.",
   "error.not_found": "Not found",
+  "error.start": "Go to the start page",
 } as const;

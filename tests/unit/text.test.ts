@@ -7,6 +7,7 @@ import ts from "typescript";
 import { describe, expect, test } from "vitest";
 
 import { en } from "../../app/text/en";
+import { specimen } from "../../app/text/specimen";
 import { type Catalog, reader, Text, text } from "../../app/text/text";
 
 const APP = join(import.meta.dirname, "../../app");
@@ -178,11 +179,13 @@ function unfilled(catalog: Catalog): string[] {
 }
 
 describe("the catalog", () => {
-  test("has no key without use", () => {
+  test("has no key without use, and neither has the specimen's", () => {
+    const catalogs = [join("text", "en.ts"), join("text", "specimen.ts")];
     const modules = readdirSync(APP, { recursive: true, encoding: "utf8" })
-      .filter((file) => /\.tsx?$/.test(file) && file !== join("text", "en.ts"))
+      .filter((file) => /\.tsx?$/.test(file) && !catalogs.includes(file))
       .map((file) => readFileSync(join(APP, file), "utf8"));
     expect(unused(en, modules)).toEqual([]);
+    expect(unused(specimen, modules)).toEqual([]);
   });
 
   test("a key without use is found", () => {

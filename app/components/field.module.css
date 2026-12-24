@@ -1,0 +1,45 @@
+.field {
+  display: grid;
+  /* Otherwise a long word widens the column, and the control with it. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  align-content: start;
+  min-width: 0;
+}
+
+.label {
+  font-weight: var(--bold);
+}
+
+.hint {
+  color: var(--text-quiet);
+}
+
+.refusal {
+  color: var(--text-refused);
+}
+
+.control {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--target);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.control[aria-invalid="true"] {
+  border-color: var(--text-refused);
+  box-shadow: inset 0 0 0 1px var(--text-refused);
+}
+
+.control:disabled {
+  border-color: var(--line);
+  color: var(--text-quiet);
+}
+
+.control[inputmode="decimal"] {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}

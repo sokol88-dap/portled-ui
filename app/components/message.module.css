@@ -1,0 +1,12 @@
+.note {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.error {
+  composes: note;
+  border-color: var(--text-refused);
+  color: var(--text-refused);
+}

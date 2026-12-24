@@ -9,14 +9,17 @@
   "scripts": {
     "dev": "node --conditions=development server.ts --dev",
     "build": "NODE_ENV=production react-router build",
+    "build:specimen": "SPECIMEN=1 NODE_ENV=production react-router build",
     "start": "node server.ts",
+    "specimen": "npm run build:specimen && node server.ts --specimen",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "react-router typegen && eslint --max-warnings=0 .",
     "typecheck": "react-router typegen && tsc",
     "unused": "react-router typegen && knip",
     "test:unit": "vitest run --project 'unit*'",
-    "test:server": "vitest run --project server"
+    "test:server": "vitest run --project server",
+    "test:browser": "npm run build:specimen && playwright test"
   },
   "dependencies": {
     "@react-router/express": "8.5.5",
@@ -27,6 +30,8 @@
     "react-router": "8.5.5"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.0",
     "@react-router/dev": "8.5.5",
     "@types/express": "5.0.6",
     "@types/node": "26.6.12",

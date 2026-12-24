@@ -242,6 +242,6 @@ test("the 404 page says so, and the 405 page doesn't", async () => {
     headers: { Origin: server.publicUrl },
   });
 
-  expect(missing.body).toContain("<h1>Not found</h1>");
-  expect(refused.body).toContain("<h1>Something went wrong</h1>");
+  expect(missing.body).toMatch(/<h1[^>]*>Not found<\/h1>/);
+  expect(refused.body).toMatch(/<h1[^>]*>Something went wrong<\/h1>/);
 });

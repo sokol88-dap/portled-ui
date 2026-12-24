@@ -1,0 +1,22 @@
+.amount {
+  position: relative;
+  font-variant-numeric: tabular-nums;
+  /* A cell of text lets its words break anywhere, and that would come between two digits. */
+  overflow-wrap: normal;
+}
+
+/* In a table it may wrap. Any other amount keeps its column wide enough for all of its digits. */
+.long {
+  composes: amount;
+  overflow-wrap: anywhere;
+}
+
+/* Heard, and not seen. */
+.words {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

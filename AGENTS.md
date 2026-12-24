@@ -127,7 +127,8 @@ It runs, in this order:
 | Build | `npm run build` | 0.2 |
 | Server tests | `npm run test:server` | 0.3 |
 | Dockerfile | `hadolint`, from its pinned image | 0.4 |
-| Browser tests | `npm run test:browser` | 0.5.1 |
+| The browser for the next row | `npx playwright install chromium`, in CI with `--with-deps` | 0.5.1 |
+| Browser tests | `npm run test:browser`, which builds the specimen first | 0.5.1 |
 | Generated types are current | `npm run contract:check` | 1.1 |
 
 - A change to signing in, the API client, the image or Compose also runs the end-to-end tests: `scripts/e2e up && scripts/e2e test`, then `scripts/e2e down` ([testing.md](docs/testing.md#end-to-end)). They exist from step 1.3.1 on.
@@ -145,7 +146,7 @@ The skills hold the details. These rules hold everywhere.
 - **Server code stays on the server.** Everything that knows a token, a secret, an address of portled-api or the API client lives under `app/.server/`. A loader returns only what its screen shows.
 - **Every route that needs a person** is a child of `app/routes/signed-in.tsx`.
 - **Every request passes the gate** in `server/app.ts`. Never add a way around the check of `Origin` or `Host`.
-- **All text is in `app/text/en.ts`**, also labels for assistive technology. Each reason code of the API has an entry. The API's `message` is never shown.
+- **All text is in `app/text/en.ts`**, also labels for assistive technology. Only the captions of the specimen, which never ships, are in `app/text/specimen.ts`. Each reason code of the API has an entry. The API's `message` is never shown.
 - **What a document says is untrusted text.** File names, excerpts, descriptions and labels are rendered as text. No raw HTML, and no address made from them.
 - **Nothing from outside.** No request to another origin from a page: no fonts, analytics, error reporting or CDN.
 - **Logs** are written with `log` of `app/.server/log.ts`, and never hold an amount, a name, a file name, a token, a cookie, a query string or text from a person or a document.
