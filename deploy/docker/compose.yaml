@@ -1,0 +1,37 @@
+# Run docker compose from the repository root, whose .env (a copy of .env.example) names this file.
+# Relative paths start from this folder.
+
+name: portled-ui
+
+services:
+  ui:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    image: portled-ui:local
+    environment:
+      PORTLED_UI_PUBLIC_URL: ${PORTLED_UI_PUBLIC_URL:-}
+      PORTLED_UI_LOG_LEVEL: ${PORTLED_UI_LOG_LEVEL:-}
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks: [portled-link]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "node", "healthcheck.ts"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      # So that a start doesn't take a whole interval to count as healthy.
+      start_interval: 1s
+    # The server lets requests finish for ten seconds, which is when Docker would kill it by default.
+    stop_grace_period: 15s
+    restart: unless-stopped
+
+networks:
+  # Made by portled-api's Compose project (docs/operations.md#the-shared-network).
+  portled-link:
+    name: portled-link
+    external: true

@@ -14,6 +14,7 @@ The documents are the design. When the code drifts from them, one of the two has
 - **A rule of a skill was wrong or missing: the skill, in the pull request that found it.**
 - You learned something the next agent would get wrong too: one line in the skill it belongs to, or a row in the traps of `debugging-issues`. Not a story of what happened.
 - A new variable, log event, cookie or header: its table in `docs/architecture.md`.
+- A command that an operator runs, or an image that is pinned: `docs/operations.md`.
 - A stage passed in CI: the status table in `docs/README.md`.
 - A decision the documents don't cover: your report. If it shapes more than this step, an ADR.
 - A fact that belongs to another service: a link to its document, never a copy.
