@@ -23,3 +23,53 @@ jobs:
       - run: scripts/checks
       - run: npm audit --omit=dev --audit-level=high
       - run: npm audit signatures
+
+  image:
+    needs: checks
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the image
+        run: docker build --file deploy/docker/Dockerfile --tag portled-ui:local .
+      - name: Start Compose with that image, and wait until it is healthy
+        run: |
+          # portled-api's Compose project makes this network, and isn't here.
+          docker network create portled-link
+          cp .env.example .env
+          docker compose up --detach --no-build --wait
+      - name: The published port answers
+        run: curl --fail --silent --show-error --max-time 5 http://127.0.0.1:3000/health/ready
+      - name: The server runs as user 10001
+        run: |
+          user="$(docker compose exec -T ui stat --format %u:%g /proc/1)"
+          if [ "$user" != 10001:10001 ]; then
+            echo "::error::The server runs as $user."
+            exit 1
+          fi
+      - name: The filesystem can't be written
+        run: |
+          # As root, whom the modes of the files wouldn't stop.
+          if answer="$(docker compose exec -T --user 0 ui touch /app/written 2>&1)" ||
+            [[ "$answer" != *"Read-only file system"* ]]; then
+            echo "::error::Writing to /app wasn't refused as read-only: $answer"
+            exit 1
+          fi
+      - name: Scan the image for critical vulnerabilities that have a fix
+        run: >-
+          docker run --rm --volume /var/run/docker.sock:/var/run/docker.sock
+          aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+          image --quiet --scanners vuln --ignore-unfixed --severity CRITICAL --exit-code 1 portled-ui:local
+      - name: Record the tested commit and image
+        run: |
+          image_id="$(docker image inspect --format '{{.Id}}' portled-ui:local)"
+          {
+            echo "| Commit | Image ID |"
+            echo "|---|---|"
+            echo "| \`$GITHUB_SHA\` | \`$image_id\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Show the logs
+        if: failure()
+        # Names the file, because .env doesn't exist yet if the build failed.
+        run: docker compose --file deploy/docker/compose.yaml logs --no-color

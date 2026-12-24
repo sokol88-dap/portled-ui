@@ -1,4 +1,8 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["scripts/check-skills.ts", "tests/skills/*.test.ts"]
+  "entry": [
+    "deploy/docker/healthcheck.ts",
+    "scripts/check-skills.ts",
+    "tests/skills/*.test.ts"
+  ]
 }

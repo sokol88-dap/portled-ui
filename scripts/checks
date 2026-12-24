@@ -23,5 +23,8 @@ run npm run unused
 run npm run test:unit
 run npm run build
 run npm run test:server
+run docker run --rm --platform linux/amd64 --volume "$PWD:/repo:ro" --workdir /repo \
+  hadolint/hadolint@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d \
+  hadolint deploy/docker/Dockerfile # 2.16.1
 
 echo "checks: all passed"
