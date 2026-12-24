@@ -24,7 +24,7 @@ Update a row when every step of its stage passes its Done when in CI.
 | 2 | [mockups/screens.html](mockups/screens.html) | The screens that the user approved, one tab each. The idea is fixed. Colours and exact layout are not. |
 | 3 | [architecture.md](architecture.md) | Components, source layout, the path of a request, sessions, calls to the API, amounts and dates, forms, headers, configuration, logs, failures |
 | 4 | [testing.md](testing.md) | The four layers, what is real and what is replaced in each, the rules, and how to run them |
-| 5 | [operations.md](operations.md) | Starting, stopping and upgrading with Docker, the logs, the network shared with portled-api, and what is pinned |
+| 5 | [operations.md](operations.md) | Starting, stopping and upgrading with Docker, the logs, a demo portfolio to look at, the network shared with portled-api, and what is pinned |
 | 6 | [development-plan.md](development-plan.md) | The steps, and what done means for each |
 | 7 | [build-prompts.md](build-prompts.md) | The prompt for each step, with the skills it follows, and the prompts for shipping, reviews, CI and stage gates |
 | 8 | [AGENTS.md](../AGENTS.md) | The standing rules, the skills by kind of work and by tool, and the checks |

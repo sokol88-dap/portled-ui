@@ -31,21 +31,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Install what the end-to-end tests run with
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
       - name: Build the image
         run: docker build --file deploy/docker/Dockerfile --tag portled-ui:local .
-      - name: Start Compose with that image, and wait until it is healthy
-        run: |
-          # portled-api's Compose project makes this network, and isn't here.
-          docker network create portled-link
-          # Nothing here signs in, but the server doesn't start without a secret. The last line for a name counts.
-          cp .env.example .env
-          echo "PORTLED_UI_OIDC__CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
-          docker compose up --detach --no-build --wait
+      - name: Start the whole system with that image, and wait until it is healthy
+        run: scripts/e2e up --image portled-ui:local
       - name: The published port answers
-        run: curl --fail --silent --show-error --max-time 5 http://127.0.0.1:3000/health/ready
+        run: curl --fail --silent --show-error --max-time 5 http://127.0.0.1:13000/health/ready
       - name: The server runs as user 10001
         run: |
-          user="$(docker compose exec -T ui stat --format %u:%g /proc/1)"
+          user="$(docker compose --project-name portled-ui-e2e exec -T ui stat --format %u:%g /proc/1)"
           if [ "$user" != 10001:10001 ]; then
             echo "::error::The server runs as $user."
             exit 1
@@ -53,11 +55,13 @@ jobs:
       - name: The filesystem can't be written
         run: |
           # As root, whom the modes of the files wouldn't stop.
-          if answer="$(docker compose exec -T --user 0 ui touch /app/written 2>&1)" ||
+          if answer="$(docker compose --project-name portled-ui-e2e exec -T --user 0 ui touch /app/written 2>&1)" ||
             [[ "$answer" != *"Read-only file system"* ]]; then
             echo "::error::Writing to /app wasn't refused as read-only: $answer"
             exit 1
           fi
+      - name: End-to-end tests against the real portled-api and Keycloak
+        run: scripts/e2e test
       - name: Scan the image for critical vulnerabilities that have a fix
         run: >-
           docker run --rm --volume /var/run/docker.sock:/var/run/docker.sock
@@ -71,7 +75,9 @@ jobs:
             echo "|---|---|"
             echo "| \`$GITHUB_SHA\` | \`$image_id\` |"
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Show the logs
+      - name: Show the logs of both projects
         if: failure()
-        # Names the file, because .env doesn't exist yet if the build failed.
-        run: docker compose --file deploy/docker/compose.yaml logs --no-color
+        # By their names alone, because their files may not be there yet.
+        run: |
+          docker compose --project-name portled-e2e logs --no-color
+          docker compose --project-name portled-ui-e2e logs --no-color

@@ -51,6 +51,8 @@ State it, make the smallest change that tests it, run. If it was wrong, take the
 | An upload breaks off instead of answering `413` | The answer came before the body was sent. The count on our side has to stop first. |
 | A click or a key does nothing in a browser test, now and then | The page wasn't hydrated: open it with `open` of `tests/browser/screen.ts`. Or a state changes only with an event that the browser sends later, such as `close` of a `<dialog>`. |
 | A browser test shows an old page | `npm run test:browser` builds the specimen only. The build that ships needs `npm run build`. |
+| Only the end-to-end test fails | `docker compose --project-name portled-e2e logs`, and the same for `portled-ui-e2e`. An old image: `scripts/e2e up` builds what has changed. |
+| Keycloak asks "Do you want to log out?" | Another client is in that browser's session, such as `portled-cli` after a device code was approved there. Approve it in a browser context of its own. |
 | A hydration error | A date, a random value or a locale in the first rendering |
 | Passes locally, fails in CI | The time zone of the machine, or a test that needs the order of another. Run with `TZ=UTC`, the zone of CI, `TZ=Pacific/Kiritimati` and `TZ=America/Los_Angeles`. |
 

@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+# The whole system beside a stack that is already running (docs/testing.md, "End to end"). Needs Node.js, the packages
+# of npm ci, a running Docker, and the network for the first `up` of a commit.
+
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+ROOT="$(pwd -P)"
+API_CHECKOUT="$ROOT/.e2e/portled-api"
+API_ENVIRONMENT="$ROOT/.e2e/portled-api.env"
+UI_ENVIRONMENT="$ROOT/.e2e/portled-ui.env"
+
+usage() {
+  cat >&2 <<'TEXT'
+scripts/e2e up [--image <image>]   starts the system, with portled-ui built from here or from that image
+scripts/e2e test [args]            runs the end-to-end tests, with the arguments of `playwright test`
+scripts/e2e down                   removes the containers and volumes of the two projects portled-e2e and portled-ui-e2e
+TEXT
+  exit 2
+}
+
+refuse() {
+  echo "e2e: $*" >&2
+  exit 1
+}
+
+# In Compose a variable of the shell wins over the same one of an env file, and COMPOSE_* over the files themselves. So
+# it gets only what it takes to find Docker.
+compose() {
+  local name kept=()
+  for name in PATH HOME TMPDIR DOCKER_HOST DOCKER_CONTEXT DOCKER_CONFIG DOCKER_CERT_PATH DOCKER_TLS_VERIFY; do
+    if [ -n "${!name:-}" ]; then kept+=("$name=${!name}"); fi
+  done
+  env -i "${kept[@]}" docker compose "$@"
+}
+
+api() {
+  compose --project-name portled-e2e --env-file "$API_ENVIRONMENT" \
+    --file "$API_CHECKOUT/deploy/docker/compose.yaml" --file "$ROOT/tests/e2e/portled-api.override.yaml" "$@"
+}
+
+ui() {
+  compose --project-name portled-ui-e2e --env-file "$UI_ENVIRONMENT" \
+    --file "$ROOT/deploy/docker/compose.yaml" --file "$ROOT/tests/e2e/portled-ui.override.yaml" "$@"
+}
+
+# Keeps the directory and moves it to the pinned commit.
+fetch_api() {
+  local commit
+  commit="$(<tests/e2e/portled-api.ref)"
+  # A Git hook exports where its own repository is, and Git would then work on that one.
+  # shellcheck disable=SC2046
+  unset $(git rev-parse --local-env-vars)
+  # Containers read these files as other users, whatever the umask of the caller is.
+  umask 022
+  git init --quiet "$API_CHECKOUT"
+  if ! git -C "$API_CHECKOUT" cat-file -e "$commit^{commit}" 2>/dev/null; then
+    git -C "$API_CHECKOUT" fetch --quiet --depth 1 https://github.com/sokol88-dap/portled-api.git "$commit"
+  fi
+  git -C "$API_CHECKOUT" checkout --quiet --detach "$commit"
+  if [ -n "$(git -C "$API_CHECKOUT" status --porcelain)" ]; then
+    refuse "$API_CHECKOUT has changes, so it isn't the pinned commit."
+  fi
+}
+
+# Into a file that only the user can read, also if it was there before.
+write_private() {
+  (umask 077 && : >>"$1")
+  chmod 600 "$1"
+  cat >"$1"
+}
+
+new_secret() {
+  local secret
+  secret="$(openssl rand -hex 32)"
+  mask "$secret"
+  echo "$1=$secret"
+}
+
+# GitHub leaves out of its log what it was told in this way. The line goes to the terminal, past the file.
+mask() {
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then echo "::add-mask::$1" >&2; fi
+}
+
+# The volumes of a stack hold its secrets, so only a new stack gets new ones.
+write_api_environment() {
+  local belongs_to volumes
+  belongs_to="$(docker ps --all --filter label=com.docker.compose.project=portled-e2e \
+    --format '{{.Label "com.docker.compose.project.environment_file"}}' | sort -u)"
+  volumes="$(docker volume ls --quiet --filter label=com.docker.compose.project=portled-e2e)"
+  if [ -n "$belongs_to$volumes" ]; then
+    if [ "$belongs_to" = "$API_ENVIRONMENT" ] && [ -f "$API_ENVIRONMENT" ]; then return; fi
+    refuse "A stack of another checkout is there, or what is left of one. Run scripts/e2e down first."
+  fi
+  {
+    for name in POSTGRES_PASSWORD PORTLED_DB_PASSWORD KEYCLOAK_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD \
+      GARAGE_RPC_SECRET GARAGE_ADMIN_TOKEN PORTLED_OBJECT_STORE__SECRET_ACCESS_KEY; do
+      new_secret "$name"
+    done
+    cat <<'TEXT'
+PORTLED_OBJECT_STORE__ACCESS_KEY_ID=portled-api
+KEYCLOAK_PUBLIC_URL=http://localhost:18080
+PORTLED_PUBLIC_URL=http://127.0.0.1:18000
+PORTLED_UI_PUBLIC_URL=http://127.0.0.1:13000
+TEXT
+  } | write_private "$API_ENVIRONMENT"
+}
+
+write_ui_environment() { # <image> <the client's secret>
+  write_private "$UI_ENVIRONMENT" <<TEXT
+E2E_UI_IMAGE=$1
+PORTLED_UI_PUBLIC_URL=http://127.0.0.1:13000
+PORTLED_UI_OIDC__ISSUER=http://localhost:18080/realms/portled
+PORTLED_UI_OIDC__CLIENT_SECRET=$2
+TEXT
+}
+
+# On portled-link two stacks would answer to the same names. The configuration holds secrets, so it is never printed.
+refuse_shared_network() { # <repository> <its merged configuration>
+  local shared='"name": *"portled-link"' own='"name": *"portled-e2e-link"'
+  if [[ $2 =~ $shared ]] || ! [[ $2 =~ $own ]]; then
+    refuse "$1 would join portled-link, the network of the usual stack, and not portled-e2e-link. Nothing was started."
+  fi
+}
+
+up() {
+  local image=portled-ui:e2e build=--build configuration secret
+  if [ $# -gt 0 ]; then
+    if [ "$1" != --image ] || [ $# -ne 2 ]; then usage; fi
+    image="$2"
+    build=--no-build
+  fi
+
+  mkdir -p .e2e
+  fetch_api
+  write_api_environment
+  write_ui_environment "$image" ""
+  configuration="$(api config --format json)"
+  refuse_shared_network portled-api "$configuration"
+  configuration="$(ui config --format json)"
+  refuse_shared_network portled-ui "$configuration"
+
+  # With Keycloak, which makes the secret that portled-ui needs.
+  api up --build --detach --wait
+  secret="$(node tests/e2e/client-secret.ts)"
+  mask "$secret"
+  write_ui_environment "$image" "$secret"
+  ui up "$build" --detach --wait
+  echo "e2e: http://127.0.0.1:13000 is ready"
+}
+
+# By their names alone, so it needs no file and works after any failure.
+down() {
+  compose --project-name portled-ui-e2e down --volumes
+  compose --project-name portled-e2e down --volumes
+}
+
+command="${1:-}"
+if [ $# -gt 0 ]; then shift; fi
+case "$command" in
+  up) up "$@" ;;
+  test) npx playwright test --config tests/e2e/playwright.config.ts "$@" ;;
+  down)
+    if [ $# -gt 0 ]; then usage; fi
+    down
+    ;;
+  *) usage ;;
+esac

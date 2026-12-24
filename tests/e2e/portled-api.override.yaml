@@ -1,0 +1,17 @@
+# What portled-api's own Compose file gets for the end-to-end tests: ports, a shared network and an image tag that no
+# other stack has (docs/testing.md, "End to end"). scripts/e2e gives the project its name.
+
+services:
+  keycloak:
+    ports: !override ["127.0.0.1:18080:8080"]
+  objectstore:
+    ports: !override ["127.0.0.1:13900:3900"]
+  migrate:
+    image: portfolio-ledger:e2e
+  api:
+    image: portfolio-ledger:e2e
+    ports: !override ["127.0.0.1:18000:8000"]
+
+networks:
+  portled-link:
+    name: portled-e2e-link

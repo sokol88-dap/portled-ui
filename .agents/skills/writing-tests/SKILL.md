@@ -42,6 +42,14 @@ With [`StandInKeycloak`](../../../docs/testing.md#keycloak) do the same, and cal
 
 Take `test` from `tests/browser/test.ts`, which starts the server, and `open` and `checkScreen` from `tests/browser/screen.ts` ([testing.md](../../../docs/testing.md#the-browser-layer)). A page is opened with `open(page, path)`, never with `page.goto`: a click before React has the page does nothing, and the test fails now and then. A test that names the fixture `person` signs in by itself. A component is tested on the specimen, with `test.use({ specimen: true })`.
 
+## An end-to-end test
+
+One for a journey, in `tests/e2e/`, against [the real system](../../../docs/testing.md#end-to-end): `scripts/e2e up`, then `scripts/e2e test` as often as you like, then `scripts/e2e down`. After a change of `app/` run `scripts/e2e up` again, or you test the old image.
+
+- `test` comes from `@playwright/test`. Make a person with `newPerson()` and sign them in with `signIn(page, person)` of `tests/e2e/keycloak.ts`. `loadDemo(browser, person)` of `tests/e2e/demo.ts` gives them the demo portfolio.
+- Nothing may name a port, a project or a network of the usual stack. The addresses are in `tests/e2e/stack.ts`.
+- What it shows about portled-api or Keycloak and a stand-in does otherwise is a mistake of the stand-in. Correct that too.
+
 ## Write it well
 
 - Name the behaviour: `keeps the typed amount when the ledger refuses it`.

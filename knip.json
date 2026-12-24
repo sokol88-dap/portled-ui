@@ -4,7 +4,12 @@
     "app/routes/specimen.tsx",
     "deploy/docker/healthcheck.ts",
     "scripts/check-skills.ts",
+    "scripts/load-demo.ts",
+    "tests/e2e/client-secret.ts",
     "tests/skills/*.test.ts"
   ],
+  "playwright": {
+    "config": ["playwright.config.ts", "tests/e2e/playwright.config.ts"]
+  },
   "ignoreIssues": { "app/contract/api.ts": ["types"] }
 }
