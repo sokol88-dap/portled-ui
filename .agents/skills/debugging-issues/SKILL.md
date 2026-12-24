@@ -49,6 +49,6 @@ State it, make the smallest change that tests it, run. If it was wrong, take the
 | A click or a key does nothing in a browser test, now and then | The page wasn't hydrated: open it with `open` of `tests/browser/screen.ts`. Or a state changes only with an event that the browser sends later, such as `close` of a `<dialog>`. |
 | A browser test shows an old page | `npm run test:browser` builds the specimen only. The build that ships needs `npm run build`. |
 | A hydration error | A date, a random value or a locale in the first rendering |
-| Passes locally, fails in CI | The time zone of the machine, or a test that needs the order of another. Run with `TZ=Pacific/Kiritimati` and `TZ=America/Los_Angeles`. |
+| Passes locally, fails in CI | The time zone of the machine, or a test that needs the order of another. Run with `TZ=UTC`, the zone of CI, `TZ=Pacific/Kiritimati` and `TZ=America/Los_Angeles`. |
 
 Never weaken a test, add a pause or a retry, widen the policy, or add a lint exception to make a failure go away.

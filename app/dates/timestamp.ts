@@ -15,7 +15,7 @@ export function now(): Timestamp {
 
 /** "31 Oct 2026, 09:05 UTC", or "31 Oct 2026, 13:05" in any other zone. Without one it is the zone of the machine. */
 export function formatMoment(moment: Timestamp, zone?: string): string {
-  const parts = new Intl.DateTimeFormat("en", {
+  const format = new Intl.DateTimeFormat("en", {
     timeZone: zone,
     year: "numeric",
     month: "2-digit",
@@ -23,12 +23,15 @@ export function formatMoment(moment: Timestamp, zone?: string): string {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
-  }).formatToParts(new Date(moment));
+  });
+  const parts = format.formatToParts(new Date(moment));
   const part = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((found) => found.type === type)?.value ?? "";
   // The day that the calendar shows there.
   const day = `${part("year")}-${part("month")}-${part("day")}` as BusinessDate;
-  return text(zone === "UTC" ? "moment.utc" : "moment.local", {
+  // The zone in use, because the machine's own may be UTC too.
+  const inUtc = format.resolvedOptions().timeZone === "UTC";
+  return text(inUtc ? "moment.utc" : "moment.local", {
     day: formatDate(day),
     time: `${part("hour")}:${part("minute")}`,
   });

@@ -1,4 +1,4 @@
-// vitest.config.ts runs this file three times: in the machine's own time zone, and in the two of ZONES.
+// vitest.config.ts runs this file four times: in the machine's own time zone, and in the three of ZONES.
 
 import { afterEach, expect, inject, test, vi } from "vitest";
 

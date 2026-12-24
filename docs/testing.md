@@ -26,7 +26,7 @@ The check of the skills, `scripts/check-skills.ts`, has tests of its own in `tes
 
 ## Time zones
 
-No time zone touches a business date, and a test on one machine can't show that. So `npm run test:unit` runs `tests/unit/business-date.test.ts` three times: in the machine's own zone, and as the Vitest projects `unit Pacific/Kiritimati`, 14 hours ahead of UTC, and `unit America/Los_Angeles`, behind it and with a change of clocks. `vitest.config.ts` sets `TZ` for each and tells the test what the clock has to say there. The first test of the file fails if the zone isn't in force.
+No time zone touches a business date, and a test on one machine can't show that. So `npm run test:unit` runs `tests/unit/business-date.test.ts` four times: in the machine's own zone, and as the Vitest projects `unit UTC`, the zone of CI and the one that a moment names, `unit Pacific/Kiritimati`, 14 hours ahead of it, and `unit America/Los_Angeles`, behind it and with a change of clocks. `vitest.config.ts` sets `TZ` for each and tells the test what the clock has to say there. The first test of the file fails if the zone isn't in force.
 
 ## The server under test
 

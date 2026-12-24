@@ -28,7 +28,7 @@ A test that passes on its first run proves nothing. If the code came first, take
 
 ## A test of dates
 
-Each function of `app/dates/` is tested in `tests/unit/business-date.test.ts`. That file runs in three time zones ([testing.md](../../../docs/testing.md#time-zones)), and every other test only in the machine's own.
+Each function of `app/dates/` is tested in `tests/unit/business-date.test.ts`. That file runs four times, in the machine's own time zone and in three fixed ones ([testing.md](../../../docs/testing.md#time-zones)), and every other test only in the machine's own.
 
 ## A server test
 
