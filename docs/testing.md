@@ -24,6 +24,17 @@ A step adds its layer's harness when it is the first to need it: 0.2 unit, 0.3 s
 
 The check of the skills, `scripts/check-skills.ts`, has tests of its own in `tests/skills/`. They run with Node.js alone, `node --test tests/skills/*.test.ts`, because they are older than the toolchain.
 
+## The server under test
+
+`tests/support/server.ts` starts the built server as a process and asks it over HTTP. It uses Node.js's own modules only, so that the server layer and the browser layer can share it.
+
+- `startServer(environment)` takes a free port, sets the public URL to match, and resolves once `/health/ready` answers. The process gets what the test gives and nothing of the shell, so a developer's own settings change no result.
+- `ask(server, {method, path, headers})` sends one request with `node:http`, because `fetch` can't set `Host`. It sends the public URL's `Host` unless the test gives another one, or `null` for none.
+- `server.stop()` sends `SIGTERM` and waits for the end. `server.output()` is what the process wrote. **A test of the log stops the server first**: then everything has been written, and there is nothing to wait for.
+- `launch(environment)` is for a start that has to fail.
+
+A test file starts one server and stops it at its end. A test about the start, the stop or the log starts its own.
+
 ## Stand-ins
 
 They live in `tests/support/`, serve HTTP on a free port, and run in the test's process, so that a test can change what they do in the middle of a request. Each worker of Vitest and Playwright has a pair, with a server of its own that is started once.

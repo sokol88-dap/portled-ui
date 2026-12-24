@@ -1,37 +1,90 @@
 // The entry point, which Node.js runs as it is. It imports nothing from app/.server: that is in the build, and a second
 // copy would have sessions of its own.
 
-import express, { type Express } from "express";
+import { createServer, type RequestListener } from "node:http";
 
-const HOST = "127.0.0.1";
-const PORT = 3000;
+import type { RequestHandler } from "express";
+
+/** What server/app.ts exports. */
+interface App {
+  config: { listen: { host: string; port: number } };
+  createApp: (vite?: RequestHandler) => RequestListener;
+  logError: (error: unknown) => void;
+}
+
+/** How long a stop waits for requests that have begun, in milliseconds. */
+const LONGEST_STOP = 10_000;
 
 const development = process.argv.includes("--dev");
 // React and Express read this variable, and without it they take the server for one in development, which shows stack
 // traces. So the mode sets the variable, and never the other way round.
 process.env.NODE_ENV = development ? "development" : "production";
 
-const app = development ? await developmentApp() : await builtApp();
-app.listen(PORT, HOST);
+// Node.js would refuse a request without `Host` by itself, without our headers. The gate does it.
+const server = createServer({ requireHostHeader: false });
+const { app, listener } = development ? await fromSource() : await fromBuild();
+let stopping = false;
 
-async function builtApp(): Promise<Express> {
+const answer: RequestListener = (request, response) => {
+  response.on("close", () => {
+    // The browser keeps the connection for its next request, which would hold the stop for seconds.
+    if (stopping) server.closeIdleConnections();
+  });
+  listener(request, response);
+};
+server.on("request", answer);
+// Without this Node.js refuses an unknown `Expect` by itself too.
+server.on("checkExpectation", answer);
+
+process.on("SIGTERM", () => {
+  // A second signal doesn't cut the requests off.
+  if (stopping) return;
+  stopping = true;
+  server.close(() => process.exit());
+  setTimeout(() => process.exit(), LONGEST_STOP);
+});
+
+server.listen(app.config.listen.port, app.config.listen.host, () => {
+  // Node.js would print the error with its message, which may quote data. What fails before this is about the start, and
+  // its message is what an operator needs.
+  if (!development)
+    process.on("uncaughtException", (error) => {
+      app.logError(error);
+      process.exit(1);
+    });
+});
+
+async function fromBuild(): Promise<{ app: App; listener: RequestListener }> {
   // A variable, because the compiler would look for a file that exists only after a build.
   const build = "./build/server/index.js";
-  // What server/app.ts exports.
-  const { app } = (await import(build)) as { app: Express };
-  return app;
+  const app = (await import(build)) as App;
+  return { app, listener: app.createApp() };
 }
 
-async function developmentApp(): Promise<Express> {
-  const { createServer } = await import("vite");
-  const vite = await createServer({ server: { middlewareMode: true } });
-  const app = express();
-  app.disable("x-powered-by");
-  app.use(vite.middlewares);
-  app.use(async (request, response, next) => {
-    // Loaded for each request, so that a change counts at once. Vite keeps what hasn't changed.
-    const source = await vite.ssrLoadModule("./server/app.ts");
-    (source as { app: Express }).app(request, response, next);
+// `npm run dev` passes --conditions=development. Vite takes React Router's development build, and without the condition
+// Node.js would give its adapter the other one, which doesn't know our RouterContextProvider.
+async function fromSource(): Promise<{ app: App; listener: RequestListener }> {
+  const vite = await (
+    await import("vite")
+  ).createServer({
+    // On our port, because the policy allows no other.
+    server: { middlewareMode: true, ws: { server } },
   });
-  return app;
+  const load = async () => (await vite.ssrLoadModule("./server/app.ts")) as App;
+  return {
+    app: await load(),
+    listener(request, response) {
+      // Loaded for each request, so that a change counts at once. Vite keeps what hasn't changed.
+      load().then(
+        ({ createApp }) => {
+          createApp(vite.middlewares)(request, response);
+        },
+        () => {
+          // Vite has printed the cause. The next request loads the corrected file.
+          response.writeHead(500, { "Content-Type": "text/plain" });
+          response.end("The server's code can't be loaded. See its output.");
+        },
+      );
+    },
+  };
 }

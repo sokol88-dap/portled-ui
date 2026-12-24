@@ -40,6 +40,7 @@ State it, make the smallest change that tests it, run. If it was wrong, take the
 | `useLoaderData` is old after a change | The action answered `4xx` or `5xx`, or a `shouldRevalidate` returns `false` |
 | A tool or a test passes `app/.server/` by | A pattern with `**`. Node.js and TypeScript skip a directory whose name starts with a dot, unless the pattern names it. |
 | A check of the path never matches | `request.url` ends in `.data`. Use `url`. |
+| A line in the server's output that isn't JSON | A library printed it: an error that passed `handleError`, `onError` or `answerFailure` by. It may quote data. |
 | Middleware didn't run | A `404`, a `405`, or a navigation without a loader |
 | People are signed out at random | A refresh token was used twice, or two session stores exist: one in the bundle and one imported beside it. In development, a reload of server code. |
 | Signing in ends with "the ledger doesn't accept the sign-in" | The API answers `401` to a fresh token: audience, issuer, or `portled-ui` isn't among its user clients |

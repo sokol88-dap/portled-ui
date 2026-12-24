@@ -7,7 +7,7 @@
     "node": "26.x"
   },
   "scripts": {
-    "dev": "node server.ts --dev",
+    "dev": "node --conditions=development server.ts --dev",
     "build": "NODE_ENV=production react-router build",
     "start": "node server.ts",
     "format": "prettier --write .",
@@ -15,7 +15,8 @@
     "lint": "react-router typegen && eslint --max-warnings=0 .",
     "typecheck": "react-router typegen && tsc",
     "unused": "react-router typegen && knip",
-    "test:unit": "vitest run --project unit"
+    "test:unit": "vitest run --project unit",
+    "test:server": "vitest run --project server"
   },
   "dependencies": {
     "@react-router/express": "8.5.5",

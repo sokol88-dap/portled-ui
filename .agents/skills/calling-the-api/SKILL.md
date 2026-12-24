@@ -38,7 +38,7 @@ There is no function that takes a path, and nothing in this repository names `/i
 ## Files
 
 - **Upload:** pass `request.body` on with its `Content-Type`, and count bytes on the way: ours is the limit of the whole body, the API's that of the file. No `formData()`, no `arrayBuffer()`, no temporary file. Ask for a token with at least 150 seconds left first.
-- **Download:** return the API's body as a stream. Set `Content-Disposition: attachment`, `nosniff` and `no-store` ourselves, and take only the content types we know from the API.
+- **Download:** return the API's body as a stream. Set `Content-Disposition: attachment` and the content type ourselves, and take only the content types we know from the API. The gate has already set `nosniff` and `no-store`: set again, they would be sent twice.
 - A file name in a header is encoded (RFC 8187). It comes from a third party.
 
 ## Logs
