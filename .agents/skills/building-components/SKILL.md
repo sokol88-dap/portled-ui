@@ -1,0 +1,52 @@
+---
+name: building-components
+description: How to build screens and components in portled-ui that work with a keyboard, a screen reader, at 360 px, in light and dark, and with amounts hidden. Covers native elements, CSS Modules, amounts, dates, how well a number is known, the text catalog and untrusted document text. Use when adding or changing a component, a screen, a style or any text a person reads.
+---
+
+# Building components
+
+Why there is no component library: [ADR-0004](../../../docs/decisions/0004-native-elements-and-css-modules.md).
+
+## Elements
+
+- Take the native element: `<button>` for what acts, a link for what leads somewhere, `<select>`, `<input type="date">`, `<dialog>` with `showModal()`, `<details>`. Never a `<div>` with `onClick`, and no ARIA role that an element already has.
+- If HTML has no element for it, stop: a widget from a library needs an ADR.
+- Tables are `<table>` with `<th scope>` and a caption. At 360 px a table becomes a list by CSS, or loses columns that the row's own page shows. Never sideways scrolling.
+- One `<h1>` for each screen, headings in order, `<main>` once. After a navigation the focus goes to the `<h1>`.
+- What changes without a navigation, such as a saved message or a new state of an import, is in a live region that was on the page before.
+- Every focusable element shows its focus. Targets are at least 24 px, and 44 px on a narrow screen.
+
+## Styles
+
+- One CSS Module beside the component. Colours, spacing and type only through the custom properties of `app/styles/tokens.css`, each defined with `light-dark()`.
+- **Colour never says something alone.** A difference has its sign and a word.
+- Numbers use `font-variant-numeric: tabular-nums` and stand on the right.
+- No `style` prop: the policy blocks it in the server's HTML, and the page would look right only after hydration.
+
+## Amounts and dates
+
+- Every amount is an `<Amount>`, every date a `<BusinessDate>`, every moment a `<Timestamp>`. Never a bare `{position.quantity}`. Otherwise it isn't formatted, and stays visible while amounts are hidden.
+- Minor units and the names of currencies and countries come from the API's lists. Never from `Intl` or a table of our own. Without minor units nothing is padded.
+- Never put an amount into a page title, an `aria-label`, a `title` attribute or a `data-` attribute.
+- **Say how well a number is known**, with `<HowKnown>`, wherever a holding is shown: matched by the statement of a day, only calculated, from an older statement, starting balance not known, or not known. An unknown quantity is words, never `0` or a dash.
+- A total with `coverage: "partial"` says so beside the number, in the same size of attention, with how many holdings are missing.
+- What a rounded list adds up to isn't the total. The total is the API's.
+- Restricted, blocked and old amounts are facts: quiet text, no warning colour. Only what needs a decision gets attention.
+
+## Text
+
+- All text comes from `app/text/en.ts`: `text("key", values)`, or `<Text>` when a value is a component. The linter finds letters in JSX. It doesn't find a sentence put together from pieces: write whole sentences with placeholders.
+- A count uses the `.one` and `.other` forms.
+- A code of the API goes through `reasonText`, `failureText` or `issueText`, which have a general sentence for a code they don't know.
+- Write as the vision does: plain, exact, no blame, no exclamation marks. Say what happened, what it means for the person's data, and what they can do.
+
+## Text from a document or a person
+
+- Render it as a child, `{excerpt}`, inside `<DocumentText>`, which keeps line breaks and is covered while amounts are hidden.
+- Never make a link, an attribute that is an address, a CSS value or a class name from it.
+- It can be long, empty, or one word of 4,000 letters. It must wrap.
+
+## Server and browser render the same
+
+- Nothing that differs between the two in the first rendering: no `Date.now()`, no `Math.random()`, no `window`, no local time zone, no locale of the browser. What the browser alone knows comes in an effect afterwards.
+- React's console error about hydration fails the browser tests. Find the cause. `suppressHydrationWarning` isn't one.

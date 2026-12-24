@@ -1,0 +1,48 @@
+---
+name: writing-typescript
+description: The coding standard for TypeScript in portled-ui, for server code, routes, components, scripts and tests. Covers types at the boundaries, amounts and dates as strings, open enumerations, errors and async code. Use whenever you write, change or refactor a .ts or .tsx file.
+---
+
+# Writing TypeScript
+
+The linter and the compiler enforce the general rules ([ADR-0003](../../../docs/decisions/0003-typescript-eslint-prettier-and-knip.md)). These are the ones they can't, or that agents get wrong here.
+
+## Types
+
+- **Types of the API are generated** from [the contract](../../../docs/architecture.md#the-contract). Never write one by hand, and never edit the generated file. A missing field means a newer contract, or a request to portled-api.
+- **`Decimal`, `BusinessDate` and `Timestamp` are strings with a brand.** Only the generated types, `parseTyped` and `isCalendarDate` produce them. Never cast to one with `as`.
+- **What is in answers and in requests has two types**, `AccountKind` and `AccountKindInput`. Never cast from one to the other. A form offers the closed one.
+- **An enumeration in an answer is open.** Each `switch` over `stage`, `reason`, `type` or `history_status` has a `default` that shows something general. No `assertNever` on values of the API: a newer API would crash the page.
+- **A closed set of our own** is a union of string literals, and there `assertNever` is right. No `enum`: Node.js runs these files by removing types only.
+- **`null` means what the API says it means**, unknown or none, and gets a text of its own. Never turn it into `"0"` or an empty string with `??`.
+- `any` and `as` need a reason in a comment. What comes from `FormData`, a query or `sessionStorage` is `unknown` until a function has checked it.
+
+## Amounts and dates
+
+- No arithmetic, no comparison of size, no conversion. The linter knows `Number()` and `parseFloat`. It doesn't know `a < b`, `a - b` after a cast, `sort()` on amounts, or `reduce` to a total. Don't write those either.
+- Whether an amount is zero or negative: `isZero`, `isNegative`. Whether two are equal: `same`, because `"5"` and `"5.00"` are.
+- Never `new Date("2026-10-31")`. Use the functions of `app/dates/`. "Today" is `todayInUtc()`, on the server only, and is passed down.
+
+## Functions and modules
+
+- Names come from the glossary in `docs/README.md` and from the API. An amount that is held is a `quantity`, and its worth a `value`.
+- No barrel files (`index.ts` that re-exports). They pull server code into the browser's bundle.
+- Import types with `import type`. A value imported from `app/.server/` outside a loader, an action, a middleware or `headers` breaks the build.
+- No state in a module, except the session store, the configuration and the API's lists of currencies and countries. In a server a module's variable is shared by all people.
+- Comments say why. The names say what.
+
+## Errors and async
+
+- Await every promise, or return it. Independent calls go into one `Promise.all`.
+- Errors of the API client are classes: `ApiRefused`, `ApiUnreachable`, `OutcomeUnknown`, `SessionEnded`. Catch the one you can handle, and let the others through. Never catch everything to make a page render.
+- An error's message may hold data. Never log it, and never show it.
+
+## After writing
+
+```bash
+npm run format
+npm run lint
+npm run typecheck
+npm run unused
+npm run test:unit
+```

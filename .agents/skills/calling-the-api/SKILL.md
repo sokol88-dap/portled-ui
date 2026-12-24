@@ -1,0 +1,46 @@
+---
+name: calling-the-api
+description: Rules for server code in portled-ui that calls portled-api or Keycloak or touches sessions, tokens, cookies, file streams or logs. Covers renewal, repeats, timeouts, unknown outcomes, uploads and downloads, and what must never reach the browser or a log. Use when changing anything in app/.server, adding a call to the API, or working on signing in, uploads or downloads.
+---
+
+# Calling the API
+
+The behaviour is defined in [architecture.md](../../../docs/architecture.md#sessions), under Sessions and Calls to portled-api, and the time limits in the [contracts](https://github.com/sokol88-dap/portled-platform/blob/main/docs/system/contracts.md#failures).
+
+## Adding a call
+
+1. Find it in [the contract](../../../docs/architecture.md#the-contract). Its method, path, parameters and types come from there.
+2. Add one function to the API client's module of its resource, such as `portfolio.ts` ([source layout](../../../docs/architecture.md#source-layout)), that names its kind: `read`, `change`, `upload` or `download`. The kind decides time limits and repeats. Never set them in the call.
+3. Take and return the generated types. A list with `next_cursor` returns the page. Never fetch "all" in a loop without a limit.
+4. Test it in the server layer against `StandInApi`.
+
+There is no function that takes a path, and nothing in this repository names `/internal/v1`.
+
+## Tokens and sessions
+
+- Only the identity code sees a token ([source layout](../../../docs/architecture.md#source-layout)). A `Caller` has none, no log has one, and no error carries one.
+- **A refresh token is sent once in its life.** One renewal at a time for each session, and all others wait for the same promise. Never repeat a renewal whose answer was lost: Keycloak ends a session whose refresh token comes twice.
+- Tell three failures apart: Keycloak refused (the session ends), no connection was made (keep everything), the answer was lost (the refresh token is spent, the access token still works).
+- Repeat a request after `401` once, with a renewed token. Never an upload: its body is gone.
+- **Before the browser is sent to Keycloak, ask whether Keycloak answers**, with two seconds, for signing in and for signing out. A configuration found earlier proves nothing.
+- Signing out: delete the session, revoke the refresh token with `tokenRevocation`, then the end-session endpoint. Never an `id_token_hint`.
+- The discovery document gives the revocation endpoint at the public address. The server can't reach that, so every call to Keycloak goes through the `customFetch` that maps it.
+- Nothing here has TLS, so `openid-client` runs with `enableNonRepudiationChecks`. Never take it out.
+- Compare times with the clock that is passed in, so that a test can move it.
+
+## Results of a call
+
+- **A read** that gets no usable answer is `ApiUnreachable`, whatever the cause: no connection, a lost one, a time limit, any `5xx` but a `503` with a reason. A read never has an unknown outcome.
+- **A change** is `ApiUnreachable` only if nothing was sent: `ECONNREFUSED`, `ENOTFOUND`, `UND_ERR_CONNECT_TIMEOUT`. Everything later is `OutcomeUnknown`: `ECONNRESET`, a time limit, those `5xx`. The person reads "nothing was saved" for the one, and must not for the other.
+- Only a read is repeated, once, after a failed connection.
+- Words come from `reason`, never from `message`.
+
+## Files
+
+- **Upload:** pass `request.body` on with its `Content-Type`, and count bytes on the way: ours is the limit of the whole body, the API's that of the file. No `formData()`, no `arrayBuffer()`, no temporary file. Ask for a token with at least 150 seconds left first.
+- **Download:** return the API's body as a stream. Set `Content-Disposition: attachment`, `nosniff` and `no-store` ourselves, and take only the content types we know from the API.
+- A file name in a header is encoded (RFC 8187). It comes from a third party.
+
+## Logs
+
+Use `log(event)` with a type of `LogEvent`. IDs, codes, durations and routes as the contract writes them may be logged. An amount, a name, a file name, a token, a cookie, a query, a body or an error's message never. A new event gets a line in the table of [architecture.md](../../../docs/architecture.md#logs).
