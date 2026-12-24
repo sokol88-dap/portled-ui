@@ -1,0 +1,10 @@
+# The same for deploy/docker/compose.yaml. scripts/e2e gives the project its name, and says which image it runs.
+
+services:
+  ui:
+    image: ${E2E_UI_IMAGE:?scripts/e2e sets it}
+    ports: !override ["127.0.0.1:13000:3000"]
+
+networks:
+  portled-link:
+    name: portled-e2e-link

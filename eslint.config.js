@@ -102,6 +102,8 @@ export default defineConfig(
     "build/",
     "build-specimen/",
     ".react-router/",
+    // portled-api at its pinned commit, and the secrets of the end-to-end tests.
+    ".e2e/",
     "app/contract/api.ts",
   ]),
   { linterOptions: { noInlineConfig: true } },
@@ -173,7 +175,7 @@ export default defineConfig(
     },
   },
   {
-    files: ["app/.server/identity/keycloak.ts"],
+    files: ["app/.server/identity/keycloak.ts", "scripts/load-demo.ts"],
     rules: {
       // This release is plain HTTP on one PC (docs/architecture.md, "Loopback only"). openid-client marks the name as
       // deprecated only to make it stand out.

@@ -7,7 +7,7 @@ What is tested where, what is real in each layer, and how to run it. The reasons
 | Layer | Directory | Runs | Real | Replaced |
 |---|---|---|---|---|
 | Unit | `tests/unit/` | Vitest, the projects `unit*` | The function | The clock, where one is needed |
-| Server | `tests/server/` | Vitest, project `server` | The built server as its own process, HTTP, time limits. The API client alone is imported by its own test, which sets shorter limits. | portled-api and Keycloak, by [stand-ins](#stand-ins) |
+| Server | `tests/server/` | Vitest, project `server` | The built server as its own process, HTTP, time limits. The API client alone is imported by its own test, which sets shorter limits. `scripts/load-demo.ts` runs as a process too. | portled-api and Keycloak, by [stand-ins](#stand-ins) |
 | Browser | `tests/browser/` | Playwright in Chromium | The built server, hydration, the content security policy, focus, layout | The same |
 | End to end | `tests/e2e/` | Playwright in Chromium | Everything: the image, portled-api at a pinned commit, Keycloak, PostgreSQL, the object store | The extractor, by portled-api's controlled one |
 
@@ -126,15 +126,21 @@ They live in `tests/support/`, serve HTTP on a free port, and run in the test's 
 
 | Command | Does |
 |---|---|
-| `scripts/e2e up` | Fetches portled-api at the commit in `tests/e2e/portled-api.ref` into `.e2e/portled-api`, writes environments with random secrets, and starts both Compose projects, `portled-e2e` and `portled-ui-e2e` |
-| `scripts/e2e test [args]` | Runs `playwright test` for `tests/e2e/` |
+| `scripts/e2e up` | Fetches portled-api at the commit in `tests/e2e/portled-api.ref` into `.e2e/portled-api`, writes environments with random secrets, and starts both Compose projects, `portled-e2e` and `portled-ui-e2e`, each with an image that it builds. `--image <image>` runs portled-ui from an image that is there, and builds none. |
+| `scripts/e2e test [args]` | Runs `playwright test` for `tests/e2e/`, with the arguments, such as `-g` and a part of a test's name |
 | `scripts/e2e read` | Has portled-api's controlled extractor read every statement that waits, from step 4.1.1 on |
-| `scripts/e2e down` | Stops both projects and removes their containers and volumes, and nothing else. It refuses any project name but these two. |
+| `scripts/e2e down` | Stops both projects and removes their containers, their volumes and the networks that Compose made for them, and nothing else. The two names are written out in the script, and it takes no other. |
 
-- **Ports** are 13000 (portled-ui), 18000 (portled-api), 18080 (Keycloak) and 13900 (object store), set by override files in `tests/e2e/`.
+- **Ports** are 13000 (portled-ui), 18000 (portled-api), 18080 (Keycloak) and 13900 (object store), set by override files in `tests/e2e/`. The images have tags of their own, `portfolio-ledger:e2e` and `portled-ui:e2e`.
 - **The network.** Both Compose files name the shared network `portled-link`, and two stacks on it would answer to the same names. So the override files rename it to `portled-e2e-link` for both projects, as portled-api's `docs/testing.md` describes for a throwaway stack. `up` reads the merged configuration of both projects first, and refuses to start if either still names `portled-link`. That is what makes it safe beside a stack of one's own.
+- **Nothing of the shell reaches Compose** but what finds Docker. There a variable of the shell wins over an env file, so an exported `PORTLED_UI_PUBLIC_URL` or `COMPOSE_FILE` would change the stack. The repository's `.env` isn't read either.
 - **The pinned commit** is one of portled-api's `main`. A step that waits for a step of portled-api moves it. It is the commit that `docs/contracts/portled-api-v1.json` was copied from, or a later one with the same contract.
-- **People** are made through Keycloak's admin API, each test with one of its own, and the client's secret is read the same way. Both stay in `.e2e/`, which Git ignores.
+- **`up` never deletes a directory.** It keeps `.e2e/portled-api` and moves it with `git fetch` and `git checkout`, and refuses if something was changed there. It fetches only a commit that isn't there yet.
+- **A second `up`** builds and starts anew what has changed, and keeps the data and the secrets. After a `down` everything is new. It refuses if the stack belongs to another checkout: there is one for each PC.
+- **Secrets** are in `.e2e/portled-api.env` and `.e2e/portled-ui.env`, which only the user can read and Git ignores. In CI the log masks them. The client's secret comes from Keycloak's admin API once Keycloak is healthy, and portled-ui starts after that.
+- **The tests** have a configuration of their own, `tests/e2e/playwright.config.ts`, so `npm run test:browser` never runs them. They know the stack by `tests/e2e/stack.ts` alone, and nothing from the environment.
+- **People** are made through Keycloak's admin API, each test with one of its own: `newPerson()` of `tests/e2e/keycloak.ts`. `signIn(page, person)` fills in Keycloak's own page. After it wait for what the person sees, and then for `untilHydrated(page)`.
+- **`loadDemo(browser, person)`** of `tests/e2e/demo.ts` runs `scripts/load-demo.ts` for them ([the demo portfolio](operations.md#the-demo-portfolio)) and approves its device code in a browser context of its own. In the test's own context `portled-cli` would join the session, and signing out would ask a question.
 - **Statements** are read by `tests/support/controlled-extractor portled-e2e` of the pinned portled-api. It takes only the made-up statements of `tests/fixtures/statements/` there, and calls no model.
   - `scripts/e2e read` passes on its exit status, and a test expects 0. 1 is an error, 2 a refusal before it began, and 3 means that a file had no recording and waits again.
   - It refuses the project `portled`, and a stack whose first administrator was replaced. So the tests never replace it.
@@ -146,7 +152,7 @@ They live in `tests/support/`, serve HTTP on a free port, and run in the test's 
   | `ambiguous_currency.csv` | In review. Every item needs a decision. | 4.3.1 |
   | `bank_c_card_eur.pdf` | In review, with pages and boxes | 4.5 |
   | `password_protected.pdf` | Failed, `password_protected` | 4.1.1 |
-- The CI job `image` runs the same script. `scripts/checks` doesn't: a change to signing in, to the API client, to the image or to Compose runs it locally before it is published.
+- The CI job `image` runs the same script with the image that it has built, and prints the logs of both projects if anything fails. `scripts/checks` doesn't: a change to signing in, to the API client, to the image or to Compose runs it locally before it is published.
 
 ## Running
 
@@ -158,7 +164,8 @@ npm run test:browser -- shipped # one file, or -g with a part of a test's name
 npm run dev                     # the server with Vite, with the variables below. `npm start` runs the build, and needs them too.
 npm run specimen                # every component, to look at: http://127.0.0.1:3000/specimen
 scripts/checks                  # everything but end to end
-scripts/e2e up && scripts/e2e test; scripts/e2e down
+scripts/e2e up && scripts/e2e test; scripts/e2e down   # needs the packages and the browser, as above
+docker compose --project-name portled-e2e logs api     # what a service wrote, or portled-ui-e2e and ui
 ```
 
 **The development server** needs three variables, beside a portled-api with its Keycloak that runs on this PC:

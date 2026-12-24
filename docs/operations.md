@@ -79,6 +79,26 @@ What the last health checks said isn't in the logs:
 docker inspect --format '{{json .State.Health}}' "$(docker compose ps --all --quiet ui)"
 ```
 
+## The demo portfolio
+
+`scripts/load-demo.ts` records the made-up portfolio of the [approved screens](mockups/screens.html), to have something to look at: two accounts at Bank A, shares at Broker C and Broker D, a pension, a wallet, and an account in Canada for whose currency there is no rate. It needs Node.js and the packages of `npm ci`, and both stacks running.
+
+1. [Invite a person](https://github.com/sokol88-dap/portled-api/blob/main/docs/operations.md#inviting-a-person) for it, and not yourself: **nothing deletes afterwards what is recorded**.
+2. Start the script. It prints an address.
+
+   ```bash
+   node scripts/load-demo.ts
+   ```
+
+3. Open the address in a private window, sign in as that person, and choose **Yes** to grant the access.
+4. Once the script says that the portfolio is loaded, sign in to the interface as that person, and choose 31 October 2026.
+
+- **Signing out asks a question if you opened the address in the same browser window as the interface.** The script signs in as Keycloak's client `portled-cli`, which then shares the session of that browser with portled-ui. So Keycloak asks "Do you want to log out?" when you sign out. **Logout** ends it. If you leave the page, you are signed out of the interface all the same, but Keycloak still knows you, and the next sign-in asks for no password. A private window for the address avoids it.
+- **It refuses a person who has accounts**, so it never mixes with real entries and never loads twice.
+- **If it stops halfway**, it says so. What was recorded by then stays, so invite another person.
+- **A stack at other addresses** is named by `PORTLED_UI_API_URL` and `PORTLED_UI_OIDC__ISSUER`, as this PC reaches them. Without them it is `http://127.0.0.1:8000` and `http://localhost:8080/realms/portled`. The script doesn't read `.env`, whose addresses are those of the container.
+- It keeps the token in memory and never prints it.
+
 ## The shared network
 
 portled-ui reaches portled-api and Keycloak on the Docker network `portled-link`. portled-api's Compose project makes it. Here it is `external`, so Compose never makes or removes it.
@@ -96,7 +116,7 @@ portled-ui reaches portled-api and Keycloak on the Docker network `portled-link`
 
 `deploy/docker/Dockerfile` installs, builds, and copies the build, the production dependencies, `server.ts` and the health check into the official Node.js image. The container runs as user 10001, with a read-only filesystem, without capabilities, and can't gain privileges.
 
-The job `image` in CI builds it once, starts Compose with it, and checks the user and the filesystem. It fails on a critical vulnerability that has a fix. The job's summary names the commit and the image ID.
+The job `image` in CI builds it once, starts the whole system with it, and checks the user, the filesystem and the [first path](testing.md#end-to-end) of a person. It fails on a critical vulnerability that has a fix. The job's summary names the commit and the image ID.
 
 | Pinned by digest | Where |
 |---|---|
