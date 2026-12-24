@@ -38,7 +38,8 @@ export function contentSecurityPolicy(nonce: string): string {
     "font-src": "'self'",
     "connect-src": "'self'",
     "worker-src": "'self'",
-    "form-action": "'self'",
+    // Signing out is a form that is redirected to Keycloak, and Chromium applies the directive to that too.
+    "form-action": `'self' ${new URL(config.oidc.issuer).origin}`,
     "frame-ancestors": "'none'",
     "base-uri": "'none'",
   };

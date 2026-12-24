@@ -285,3 +285,40 @@ test(
     expect(refused).toEqual(types.slice(2));
   },
 );
+
+// It needs types too. The example takes the place of a file that the compiler knows.
+test(
+  "one deprecated name may be used, in the file that needs it",
+  { timeout: 30_000 },
+  async () => {
+    const typed = new ESLint({
+      cwd: ROOT,
+      ruleFilter: ({ ruleId }) => ruleId === "@typescript-eslint/no-deprecated",
+    });
+    const code = `
+      import * as client from "openid-client";
+      import { Script } from "node:vm";
+      export const allowed = [client.allowInsecureRequests];
+      /** @deprecated */
+      const allowInsecureRequests = 1;
+      export const ours = allowInsecureRequests;
+      export const other = "a".substr(1);
+      export const buffer = new Buffer(Script.length);
+    `;
+    const linesIn = async (file: string) => {
+      const results = await typed.lintText(code, {
+        filePath: join(ROOT, file),
+      });
+      return new Set(
+        results.flatMap(({ messages }) => messages.map(({ line }) => line)),
+      );
+    };
+
+    expect(await linesIn("app/.server/identity/keycloak.ts")).toEqual(
+      new Set([7, 8, 9]),
+    );
+    expect(await linesIn("app/.server/identity/sign-in.ts")).toEqual(
+      new Set([4, 7, 8, 9]),
+    );
+  },
+);

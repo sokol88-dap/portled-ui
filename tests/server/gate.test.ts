@@ -13,7 +13,7 @@ let asset: string;
 
 beforeAll(async () => {
   server = await startServer();
-  const page = await ask();
+  const page = await ask({ path: "/signed-out" });
   asset = /"(\/assets\/[^"]+\.js)"/.exec(page.body)?.[1] ?? "";
 });
 
@@ -40,7 +40,7 @@ function expectHeaders(answer: Answer, cacheControl = "no-store"): void {
     "content-security-policy": policyOf(answer).policy,
   }).toMatchObject({
     "content-security-policy":
-      "default-src 'none'; script-src 'self' 'nonce-<random>'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+      "default-src 'none'; script-src 'self' 'nonce-<random>'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; form-action 'self' http://127.0.0.1:9; frame-ancestors 'none'; base-uri 'none'",
     "referrer-policy": "same-origin",
     "x-content-type-options": "nosniff",
     "cross-origin-opener-policy": "same-origin",
@@ -53,10 +53,15 @@ function expectHeaders(answer: Answer, cacheControl = "no-store"): void {
 const YEAR = "public, max-age=31536000, immutable";
 
 describe.each([
-  { what: "a page", path: () => "/", get: 200, post: 405 },
+  { what: "a page", path: () => "/signed-out", get: 200, post: 405 },
   { what: "an asset", path: () => asset, get: 200, post: 405, cache: YEAR },
   { what: "an unknown path", path: () => "/accounts", get: 404, post: 404 },
-  { what: "a data path", path: () => "/_.data", get: 200, post: 405 },
+  {
+    what: "a data path",
+    path: () => "/signed-out.data",
+    get: 200,
+    post: 405,
+  },
   { what: "a resource", path: () => "/health/ready", get: 200, post: 405 },
 ])("$what", ({ path, get, post, cache }) => {
   test("has every header", async () => {
@@ -131,6 +136,7 @@ test("X-Forwarded-Host is never read", async () => {
     headers: { Host: "ledger.example", "X-Forwarded-Host": forwarded },
   });
   const right = await ask({
+    path: "/signed-out",
     headers: { "X-Forwarded-Host": "ledger.example" },
   });
 
@@ -156,7 +162,10 @@ describe.each([
 });
 
 test("a request with an unknown Expect passes the gate like any other", async () => {
-  const right = await ask({ headers: { Expect: "x" } });
+  const right = await ask({
+    path: "/signed-out",
+    headers: { Expect: "x" },
+  });
   const foreign = await ask({
     headers: { Expect: "x", Host: "ledger.example" },
   });
@@ -203,7 +212,7 @@ test("the public URL may have another port than the one listened on", async () =
   const published = await startServer({
     PORTLED_UI_PUBLIC_URL: "http://localhost:13000",
   });
-  const right = await askServer(published);
+  const right = await askServer(published, { path: "/signed-out" });
   const listening = await askServer(published, {
     headers: { Host: `127.0.0.1:${published.port}` },
   });
@@ -214,7 +223,7 @@ test("the public URL may have another port than the one listened on", async () =
 });
 
 test.each([
-  ["page", "/"],
+  ["page", "/signed-out"],
   ["404 page", "/accounts"],
 ])(
   "each inline script of the %s has the nonce of its answer",
@@ -239,6 +248,7 @@ test("the 404 page says so, and the 405 page doesn't", async () => {
   const missing = await ask({ path: "/accounts" });
   const refused = await ask({
     method: "POST",
+    path: "/signed-out",
     headers: { Origin: server.publicUrl },
   });
 

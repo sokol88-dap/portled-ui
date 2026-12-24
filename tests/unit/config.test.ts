@@ -1,12 +1,21 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 
 import { readConfig } from "../../app/.server/config";
 
 /** What has no default. */
-const REQUIRED = { PORTLED_UI_API_URL: "http://portled-api:8000" };
+const REQUIRED = {
+  PORTLED_UI_API_URL: "http://portled-api:8000",
+  PORTLED_UI_OIDC__ISSUER: "http://localhost:8080/realms/portled",
+  PORTLED_UI_OIDC__CLIENT_SECRET: "made-up-secret",
+};
 const DEFAULTS = {
   publicUrl: { origin: "http://127.0.0.1:3000", host: "127.0.0.1:3000" },
   apiUrl: "http://portled-api:8000",
+  oidc: {
+    issuer: "http://localhost:8080/realms/portled",
+    backchannelUrl: "http://localhost:8080",
+    clientSecret: "made-up-secret",
+  },
   listen: { host: "127.0.0.1", port: 3000 },
   logLevel: "info",
 };
@@ -16,6 +25,8 @@ const VARIABLES = [
   "PORTLED_UI_LISTEN__HOST",
   "PORTLED_UI_LISTEN__PORT",
   "PORTLED_UI_LOG_LEVEL",
+  // The default is the issuer's origin.
+  "PORTLED_UI_OIDC__BACKCHANNEL_URL",
 ];
 
 test("only what is required given means the defaults", () => {
@@ -46,14 +57,33 @@ test.each([
   "http://localhost:8000",
   "http://127.0.0.1:18000",
   "http://[::1]:8000",
-])("takes the API's URL %s", (value) => {
-  expect(readConfig({ PORTLED_UI_API_URL: value }).apiUrl).toBe(value);
+])("takes %s as the API's URL and as the back channel", (value) => {
+  const { apiUrl, oidc } = readConfig({
+    ...REQUIRED,
+    PORTLED_UI_API_URL: value,
+    PORTLED_UI_OIDC__BACKCHANNEL_URL: value,
+  });
+
+  expect(apiUrl).toBe(value);
+  expect(oidc.backchannelUrl).toBe(value);
 });
 
-test.each([undefined, ""])("the API's URL %j stops the start", (value) => {
-  expect(() => readConfig({ PORTLED_UI_API_URL: value })).toThrow(
-    /^PORTLED_UI_API_URL has to be /,
-  );
+test.each([
+  ["http://localhost:8080/realms/portled", "http://localhost:8080"],
+  ["http://127.0.0.1/realms/portled", "http://127.0.0.1"],
+  ["http://127.0.0.1:18080/portled", "http://127.0.0.1:18080"],
+])("takes the issuer %s", (issuer, backchannelUrl) => {
+  const { oidc } = readConfig({ ...REQUIRED, PORTLED_UI_OIDC__ISSUER: issuer });
+
+  expect(oidc).toMatchObject({ issuer, backchannelUrl });
+});
+
+describe.each(Object.keys(REQUIRED))("%s", (name) => {
+  test.each([undefined, ""])("given as %j stops the start", (value) => {
+    expect(() => readConfig({ ...REQUIRED, [name]: value })).toThrow(
+      new RegExp(`^${name} has to be `),
+    );
+  });
 });
 
 test.each(["0.0.0.0", "::"])("listens on the address %s", (host) => {
@@ -111,6 +141,49 @@ test.each([
   ["PORTLED_UI_API_URL", "http://portled-api:80"],
   ["PORTLED_UI_API_URL", "http://Portled-API:8000"],
   ["PORTLED_UI_API_URL", "portled-api:8000"],
+  ["PORTLED_UI_OIDC__BACKCHANNEL_URL", "https://portled-api:8000"],
+  ["PORTLED_UI_OIDC__BACKCHANNEL_URL", "http://portled-api.example:8000"],
+  ["PORTLED_UI_OIDC__BACKCHANNEL_URL", "http://portled-api.:8000"],
+  ["PORTLED_UI_OIDC__BACKCHANNEL_URL", "http://192.168.1.10:8000"],
+  ["PORTLED_UI_OIDC__BACKCHANNEL_URL", "http://3232235786:8000"],
+  ["PORTLED_UI_OIDC__BACKCHANNEL_URL", "http://127.0.0.2:8000"],
+  ["PORTLED_UI_OIDC__BACKCHANNEL_URL", "http://[2001:db8::1]:8000"],
+  ["PORTLED_UI_OIDC__BACKCHANNEL_URL", "http://[::ffff:127.0.0.1]:8000"],
+  ["PORTLED_UI_OIDC__BACKCHANNEL_URL", "http://[::]:8000"],
+  ["PORTLED_UI_OIDC__BACKCHANNEL_URL", "http://portled-api:8000/"],
+  ["PORTLED_UI_OIDC__BACKCHANNEL_URL", "http://portled-api:8000/api/v1"],
+  ["PORTLED_UI_OIDC__BACKCHANNEL_URL", "http://portled-api:8000?on=today"],
+  [
+    "PORTLED_UI_OIDC__BACKCHANNEL_URL",
+    "http://person:password@portled-api:8000",
+  ],
+  ["PORTLED_UI_OIDC__BACKCHANNEL_URL", "http://portled-api:80"],
+  ["PORTLED_UI_OIDC__BACKCHANNEL_URL", "http://Portled-API:8000"],
+  ["PORTLED_UI_OIDC__BACKCHANNEL_URL", "portled-api:8000"],
+  ["PORTLED_UI_OIDC__ISSUER", "https://localhost:8080/realms/portled"],
+  // Chromium takes no IPv6 address in form-action, and would block the way to Keycloak at signing out.
+  ["PORTLED_UI_OIDC__ISSUER", "http://[::1]:8080/realms/portled"],
+  ["PORTLED_UI_OIDC__ISSUER", "http://keycloak.example/realms/portled"],
+  ["PORTLED_UI_OIDC__ISSUER", "http://portled-keycloak:8080/realms/portled"],
+  ["PORTLED_UI_OIDC__ISSUER", "http://127.0.0.2:8080/realms/portled"],
+  ["PORTLED_UI_OIDC__ISSUER", "http://localhost:8080"],
+  ["PORTLED_UI_OIDC__ISSUER", "http://localhost:8080/"],
+  ["PORTLED_UI_OIDC__ISSUER", "http://localhost:8080/realms/portled/"],
+  ["PORTLED_UI_OIDC__ISSUER", "http://localhost:8080/realms/portled?a=b"],
+  ["PORTLED_UI_OIDC__ISSUER", "http://localhost:8080/realms/portled?"],
+  ["PORTLED_UI_OIDC__ISSUER", "http://localhost:8080/realms/portled#a"],
+  [
+    "PORTLED_UI_OIDC__ISSUER",
+    "http://person:password@localhost:8080/realms/portled",
+  ],
+  ["PORTLED_UI_OIDC__ISSUER", "http://localhost:80/realms/portled"],
+  ["PORTLED_UI_OIDC__ISSUER", "http://LOCALHOST:8080/realms/portled"],
+  ["PORTLED_UI_OIDC__ISSUER", "http://localhost:8080/realms/../portled"],
+  [
+    "PORTLED_UI_OIDC__ISSUER",
+    "http://localhost:8080/realms/portled/.well-known/openid-configuration",
+  ],
+  ["PORTLED_UI_OIDC__ISSUER", "localhost:8080/realms/portled"],
   ["PORTLED_UI_LISTEN__HOST", "localhost"],
   ["PORTLED_UI_LISTEN__HOST", "127.0.0.256"],
   ["PORTLED_UI_LISTEN__HOST", "[::1]"],

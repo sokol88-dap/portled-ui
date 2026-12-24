@@ -24,7 +24,7 @@ function directives(development: boolean): Map<string, string> {
 
 test("the shipped policy is the one of docs/architecture.md", () => {
   expect(policy(false)).toBe(
-    "default-src 'none'; script-src 'self' 'nonce-bm9uY2U='; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    "default-src 'none'; script-src 'self' 'nonce-bm9uY2U='; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; form-action 'self' http://127.0.0.1:9; frame-ancestors 'none'; base-uri 'none'",
   );
 });
 

@@ -36,9 +36,11 @@ Start the server with `startServer` of `tests/support/server.ts` in `beforeAll`,
 
 With [`StandInApi`](../../../docs/testing.md#portled-api), call `api.check()` in `afterEach`, and `api.stop()` in `afterAll`. What breaks the contract, and a call that nobody prepared, fails no test before that: the sender only gets a `501`.
 
+With [`StandInKeycloak`](../../../docs/testing.md#keycloak) do the same, and call `keycloak.serves(server.publicUrl)` once the server has started. A route under the `signed-in` layout needs a person: `newPerson(api)`, `keycloak.signsIn(person)`, and `new Visitor(server).signIn(path)` ([testing.md](../../../docs/testing.md#signing-in)).
+
 ## A browser test
 
-Take `test` from `tests/browser/test.ts`, which starts the server, and `open` and `checkScreen` from `tests/browser/screen.ts` ([testing.md](../../../docs/testing.md#the-browser-layer)). A page is opened with `open(page, path)`, never with `page.goto`: a click before React has the page does nothing, and the test fails now and then. A component is tested on the specimen, with `test.use({ specimen: true })`.
+Take `test` from `tests/browser/test.ts`, which starts the server, and `open` and `checkScreen` from `tests/browser/screen.ts` ([testing.md](../../../docs/testing.md#the-browser-layer)). A page is opened with `open(page, path)`, never with `page.goto`: a click before React has the page does nothing, and the test fails now and then. A test that names the fixture `person` signs in by itself. A component is tested on the specimen, with `test.use({ specimen: true })`.
 
 ## Write it well
 

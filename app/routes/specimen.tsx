@@ -25,6 +25,7 @@ import {
   isCalendarDate,
 } from "../dates/business-date";
 import type { Timestamp as Moment } from "../dates/timestamp";
+import { SignOutButton } from "../forms/sign-out-button";
 import { Caption, caption } from "../text/specimen";
 import styles from "./specimen.module.css";
 
@@ -108,6 +109,7 @@ function Buttons() {
         <LinkButton to="/">{caption("buttons.link")}</LinkButton>
         <Button>{LONG_NAME}</Button>
         <LinkButton to="/">{LONG_NAME}</LinkButton>
+        <SignOutButton />
       </div>
       <p>
         <Caption id="buttons.sentence" values={{ link }} />

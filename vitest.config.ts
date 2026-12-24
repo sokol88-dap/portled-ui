@@ -15,7 +15,11 @@ const ZONES = [
 ];
 
 /** For the tests that import app/.server/config.ts, which reads this when it is loaded. `fetch` never opens the port. */
-const SERVER_CODE = { PORTLED_UI_API_URL: "http://127.0.0.1:9" };
+const SERVER_CODE = {
+  PORTLED_UI_API_URL: "http://127.0.0.1:9",
+  PORTLED_UI_OIDC__ISSUER: "http://127.0.0.1:9/realms/portled",
+  PORTLED_UI_OIDC__CLIENT_SECRET: "made-up-secret",
+};
 
 export default defineConfig({
   test: {

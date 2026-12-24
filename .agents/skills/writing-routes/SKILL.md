@@ -11,8 +11,8 @@ How a request travels is in [architecture.md](../../../docs/architecture.md#the-
 
 - Add it to `app/routes.ts` by hand, **under the `signed-in` layout**. Only signing in, the callback, signing out and the signed-out page are outside, and a server test names them one by one. The specimen is outside too, and only in a [build of its own](../../../docs/architecture.md#the-specimen).
 - Take the person from `context.get(callerContext)`. Never read a cookie or a session in a route.
-- **`root.tsx` and its error page show nothing about a person.** Middleware doesn't run for a `404` or a `405`, but the root is rendered.
-- **`root.tsx` keeps an `ErrorBoundary` of its own.** React Router's prints the path on the server, and has styles that the policy blocks. Its `meta` gives the error pages their title. It doesn't hear of a page that fails to render in the browser, so the `ErrorBoundary` sets `document.title` too, and gives the old one back. React Router also keeps an `ErrorBoundary` when one failing page follows another, so what belongs to one failure, such as its time, has the `key` of `useLocation()`. An `ErrorBoundary` of another route has to do the same. Every other route exports a `meta` with a title of its own.
+- **`root.tsx` and its error page show nothing about a person.** Middleware doesn't run for a `404`, but the root is rendered. It does run for a `POST` to a route without an action, before the `405`.
+- **`root.tsx` keeps an `ErrorBoundary` of its own.** React Router's prints the path on the server, and has styles that the policy blocks. Its `meta` gives the error pages their title. It doesn't hear of a page that fails to render in the browser, so the `ErrorBoundary` sets `document.title` too, and gives the old one back. React Router also keeps an `ErrorBoundary` when one failing page follows another, so what belongs to one failure, such as its time, has the `key` of `useLocation()`. `ErrorPage` and `FailurePage` of `app/components/error-page.tsx` do both, so an `ErrorBoundary` of another route shows one of them. Every other route exports a `meta` with a title of its own.
 - **A route sets no header that the gate sets** ([the table](../../../docs/architecture.md#response-headers)). Both would be sent.
 - Protection comes from the middleware of the layout, not from a parent's loader: loaders run in parallel, and a browser can ask for a child's alone. The layout keeps a loader so that its middleware runs on every navigation.
 
@@ -23,7 +23,7 @@ How a request travels is in [architecture.md](../../../docs/architecture.md#the-
 - Use the `url` argument. `request.url` contains `.data` and React Router's own parameters.
 - Pass `request.signal` to reads and downloads.
 - Ask in parallel with `Promise.all`. **What has to fit together comes from one answer.** Figures that have to agree, such as a holding, its value and its statement, never come from two answers: a change may lie between them. If no call gives them together, report that portled-api lacks it. Allowed are names from the catalog, and opening balances set among an account's operations, because each of those rows is right by itself.
-- Throw to leave: `ApiUnreachable` and `ApiRefused` reach the error page of the layout, which turns them into words. Don't catch them to return half a screen.
+- Throw to leave, with `throw pageFailure(error)` for `ApiUnreachable` and `ApiRefused` ([what a route throws](../../../docs/architecture.md#what-a-route-throws)). In production an `Error` reaches the layout without its class, and would get the general page. `pageFailure` gives every other error back as it is. Don't catch one to return half a screen.
 
 ## Actions
 

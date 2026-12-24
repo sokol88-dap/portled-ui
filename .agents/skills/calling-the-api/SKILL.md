@@ -20,6 +20,7 @@ There is no function that takes a path, and nothing in this repository names `/i
 
 - Only the identity code sees a token ([source layout](../../../docs/architecture.md#source-layout)). A `Caller` has none, no log has one, and no error carries one.
 - **A refresh token is sent once in its life.** One renewal at a time for each session, and all others wait for the same promise. Never repeat a renewal whose answer was lost: Keycloak ends a session whose refresh token comes twice.
+- `sessionOf` gives routes a session without its refresh token. Only `Sessions.end` gives that one, to signing out.
 - Tell three failures apart: Keycloak refused (the session ends), no connection was made (keep everything), the answer was lost (the refresh token is spent, the access token still works).
 - Repeat a request after `401` once, with a renewed token. Never an upload: its body is gone.
 - **Before the browser is sent to Keycloak, ask whether Keycloak answers**, with two seconds, for signing in and for signing out. A configuration found earlier proves nothing.

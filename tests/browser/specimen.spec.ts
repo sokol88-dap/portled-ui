@@ -293,7 +293,13 @@ test.describe("in another time zone", () => {
 /** The heading that says where the person is now. */
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 
-test("after a navigation the focus is on the heading", async ({ page }) => {
+test("after a navigation the focus is on the heading", async ({
+  page,
+  person,
+}) => {
+  // The start page needs a session.
+  await open(page, "/");
+  await expect(page.getByText(person.name ?? "")).toBeVisible();
   await open(page, "/specimen");
   // The first page leaves the focus to the browser, and so does a change of the query.
   await expect(heading(page)).not.toBeFocused();
@@ -311,7 +317,11 @@ test("after a navigation the focus is on the heading", async ({ page }) => {
 
 test("a page that fails in the browser has the title of the error page, and gives it back", async ({
   page,
+  person,
 }) => {
+  // The start page needs a session.
+  await open(page, "/");
+  await expect(page.getByText(person.name ?? "")).toBeVisible();
   await open(page, "/specimen");
   const failing = page.getByRole("link", {
     name: caption("buttons.sentence_link"),

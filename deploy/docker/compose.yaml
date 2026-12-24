@@ -13,6 +13,12 @@ services:
       PORTLED_UI_PUBLIC_URL: ${PORTLED_UI_PUBLIC_URL:-}
       # portled-api's name on the shared network.
       PORTLED_UI_API_URL: ${PORTLED_UI_API_URL:-http://portled-api:8000}
+      # What every token names, and where a browser finds Keycloak.
+      PORTLED_UI_OIDC__ISSUER: ${PORTLED_UI_OIDC__ISSUER:-http://localhost:8080/realms/portled}
+      # Keycloak's name on the shared network.
+      PORTLED_UI_OIDC__BACKCHANNEL_URL: ${PORTLED_UI_OIDC__BACKCHANNEL_URL:-http://portled-keycloak:8080}
+      # Has no default. Without it the server doesn't start, and says so in its log.
+      PORTLED_UI_OIDC__CLIENT_SECRET: ${PORTLED_UI_OIDC__CLIENT_SECRET:-}
       PORTLED_UI_LOG_LEVEL: ${PORTLED_UI_LOG_LEVEL:-}
     ports:
       - "127.0.0.1:3000:3000"

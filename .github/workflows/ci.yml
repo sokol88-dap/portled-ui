@@ -37,7 +37,9 @@ jobs:
         run: |
           # portled-api's Compose project makes this network, and isn't here.
           docker network create portled-link
+          # Nothing here signs in, but the server doesn't start without a secret. The last line for a name counts.
           cp .env.example .env
+          echo "PORTLED_UI_OIDC__CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
           docker compose up --detach --no-build --wait
       - name: The published port answers
         run: curl --fail --silent --show-error --max-time 5 http://127.0.0.1:3000/health/ready
