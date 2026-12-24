@@ -6,7 +6,7 @@ What is tested where, what is real in each layer, and how to run it. The reasons
 
 | Layer | Directory | Runs | Real | Replaced |
 |---|---|---|---|---|
-| Unit | `tests/unit/` | Vitest, project `unit` | The function | The clock, where one is needed |
+| Unit | `tests/unit/` | Vitest, the projects `unit*` | The function | The clock, where one is needed |
 | Server | `tests/server/` | Vitest, project `server` | The built server as its own process, HTTP, time limits. The API client alone is imported by its own test, which sets shorter limits. | portled-api and Keycloak, by [stand-ins](#stand-ins) |
 | Browser | `tests/browser/` | Playwright in Chromium | The built server, hydration, the content security policy, focus, layout | The same |
 | End to end | `tests/e2e/` | Playwright in Chromium | Everything: the image, portled-api at a pinned commit, Keycloak, PostgreSQL, the object store | The extractor, by portled-api's controlled one |
@@ -23,6 +23,10 @@ What is tested where, what is real in each layer, and how to run it. The reasons
 A step adds its layer's harness when it is the first to need it: 0.2 unit, 0.3 server, 0.5.1 browser, 1.3.1 end to end.
 
 The check of the skills, `scripts/check-skills.ts`, has tests of its own in `tests/skills/`. They run with Node.js alone, `node --test tests/skills/*.test.ts`, because they are older than the toolchain.
+
+## Time zones
+
+No time zone touches a business date, and a test on one machine can't show that. So `npm run test:unit` runs `tests/unit/business-date.test.ts` three times: in the machine's own zone, and as the Vitest projects `unit Pacific/Kiritimati`, 14 hours ahead of UTC, and `unit America/Los_Angeles`, behind it and with a change of clocks. `vitest.config.ts` sets `TZ` for each and tells the test what the clock has to say there. The first test of the file fails if the zone isn't in force.
 
 ## The server under test
 

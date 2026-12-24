@@ -15,7 +15,7 @@
     "lint": "react-router typegen && eslint --max-warnings=0 .",
     "typecheck": "react-router typegen && tsc",
     "unused": "react-router typegen && knip",
-    "test:unit": "vitest run --project unit",
+    "test:unit": "vitest run --project 'unit*'",
     "test:server": "vitest run --project server"
   },
   "dependencies": {

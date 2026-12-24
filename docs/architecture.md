@@ -43,7 +43,7 @@ A directory exists only once a step puts code in it.
 | `app/context.ts` | The React Router contexts: the nonce, the request ID, the [caller](#the-caller). | types |
 | `app/routes/` | Route modules: `loader`, `action`, `middleware`, `meta` and the screen. Thin. | `app/context.ts`, everything below |
 | `app/components/` | Components that several screens use, each with its CSS Module, `<Amount>` and `<BusinessDate>` among them. | `text`, `amounts`, `dates`, `view` |
-| `app/text/` | `en.ts`, the catalog of all text, and what reads it. | nothing of the app |
+| `app/text/` | `en.ts`, the catalog of all text, and `text.ts`, which reads it: `text()` and `<Text>`. | nothing of the app |
 | `app/amounts/`, `app/dates/` | Decimal strings and business dates: their types and format, and whether amounts are hidden ([ADR-0005](decisions/0005-amounts-and-dates-are-strings.md)). | `text` |
 | `app/view/` | The chosen date and currency: reading them from the address, `ViewLink`, `viewPath`. | `dates`, `text` |
 | `app/forms/` | What every form shares: fields, refusals, drafts, the key ([ADR-0008](decisions/0008-forms-keep-their-key-and-their-text.md)). Also the forms of one kind of operation, and the button to sign out, because it clears the drafts. | `text`, `amounts`, `dates`, `view`, `components` |

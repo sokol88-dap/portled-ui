@@ -29,6 +29,11 @@ const DATE = {
     'MemberExpression[object.name="Date"][property.name="parse"]',
   ],
 };
+const TEXT = {
+  message:
+    "All text is in app/text/en.ts. Show it with text() or <Text> of app/text/text.ts.",
+  selectors: textSelectors(),
+};
 const STYLE = {
   message:
     "The content security policy blocks inline styles. Use a class from a CSS Module.",
@@ -52,6 +57,30 @@ const CONSOLE = {
 };
 
 /**
+ * Letters in JSX, and in the attributes that a person reads or hears. Also those that an expression ends in, such as
+ * `{missing ? "Not found" : name}`, but not the "open" of `{state === "open" && name}` or the key of `{text("app.name")}`.
+ *
+ * @returns {string[]}
+ */
+function textSelectors() {
+  const letters = "/\\p{L}/u";
+  const attribute =
+    "JSXAttribute[name.name=/^(aria-label|title|alt|placeholder)$/]";
+  // A selector can't say "through any number of these", so it is written out for each depth.
+  const step =
+    ':matches(ConditionalExpression, LogicalExpression, TemplateLiteral, BinaryExpression[operator="+"]):not(.test)';
+  const literal = `:matches(Literal[value=${letters}], TemplateElement[value.cooked=${letters}]):not(.test)`;
+  const expression = `:matches(JSXElement, JSXFragment, ${attribute}) > JSXExpressionContainer`;
+  return [
+    `JSXText[value=${letters}]`,
+    `${attribute} > Literal[value=${letters}]`,
+    ...[0, 1, 2, 3, 4, 5].map(
+      (depth) => `${expression} > ${`${step} > `.repeat(depth)}${literal}`,
+    ),
+  ];
+}
+
+/**
  * All rules of our own but the allowed ones. ESLint doesn't merge the options of a rule: a later object replaces them.
  * So an exception lists the whole rest again, or it would switch the other rules off.
  *
@@ -59,7 +88,7 @@ const CONSOLE = {
  * @returns {import("eslint").Linter.RulesRecord}
  */
 function ownRulesExcept(...allowed) {
-  const restricted = [NUMBER, FORMAT, DATE, STYLE, HTML, FETCH, CONSOLE]
+  const restricted = [NUMBER, FORMAT, DATE, TEXT, STYLE, HTML, FETCH, CONSOLE]
     .filter((rule) => !allowed.includes(rule))
     .flatMap(({ message, selectors }) =>
       selectors.map((selector) => ({ selector, message })),
