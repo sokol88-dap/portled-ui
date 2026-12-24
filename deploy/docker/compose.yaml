@@ -11,6 +11,8 @@ services:
     image: portled-ui:local
     environment:
       PORTLED_UI_PUBLIC_URL: ${PORTLED_UI_PUBLIC_URL:-}
+      # portled-api's name on the shared network.
+      PORTLED_UI_API_URL: ${PORTLED_UI_API_URL:-http://portled-api:8000}
       PORTLED_UI_LOG_LEVEL: ${PORTLED_UI_LOG_LEVEL:-}
     ports:
       - "127.0.0.1:3000:3000"

@@ -11,7 +11,7 @@
     "build": "NODE_ENV=production react-router build",
     "build:specimen": "SPECIMEN=1 NODE_ENV=production react-router build",
     "start": "node server.ts",
-    "specimen": "npm run build:specimen && node server.ts --specimen",
+    "specimen": "npm run build:specimen && PORTLED_UI_API_URL=http://127.0.0.1:8000 node server.ts --specimen",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "react-router typegen && eslint --max-warnings=0 .",
@@ -29,7 +29,8 @@
     "express": "5.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-router": "8.5.5"
+    "react-router": "8.5.5",
+    "undici": "8.14.1"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

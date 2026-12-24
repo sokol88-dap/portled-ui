@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { type IncomingMessage, request } from "node:http";
+import { Agent, type IncomingMessage, request } from "node:http";
 import { text } from "node:stream/consumers";
 
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
@@ -206,6 +206,73 @@ describe("an answer", () => {
       }),
     });
   });
+});
+
+describe("an answer outside the contract", () => {
+  test("is sent as it is, and nobody complains", async () => {
+    api.for("person-a").sends("GET /settings", 502, "<h1>Bad Gateway</h1>", {
+      "content-type": "text/html",
+    });
+
+    const response = await send("GET /settings");
+
+    expect(response.statusCode).toBe(502);
+    expect(response.headers["content-type"]).toBe("text/html");
+    expect(await text(response)).toBe("<h1>Bad Gateway</h1>");
+  });
+
+  test("still needs a request that holds to the contract", async () => {
+    api.for("person-a").sends("GET /settings", 500, "");
+
+    expect((await ask("GET /settings?page=2")).status).toBe(501);
+    expect(complaint()).toContain("GET /settings: the query parameter page ");
+  });
+
+  test("is one until another is prepared", async () => {
+    const person = api.for("person-a");
+    person.sends("GET /settings", 500, "");
+    person.answers("GET /settings", SETTINGS);
+
+    expect(await askJson("GET /settings")).toEqual(SETTINGS);
+  });
+});
+
+test("a refusal can have headers", async () => {
+  api
+    .for("person-a")
+    .refuses("GET /settings", 503, "identity_provider_unavailable", undefined, {
+      "Retry-After": "30",
+    });
+
+  const response = await send("GET /settings");
+
+  expect(response.headers["retry-after"]).toBe("30");
+  expect(JSON.parse(await text(response))).toMatchObject({
+    error: { reason: "identity_provider_unavailable" },
+  });
+});
+
+test("tells the connections apart", async () => {
+  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+  const get = async (from: Agent | false) => {
+    const outgoing = request(`${api.url}/api/v1/settings`, {
+      agent: from,
+      headers: { authorization: bearer({ sub: "person-f" }) },
+    }).end();
+    const [response] = (await once(outgoing, "response")) as [IncomingMessage];
+    await text(response);
+  };
+  api.for("person-f").answers("GET /settings", SETTINGS);
+  await get(agent);
+  await get(agent);
+  await get(false);
+  agent.destroy();
+
+  const [first, second, third] = api
+    .requests("person-f")
+    .map((it) => it.connection);
+  expect(second).toBe(first);
+  expect(third).not.toBe(first);
 });
 
 test("lists what came from a person, without the token", async () => {
@@ -513,6 +580,15 @@ describe("a failure of the connection", () => {
     expect((await ask("PATCH /settings")).status).toBe(501);
     await held.reached;
     expect(complaint()).toContain("PATCH /settings: ");
+  });
+
+  test("a body is cut off in the middle", async () => {
+    api.for("person-a").answers("GET /settings", SETTINGS);
+    api.cutBody("GET /settings");
+    const response = await send("GET /settings");
+
+    expect(response.statusCode).toBe(200);
+    await expect(text(response)).rejects.toMatchObject({ code: "ECONNRESET" });
   });
 
   test("a body waits for its release", async () => {

@@ -45,6 +45,7 @@ State it, make the smallest change that tests it, run. If it was wrong, take the
 | People are signed out at random | A refresh token was used twice, or two session stores exist: one in the bundle and one imported beside it. In development, a reload of server code. |
 | Signing in ends with "the ledger doesn't accept the sign-in" | The API answers `401` to a fresh token: audience, issuer, or `portled-ui` isn't among its user clients |
 | `discovered metadata issuer does not match` | `discovery()` got the back-channel address instead of the public issuer |
+| A test of the API client finds a second connection where the first was free | undici uses a connection again only in the next turn of the event loop. Let one pass with `setImmediate`. |
 | An upload breaks off instead of answering `413` | The answer came before the body was sent. The count on our side has to stop first. |
 | A click or a key does nothing in a browser test, now and then | The page wasn't hydrated: open it with `open` of `tests/browser/screen.ts`. Or a state changes only with an event that the browser sends later, such as `close` of a `<dialog>`. |
 | A browser test shows an old page | `npm run test:browser` builds the specimen only. The build that ships needs `npm run build`. |

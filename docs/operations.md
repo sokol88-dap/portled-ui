@@ -47,6 +47,8 @@ docker compose logs --no-log-prefix ui | grep -v '"path":"/health/ready"'
 
 Each line is one JSON object ([events and fields](architecture.md#logs)). The health check asks every ten seconds, and each time is a line, which the second command leaves out. Why the server didn't start is plain text.
 
+**If the interface can't reach portled-api**, `"event":"api.request"` finds each request to it, with its `failure`. `no_connection` means that portled-api's stack is down or that `PORTLED_UI_API_URL` is wrong. Readiness doesn't depend on portled-api, so the container is healthy all the same.
+
 What the last health checks said isn't in the logs:
 
 ```bash

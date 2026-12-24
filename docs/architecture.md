@@ -54,7 +54,7 @@ A directory exists only once a step puts code in it.
 | `app/.server/config.ts`, `log.ts` | [Configuration](#configuration) and [logs](#logs). All of `app/.server/` may import them. | |
 | `app/.server/http/` | The parts of the gate. | |
 | `app/.server/identity/` | Keycloak, the sessions, the sign-ins under way, the cookies. The only code that sees a token. | `openid-client` |
-| `app/.server/api/` | The API client: one transport, and typed functions per resource. | `undici`, `identity` |
+| `app/.server/api/` | The API client: one transport in `client.ts`, the ways in which a call can fail in `results.ts`, and typed functions per resource. It asks a `TokenSource` for tokens, an interface that the session implements without importing it. | `undici`, `identity` |
 | `app/.server/screens/` | What one screen needs when that takes several calls, put together. | `api` |
 | `scripts/` | `checks`, the type generator, `check-skills.ts`, `e2e`, the demo portfolio. TypeScript files are run by Node.js directly. | |
 | `tests/` | [testing.md](testing.md) | |
@@ -215,18 +215,24 @@ All are `HttpOnly`, `SameSite=Lax`, `Path=/`, without `Domain`. They can't be `S
 | Upload | 2 s | 120 s | Never |
 | Download | 2 s | 30 s to the first byte, then 30 s without progress | Never |
 
+- **In all** counts from the call to the end of the answer's body: the wait for a token and a repeat are part of it. A token source has a time limit of its own.
+- **A change is never repeated after a failure.** Only a `401` is followed by a second request, for a read and a change alike, because the API did nothing ([Renewing](#renewing)).
+- **Whether anything was sent** is what undici did, and not what an error says. The client notes when undici begins to write a request on a connection. If it never did, nothing was sent, whether the connection was refused, no address was found, or the time was over first. A list of error codes would miss some.
+- **Every answer is read to its end**, a refusal too, or its connection can't be used again. Redirects aren't followed.
+- One `ApiClient` holds the connections for everyone. `for({tokens, requestId})` binds it to one session and one request.
+
 What a call can end in:
 
 | Result | When | A screen says |
 |---|---|---|
 | The answer | `2xx` | |
-| `ApiRefused`, for both | `4xx`, or `503` with a reason. Carries the status, `reason`, `fields` and the reason's details. | [Refusals](#refusals) |
-| `ApiUnreachable`, for a read | No connection, a lost one, a time limit, or any other `5xx`. The API answers `500` while PostgreSQL is down. | The ledger can't be reached |
+| `ApiRefused`, for both | `4xx`, or `503` with a reason. Carries the status, `reason`, `fields`, the reason's details, and `Retry-After` if it was sent. Never the API's `message`. Without an envelope that can be read, a `4xx` is a general refusal: its `reason` is `null`. | [Refusals](#refusals) |
+| `ApiUnreachable`, for a read | No connection, a lost one, a time limit, any other `5xx`, or an answer that makes no sense, such as a redirect or a success that isn't JSON. The API answers `500` while PostgreSQL is down. | The ledger can't be reached |
 | `ApiUnreachable`, for a change | No connection was made. **Nothing was sent.** | The ledger can't be reached. Nothing was saved. |
-| `OutcomeUnknown`, for a change only | The request was sent and no answer came, or any `5xx` but a `503` with a reason. The API's `internal_server_error` says nothing about what was saved, so it counts here. | It isn't known whether this was saved. |
+| `OutcomeUnknown`, for a change only | The request was sent and no whole answer came, or one that is neither a success nor a refusal: any `5xx` but a `503` with a reason, a redirect, a success that isn't JSON. The API's `internal_server_error` says nothing about what was saved, so it counts here. | It isn't known whether this was saved. |
 | `SessionEnded` | A second `401`, or no token can be had | To sign-in |
 
-- **A change doesn't get `request.signal`.** The browser aborts a request when a person moves on, and passing that on would turn a cancelled navigation into an unknown outcome. Reads and downloads do get it.
+- **A change doesn't get `request.signal`.** The browser aborts a request when a person moves on, and passing that on would turn a cancelled navigation into an unknown outcome. Reads and downloads do get it. A read that ends this way ends with the signal's own reason and with none of the results above.
 - **An unknown field** in an answer is ignored, and an unknown value, such as a new `stage`, is shown in general words ([system ADR-0004](https://github.com/sokol88-dap/portled-platform/blob/main/docs/system/decisions/0004-public-api-contract-file.md)). So a type from an answer is always open, `"queued" | "review" | (string & {})`, and each `switch` over one has a `default`.
 
 ### Files
@@ -361,7 +367,7 @@ JSON, one object a line, on standard output: `time`, `level`, `event`, `request_
 | Event | Fields |
 |---|---|
 | `http.request` | `method`, `path` without the query, `status`, `duration_ms`. `status` is `null` if the browser left before an answer. |
-| `api.request` | `method`, `route` as the contract writes it, `status` or the failure, `duration_ms`, `reason` |
+| `api.request` | One for each request to portled-api that was sent or tried: `method`, `route` as the contract writes it, `status`, `null` if none came, `failure`, `duration_ms`, and `reason`, the code of a refusal. `failure` is `no_connection`, `connection_lost`, `time_limit`, `cancelled` if the browser left, `unreadable` for a success that isn't JSON, or `null`. |
 | `session.started`, `session.renewed`, `session.ended` | `why`, for an end or a failed renewal |
 | `error.unhandled` | `error`, its class, and `stack`, its frames, without the message, which may quote data. No `request_id` for a crash. |
 

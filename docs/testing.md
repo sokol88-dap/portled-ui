@@ -32,10 +32,10 @@ No time zone touches a business date, and a test on one machine can't show that.
 
 `tests/support/server.ts` starts the built server as a process and asks it over HTTP. It uses Node.js's own modules only, so that the server layer and the browser layer can share it.
 
-- `startServer(environment)` takes a free port, sets the public URL to match, and resolves once `/health/ready` answers. The process gets what the test gives and nothing of the shell, so a developer's own settings change no result.
+- `startServer(environment)` takes a free port, sets the public URL to match, and resolves once `/health/ready` answers. The process gets what the test gives and nothing of the shell, so a developer's own settings change no result. A test that needs portled-api gives `PORTLED_UI_API_URL`, the address of its stand-in. Otherwise it is a port that `fetch` never opens, so no test reaches a portled-api that runs on this PC. `vitest.config.ts` gives the same one to the tests that import `app/.server/config.ts`.
 - `ask(server, {method, path, headers})` sends one request with `node:http`, because `fetch` can't set `Host`. It sends the public URL's `Host` unless the test gives another one, or `null` for none.
 - `server.stop()` sends `SIGTERM` and waits for the end. `server.output()` is what the process wrote. **A test of the log stops the server first**: then everything has been written, and there is nothing to wait for.
-- `launch(environment)` is for a start that has to fail.
+- `launch(environment)` is for a start that has to fail. It adds nothing, so a required variable can be missing.
 - Both take `["--specimen"]` as their last argument, for the build of the [specimen](architecture.md#the-specimen).
 
 A test file starts one server and stops it at its end. A test about the start, the stop or the log starts its own.
@@ -52,26 +52,28 @@ A test file starts one server and stops it at its end. A test about the start, t
 
 ## Stand-ins
 
-They live in `tests/support/`, serve HTTP on a free port, and run in the test's process, so that a test can change what they do in the middle of a request. Each worker of Vitest and Playwright has a pair, with a server of its own that is started once.
+They live in `tests/support/`, serve HTTP on a free port, and run in the test's process, so that a test can change what they do in the middle of a request. Each worker of Vitest and Playwright has a pair, with a server of its own that is started once. `api-client.test.ts` starts one for each test, because most of them break its connections.
 
 ### portled-api
 
 `StandInApi` of `tests/support/stand-in-api.ts`. `StandInApi.start()` gives one, and `api.url` is its address without `/api/v1`.
 
-- `api.for(person).answers("GET /portfolio/summary", body)` sets the body of the call's `2xx` answer for one person, or a function of the request that gives it. The last one counts. The person is the `sub` of the token, which the stand-in reads without checking it. Before step 1.2 a test makes up such a token itself. `refuses(call, status, reason, details)` makes an error envelope.
+- `api.for(person).answers("GET /portfolio/summary", body)` sets the body of the call's `2xx` answer for one person, or a function of the request that gives it. The last one counts. The person is the `sub` of the token, which the stand-in reads without checking it. Before step 1.2 a test makes up such a token itself. `refuses(call, status, reason, details, headers)` makes an error envelope, with headers such as `Retry-After` if they are given.
+- `api.for(person).sends(call, status, body, headers)` is for what the contract doesn't describe: a `500`, a proxy's `502`, a body that isn't JSON. It is sent as it is, and nothing checks it. The request still has to hold to the contract.
 - A call has the name that `Calls` in `app/contract/api.ts` gives it: the method, and the path without `/api/v1`. The compiler knows which answers each call has.
 - **What breaks the contract fails the test, once the test asks.** The request comes from another process, so nothing can be thrown at its sender. The stand-in notes what is wrong, answers `501` with the same words, and `api.check()` throws an error that names all of it, each with its call. **Call `api.check()` in `afterEach`**, and `api.stop()` in `afterAll`, which throws what nobody checked.
 - That is a call that the test didn't prepare for this person, and a request that the contract doesn't allow: no token with a person, an unknown path, method or query parameter, a parameter given twice or missing, a value or a body that the schema refuses, a body that isn't sent as `application/json`.
 - **An answer is checked too**: one that is given as a value where it is given, so that line throws, and one that a function gives once it is sent. It may not have a field that the contract lacks. The contract lets answers grow, but in a test such a field is a misspelt one, or one of a newer contract.
 - The contract is `docs/contracts/portled-api-v1.json`, read by Ajv in its 2020-12 form.
-- `api.requests(person)` lists what came in and held to the contract: call, path, query, headers without the token, body. A test counts requests with it, or checks an `Idempotency-Key`.
-- Failures of the connection. The last three meet the next request of a call, whoever sends it, and give a `reached` that resolves when it has come:
+- `api.requests(person)` lists what came in and held to the contract: call, path, query, headers without the token, body, and `connection`, the client's port, which is the same for two requests on one connection. A test counts requests with it, or checks an `Idempotency-Key`.
+- Failures of the connection. The last four meet the next request of a call, whoever sends it, and give a `reached` that resolves when it has come:
 
   | Call | Does |
   |---|---|
   | `refuseConnections()`, `acceptConnections()` | Nothing listens on the port, so a client gets `ECONNREFUSED`, and then the same port is there again |
   | `hangAfterRequest(call)` | No answer, and the connection stays open |
   | `closeAfterRequest(call)` | The connection closes once the whole request has come |
+  | `cutBody(call)` | The status, the headers and the start of the body. Then the connection closes. |
   | `holdBody(call)` | The status, the headers and the start of the body. The rest waits for `release()`. |
 
 - **It speaks JSON only.** Preparing a download throws, and an upload counts as broken, until steps 2.3.1 and 4.1.1 need them.
@@ -136,6 +138,7 @@ npm run test:unit               # seconds, no build
 npm run build && npm run test:server
 npm run build && npm run test:browser   # once before: npx playwright install chromium
 npm run test:browser -- shipped # one file, or -g with a part of a test's name
+PORTLED_UI_API_URL=http://127.0.0.1:8000 npm run dev    # the server with Vite. `npm start` runs the build, and needs it too.
 npm run specimen                # every component, to look at: http://127.0.0.1:3000/specimen
 scripts/checks                  # everything but end to end
 scripts/e2e up && scripts/e2e test; scripts/e2e down

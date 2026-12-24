@@ -10,7 +10,7 @@ The behaviour is defined in [architecture.md](../../../docs/architecture.md#sess
 ## Adding a call
 
 1. Find it in [the contract](../../../docs/architecture.md#the-contract). Its method, path, parameters and types come from there. `Calls` in `app/contract/api.ts` names it by the method and the path without `/api/v1`, such as `"GET /accounts/{account_id}"`, and so do the client and the stand-in.
-2. Add one function to the API client's module of its resource, such as `portfolio.ts` ([source layout](../../../docs/architecture.md#source-layout)), that names its kind: `read`, `change`, `upload` or `download`. The kind decides time limits and repeats. Never set them in the call. The one exception is in the [table](../../../docs/architecture.md#calls-to-portled-api): a commit is a change that may take longer.
+2. Add one function to the API client's module of its resource, such as `portfolio.ts` ([source layout](../../../docs/architecture.md#source-layout)), that takes a `CallerApi` first and names its kind: `read`, `change`, `upload` or `download`. The kind decides time limits and repeats. Never set them in the call. The one exception is in the [table](../../../docs/architecture.md#calls-to-portled-api): a commit is a change that may take longer. The compiler refuses files and a commit as a `read` or a `change`: the step that needs one adds it to `client.ts`.
 3. Take and return the generated types. A list with `next_cursor` returns the page. Never fetch "all" in a loop without a limit.
 4. Test it in the server layer against `StandInApi`.
 
@@ -31,8 +31,10 @@ There is no function that takes a path, and nothing in this repository names `/i
 ## Results of a call
 
 - **A read** that gets no usable answer is `ApiUnreachable`, whatever the cause: no connection, a lost one, a time limit, any `5xx` but a `503` with a reason. A read never has an unknown outcome.
-- **A change** is `ApiUnreachable` only if nothing was sent: `ECONNREFUSED`, `ENOTFOUND`, `UND_ERR_CONNECT_TIMEOUT`. Everything later is `OutcomeUnknown`: `ECONNRESET`, a time limit, those `5xx`. The person reads "nothing was saved" for the one, and must not for the other.
-- Only a read is repeated, once, after a failed connection.
+- **A change** is `ApiUnreachable` only if nothing was sent. The client notes whether undici began to write the request. **Never decide it by an error's code**: `EAI_AGAIN`, `EHOSTUNREACH` or an `AggregateError` are as good as `ECONNREFUSED`, and a time limit can end a call before there is a connection. Everything later is `OutcomeUnknown`: `ECONNRESET`, a time limit, those `5xx`. The person reads "nothing was saved" for the one, and must not for the other.
+- Only a read is repeated, once, after a failed connection. `fetch` repeats a request by itself after a `421`, so the client stops that.
+- An error of undici goes no further than the client: it may quote an answer. The log has the kind of failure.
+- `reason` of an `ApiRefused` is `null` if the answer wasn't the API's envelope. Show the general sentence then.
 - Words come from `reason`, never from `message`.
 
 ## Files
