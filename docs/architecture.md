@@ -35,7 +35,7 @@ A directory exists only once a step puts code in it.
 
 | Path | Holds | May import |
 |---|---|---|
-| `server.ts` | The entry point. In production it loads the build and listens. In development, which only the argument `--dev` of `npm run dev` chooses, it runs Vite in middleware mode. It sets `NODE_ENV` to match and never reads it. | `node:*`, `express`, and `vite` in development |
+| `server.ts` | The entry point. In production it loads the build and listens. In development, which only the argument `--dev` of `npm run dev` chooses, it runs Vite in middleware mode and loads `server/app.ts` through it for each request, so a change counts at once, and code that can't be loaded answers `500` until it is corrected. It sets `NODE_ENV` to match and never reads it. On `SIGTERM` it takes no new connection, lets requests finish for ten seconds, and exits. | `node:*`, `express`, and `vite` in development |
 | `server/app.ts` | The Express application: the [gate](#the-gate), readiness, then React Router. Vite's SSR input, so the whole server is one bundle with one session store. | `node:*`, `app/.server`, `app/context.ts` |
 | `app/root.tsx` | The document. Nothing about a person: it is rendered for a `404` too, where no middleware runs. | `components`, `text`, `amounts` |
 | `app/routes.ts` | Every route, written out. | — |
@@ -69,13 +69,18 @@ A directory exists only once a step puts code in it.
 
 `server/app.ts` runs these for **every** request, assets and unknown paths included, in this order:
 
-1. **Request ID.** A new UUID for each request, in every log line about it. A value sent by a client is ignored.
+1. **Request ID.** A new UUID for each request, in every log line about it. A value sent by a client is ignored. From here on the request has its line in the log, also if it is refused or aborted.
 2. **Response headers** ([below](#response-headers)), set first, so that a refusal carries them too.
-3. **Host.** A `Host` other than the public URL's gets `400`. `X-Forwarded-*` is never read.
+3. **Host.** A `Host` other than the public URL's gets `400`, and so does a request without one. `X-Forwarded-*` is never read. A target that isn't a path gets `400` too, because `http://evil.example/` names a host of its own, and so does a path that can't be decoded, such as `/%ZZ`, because React Router would print it.
 4. **Origin.** A request that isn't `GET` or `HEAD` must carry an `Origin` equal to the public URL, or it gets `403`. A missing one, `null`, and another port are refused. `allowedActionOrigins` of React Router checks UI routes only, so it can't replace this.
-5. **`GET /health/ready`** answers `200 {"status":"ready"}`. It depends on no other service.
-6. **Assets** from `build/client`. Files under `/assets/` have a hash in their name and are cached for a year.
+5. **`GET /health/ready`** answers `200 {"status":"ready"}`. It depends on no other service. Any method but `GET` and `HEAD` gets `405`.
+6. **Assets** from `build/client`. Files under `/assets/` have a hash in their name and are cached for a year. A missing one gets its `404` here and never reaches React Router. Nothing is redirected. In development Vite stands in this place, so its files are behind the gate too.
 7. **React Router**, with a `RouterContextProvider` that holds the nonce and the request ID.
+8. **`answerFailure`**, for the errors that 6 and 7 pass on. It keeps a status from 400 to 499 and makes everything else a `500`, which it logs. It takes back the headers of the answer that failed, sets those of the gate again, and sends the status as plain text. Express's own handler would replace the policy and print the error with its message.
+
+**What Express gives up on** reaches the callback that `createApp` passes to it. A target in which Express finds no path, such as `foo://evil.example`, runs none of the functions above, so the callback gives it a request ID, the headers and `400`. If an error comes after the answer has begun, the callback ends the connection, so that the browser doesn't take half an answer for a whole one.
+
+**What Node.js would answer by itself** comes to the gate instead, as far as it is a request: one without `Host`, and one with an `Expect` that Node.js doesn't know. What Node.js can't parse, such as a malformed request line or a header that is too large, never becomes a request. It gets Node.js's own bare answer, without our headers and without a line in the log. In development the upgrade to Vite's WebSocket goes from Node.js straight to Vite, which checks host and token itself.
 
 ### In React Router
 
@@ -216,7 +221,7 @@ What a call can end in:
 - **An upload is passed on as it arrives.** The browser's form holds exactly the fields that `POST /imports` takes, and leaves out an optional one that is empty, because the API refuses an empty `account_id` or `language` and nobody changes the body on the way. The action hands `request.body` and its `Content-Type` on. It never calls `request.formData()`, which would hold the file in memory. What the API doesn't take, the `Idempotency-Key`, travels in the query of our own URL.
 - It can't be repeated after a `401`, so it asks for a token with at least 150 seconds left.
 - **Two limits.** The API measures the file: more than 25 MB (26,214,400 bytes) gets its `413 file_too_large`. This server can't tell the file from the form around it, so it counts the whole body and stops at 25 MB plus 64 KB with a `413` of its own. A file that is a little too large is refused by the API at its very end. One that is much too large is stopped here, where a refusal in the middle of the body could break the connection before the API's answer arrives. Both read the same to a person. An operator who raises `PORTLED_MAX_UPLOAD_BYTES` in portled-api has to change this constant too.
-- **A download** is a resource route that passes the API's stream on, with `Content-Disposition: attachment`, `Cache-Control: private, no-store` and `nosniff`. The PDF page reads the same route.
+- **A download** is a resource route that passes the API's stream on. It sets `Content-Disposition: attachment` and the content type. [The gate](#response-headers) has already set `nosniff` and `no-store`, and a route that set them again would send them twice. The PDF page reads the same route.
 
 ## The contract
 
@@ -300,6 +305,8 @@ They live in the address, as `on=2026-10-31` and `in=USD`, on every screen that 
 - **No inline styles.** `style-src 'self'` blocks a `style` attribute in rendered HTML, so the linter forbids the `style` prop. Vite's `build.assetsInlineLimit` is `0`, so no asset becomes a `data:` URL.
 - **The worker of pdf.js** gets the policy from its own response, so assets carry it too.
 - The nonce is new for each response, and is given to `ServerRouter` and to `renderToPipeableStream`.
+- **A route sets none of these headers.** React Router's adapter adds a route's headers to those of the gate, so both would be sent.
+- **`routeDiscovery` is `initial`** in `react-router.config.ts`: a page names all routes. In its other mode React Router serves them at `/__manifest`, with a year in the cache.
 
 **The development server** has a policy that differs in two directives, because Vite puts styles into the page by script and tells it about changes over a WebSocket:
 
@@ -340,12 +347,16 @@ JSON, one object a line, on standard output: `time`, `level`, `event`, `request_
 
 | Event | Fields |
 |---|---|
-| `http.request` | `method`, `path` without the query, `status`, `duration_ms` |
+| `http.request` | `method`, `path` without the query, `status`, `duration_ms`. `status` is `null` if the browser left before an answer. |
 | `api.request` | `method`, `route` as the contract writes it, `status` or the failure, `duration_ms`, `reason` |
 | `session.started`, `session.renewed`, `session.ended` | `why`, for an end or a failed renewal |
-| `error.unhandled` | The error's class and stack frames, without its message, which may quote data |
+| `error.unhandled` | `error`, its class, and `stack`, its frames, without the message, which may quote data. No `request_id` for a crash. |
 
 Never logged: an amount, a name, a file name, text a person or a document wrote, a token, a cookie, a header, a query string, a body. `log.ts` takes only the events of one type, `LogEvent`, so a new field is a change that a reviewer sees. `console` is forbidden by the linter. React Router's own logging is replaced by `handleError` and `onError` in `entry.server.tsx`.
+
+- Each error is logged once, whether React or React Router reports it.
+- A `404` or a `405` is no `error.unhandled`: the line of its request says it. Neither is what breaks off because the browser has left.
+- A crash of the built server is logged as `error.unhandled`, and the process exits with 1. What fails before the server listens, such as a wrong configuration or a port that is taken, is printed on standard error with its message.
 
 ## Failure behaviour
 

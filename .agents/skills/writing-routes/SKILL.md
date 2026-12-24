@@ -12,6 +12,8 @@ How a request travels is in [architecture.md](../../../docs/architecture.md#the-
 - Add it to `app/routes.ts` by hand, **under the `signed-in` layout**. Only signing in, the callback, signing out and the signed-out page are outside, and a server test names them one by one.
 - Take the person from `context.get(callerContext)`. Never read a cookie or a session in a route.
 - **`root.tsx` and its error page show nothing about a person.** Middleware doesn't run for a `404` or a `405`, but the root is rendered.
+- **`root.tsx` keeps an `ErrorBoundary` of its own.** React Router's prints the path on the server, and has styles that the policy blocks.
+- **A route sets no header that the gate sets** ([the table](../../../docs/architecture.md#response-headers)). Both would be sent.
 - Protection comes from the middleware of the layout, not from a parent's loader: loaders run in parallel, and a browser can ask for a child's alone. The layout keeps a loader so that its middleware runs on every navigation.
 
 ## Loaders
