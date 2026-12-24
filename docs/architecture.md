@@ -39,7 +39,7 @@ A directory exists only once a step puts code in it.
 | `server/app.ts` | The Express application: the [gate](#the-gate), readiness, then React Router. Vite's SSR input, so the whole server is one bundle with one session store. | `node:*`, `app/.server`, `app/context.ts` |
 | `app/root.tsx` | The document, its stylesheets and the error pages. Nothing about a person: it is rendered for a `404` too, where no middleware runs. | `components`, `text`, `amounts`, `dates`, `styles` |
 | `app/routes.ts` | Every route, written out. The [specimen](#the-specimen) is there only in its own build. | — |
-| `app/entry.server.tsx`, `app/entry.client.tsx` | Rendering with the nonce, and hydration. | What a route may, but `app/entry.client.tsx` nothing of `app/.server` |
+| `app/entry.server.tsx`, `app/entry.client.tsx` | Rendering with the nonce, and hydration. The second also listens for a [signing out](#ending) in another tab. | What a route may, but `app/entry.client.tsx` nothing of `app/.server` |
 | `app/context.ts` | The React Router contexts: the nonce, the request ID, the [caller](#the-caller). | types |
 | `app/routes/` | Route modules: `loader`, `action`, `middleware`, `meta` and the screen. Thin. | `app/context.ts`, everything below |
 | `app/components/` | Components that several screens use, each with its CSS Module, `<Amount>` and `<BusinessDate>` among them. | `text`, `amounts`, `dates`, `view` |
@@ -111,7 +111,7 @@ sequenceDiagram
         M-->>B: to /auth/sign-in?return_to=…
     else found
         M->>L: context holds the caller
-        L->>C: caller.api.portfolioSummary(…)
+        L->>C: portfolioSummary(caller.api, …)
         C->>S: an access token with a minute left
         S-->>C: token, renewed if needed
         C->>A: GET /api/v1/portfolio/summary
@@ -122,7 +122,8 @@ sequenceDiagram
 ```
 
 - **One layout route, `app/routes/signed-in.tsx`, is the parent of every route that needs a person.** Its `middleware` finds the session. It also has a `loader`, because React Router runs server middleware on a navigation in the browser only when some loader is called. The routes outside it are few and named in a test: signing in, the callback, signing out and the signed-out page.
-- A `404` and a `405` run no middleware. So `root.tsx` and its error page show nothing that belongs to a person.
+- **Nothing under the layout answers without a session.** Middleware runs before React Router looks for an action, so a `POST` without a session is sent to sign in, whether the route has an action or not. With a session a route without one answers `405`.
+- A `404` runs no middleware, and the page of a `405` may be the root's. So `root.tsx` and its error page show nothing that belongs to a person.
 - `request.url` holds React Router's own details, such as `.data`. Loaders and actions read the `url` argument instead.
 
 ### The caller
@@ -131,7 +132,7 @@ A loader gets `context.get(callerContext)`, a `Caller`:
 
 | Field | What it is |
 |---|---|
-| `api` | One typed function for each call, bound to this session: `api.portfolioSummary({asOf, currency, groupBy, holdings})`. There is no function that takes a path. |
+| `api` | A `CallerApi`: the API client, bound to this session and this request. The typed functions of `app/.server/api/`, one for each call, take it first, as in `me(api, signal)`. There is no function that takes a path. |
 | `person` | The `id` that `GET /auth/me` gave, and the name from the ID token. The token also holds the email address and the user name, which nobody reads, keeps or logs. |
 
 It has no token, and nothing on it can return one.
@@ -158,14 +159,24 @@ The issuer, `PORTLED_UI_OIDC__ISSUER`, is the public address. The server reaches
 
 ### Signing in
 
-1. `GET /auth/sign-in?return_to=<path>` makes a sign-in: `state`, `nonce`, PKCE verifier and `return_to`, kept in memory for ten minutes. A cookie, `portled_ui_signin`, ties it to this browser. Two tabs can sign in at once, because each `state` is a sign-in of its own. **Before the browser is sent away, the server asks Keycloak for its discovery document, every time**, with two seconds to answer. A configuration found earlier says nothing about now. Without an answer the page says that signing in isn't possible now, and offers to try again.
-2. Keycloak sends the browser to `GET /auth/callback`. The server exchanges the code, and `openid-client` checks the state, the nonce, the issuer, and the ID token with its signature.
-3. `GET /api/v1/auth/me` creates the person's local user on the first visit. `401` here is a mistake in the configuration: the page says that the ledger doesn't accept the sign-in. Sending the browser to sign in again would go round for ever. `403` leads to the page about missing access. If the API can't be reached, the session is made all the same, and the question is asked again on the next page.
-4. The session gets a new random ID of 256 bits. The browser is sent to `return_to`.
+1. `GET /auth/sign-in?return_to=<path>` makes a sign-in: `state`, `nonce`, PKCE verifier and `return_to`, kept in memory for ten minutes. A cookie of its own ties it to this browser: the name, `portled_ui_signin_<random>`, ends in the random part of the `state`, and the callback reads the one that its `state` names. It works once. Two tabs can sign in at once, because each `state` is a sign-in of its own. Under one name the cookie of the tab that asked last would replace the other. **Before the browser is sent away, the server asks Keycloak for its discovery document, every time**, with two seconds to answer. A configuration found earlier says nothing about now. Without an answer the page says that signing in isn't possible now, and offers to try again.
+2. Keycloak sends the browser to `GET /auth/callback`. The server exchanges the code, and `openid-client` checks the state, the nonce, the issuer, and the ID token with its signature. The [table](#when-a-sign-in-fails) says what happens if something is wrong. An answer that doesn't say when the access token ends counts as wrong too: a session without an end would go round for ever.
+3. `GET /api/v1/auth/me` creates the person's local user on the first visit. `401` here is a mistake in the configuration: the page says that the ledger doesn't accept the sign-in. Sending the browser to sign in again would go round for ever. If the API refuses otherwise or can't be reached, the session is made all the same, without the person's ID. The middleware of the layout asks again on the next page, and [the layout's error page](#what-a-route-throws) shows what it hears. So a person without access has a session, and signing out can end Keycloak's.
+4. The session gets a new random ID of 256 bits, and the one that this browser had before ends. The browser is sent to `return_to`.
 
-`return_to` is a path of this site: it starts with one `/`, and not with `//` or `/\`, and is resolved against the public URL to prove that the origin stays the same. Anything else becomes `/`.
+`return_to` is a path of this site: it starts with one `/`, and not with `//` or `/\`, and is resolved against the public URL to prove that the origin stays the same. The path that it resolves to is what is used, and it is checked once more, because `/.//elsewhere.example` becomes `//elsewhere.example`. Anything else becomes `/`.
 
-After a restart in the middle of a sign-in, the callback finds nothing. It starts a new sign-in, once.
+**A restart in the middle.** The `state` is `<run>.<first or again>.<random>`, where the run is a random value of this start of the server. So the callback can tell a sign-in that a restart has forgotten from one that is wrong, used or too old, without keeping anything. For a state of another run that is marked `first`, in a browser with the cookie, it starts a new sign-in, marked `again`. That one doesn't start over a second time, whatever happens. It leads to `/`, because `return_to` was in memory.
+
+#### When a sign-in fails
+
+| What | The page | Status |
+|---|---|---|
+| Before Keycloak's page or after it, Keycloak doesn't answer, answers something that can't be used, or sends an ID token that fails a check | "Signing in isn't possible now", and Try again | `503` |
+| The callback isn't a sign-in of this browser, was used, or is too old. Keycloak names an error, or answers `invalid_grant`. | "This sign-in can't be finished", and a new start | `400` |
+| The API answers `401` to the new token | "The ledger doesn't accept this sign-in" | `502` |
+
+No session is made, and nothing is redirected. Another try leads to the same `return_to` if the sign-in was found. **An answer of Keycloak that can't be used is logged**, once, as `error.unhandled`, so that a wrong secret or issuer leaves a line for the operator. That holds for the revocation too. "No answer" and a refused sign-in aren't: the line of the request has the status.
 
 ### Renewing
 
@@ -190,8 +201,8 @@ While Keycloak can't be reached and the access token has expired, a page says th
   1. It deletes the session here. That holds whatever follows.
   2. The server revokes the refresh token, with `tokenRevocation` of `openid-client`. If a renewal is under way, it waits for it and revokes the new token. If no other application shares Keycloak's session, this ends it.
   3. It sends the browser to the end-session endpoint with `client_id` and `post_logout_redirect_uri`, which leads back to `/signed-out`. It never sends an `id_token_hint`, because that would hand the ID token to the browser. Keycloak asks a question only if another application still shares the session of this browser. That is portled-api's documentation page after a sign-in there, or `portled-cli` after its device code was approved in this browser.
-- **Step 2 also shows whether Keycloak is there.** It gets two seconds in all. Any answer, a refusal too, leads on to step 3. Without one the browser isn't sent to a dead address but to `/signed-out`, which says that the person is signed out here, that Keycloak couldn't be told, and that this browser may get in again without a password until Keycloak's own session ends. It offers to try again. Without a refresh token to revoke, as in that second try, the server asks for the discovery document instead.
-- **All drafts are removed when the button is pressed**, before the request leaves. The other tabs of this browser hear it through a `BroadcastChannel`: they remove theirs, write no more, and go to `/signed-out`, so nothing stays on the screen either. `/signed-out` removes the drafts of its tab once more. A browser can bring a closed tab back together with its `sessionStorage`, and no message reaches a closed tab. So signing out also writes its time to `localStorage`, the time and nothing else, and a draft that is older is removed instead of restored.
+- **Step 2 also shows whether Keycloak is there.** It gets two seconds in all. Any answer, a refusal too, leads on to step 3. Without one the browser isn't sent to a dead address but to `/signed-out`, which says that the person is signed out here, that Keycloak couldn't be told, and that this browser may get in again without a password until Keycloak's own session ends. It offers to try again. Without a refresh token to revoke, as in that second try, the server asks for the discovery document instead. Keycloak's session was never revoked then, so it asks a question.
+- **All drafts are removed when the button is pressed**, before the request leaves. So the button can be pressed only once the page is hydrated. The other tabs of this browser hear it through a `BroadcastChannel`, whatever page they show: `app/entry.client.tsx` listens once for each page. They remove theirs and write no more. A page under the signed-in layout also goes to `/signed-out`, so nothing about the person stays on the screen either. A page outside it, such as a `404`, says nothing about anyone and stays. `/signed-out` removes the drafts of its tab once more. A browser can bring a closed tab back together with its `sessionStorage`, and no message reaches a closed tab. So signing out also writes its time to `localStorage`, the time and nothing else, and a draft that is older is removed instead of restored.
 - **A restart** ends every session. The next request goes through Keycloak and comes back, usually without a question.
 
 ### Cookies
@@ -199,10 +210,10 @@ While Keycloak can't be reached and the access token has expired, a page says th
 | Cookie | Holds | Lifetime |
 |---|---|---|
 | `portled_ui_session` | The session ID | The browser's session |
-| `portled_ui_signin` | A random value that ties a sign-in to the browser | Ten minutes |
+| `portled_ui_signin_<random>` | A random value that ties one sign-in to the browser. One for each, with `Path=/auth/callback`. | Ten minutes |
 | `portled_ui_amounts` | `hidden`, while amounts are hidden | One year |
 
-All are `HttpOnly`, `SameSite=Lax`, `Path=/`, without `Domain`. They can't be `Secure` over plain HTTP: not every browser keeps such a cookie on loopback.
+All are `HttpOnly`, `SameSite=Lax`, without `Domain`, and but for the second `Path=/`. They can't be `Secure` over plain HTTP: not every browser keeps such a cookie on loopback.
 
 ## Calls to portled-api
 
@@ -241,6 +252,18 @@ What a call can end in:
 - It can't be repeated after a `401`, so it asks for a token with at least 150 seconds left.
 - **Two limits.** The API measures the file: more than 25 MB (26,214,400 bytes) gets its `413 file_too_large`. This server can't tell the file from the form around it, so it counts the whole body and stops at 25 MB plus 64 KB with a `413` of its own. A file that is a little too large is refused by the API at its very end. One that is much too large is stopped here, where a refusal in the middle of the body could break the connection before the API's answer arrives. Both read the same to a person. An operator who raises `PORTLED_MAX_UPLOAD_BYTES` in portled-api has to change this constant too.
 - **A download** is a resource route that passes the API's stream on. It sets `Content-Disposition: attachment` and the content type. [The gate](#response-headers) has already set `nosniff` and `no-store`, and a route that set them again would send them twice. The PDF page reads the same route.
+
+### What a route throws
+
+In production an `Error` reaches an `ErrorBoundary` without its class and its fields. Only what is made with React Router's `data` arrives whole. So a loader and the middleware throw `pageFailure(error)`, of `app/.server/api/page-failure.ts`:
+
+| Error | What the layout's error page gets | What it says |
+|---|---|---|
+| `ApiUnreachable` | `{problem: "unreachable"}`, `503` | The ledger can't be reached, and Try again |
+| `ApiRefused` | `{problem: "refused", reason, retryAfter}` with the API's status. `retryAfter` is the header `Retry-After` if it is a whole number of seconds, and otherwise `null`. | For `403` "No access" with the reason, and the button to sign out. Otherwise the reason, the time to wait if there is one, and Try again. |
+| Anything else | The error as it is | The general error page |
+
+Nothing else of the API's answer gets on. `handleError` isn't called for the first two: the line `api.request` has them.
 
 ## The contract
 
@@ -338,7 +361,7 @@ They live in the address, as `on=2026-10-31` and `in=USD`, on every screen that 
 
 ## Loopback only
 
-This release runs on one PC and is opened on that PC. `PORTLED_UI_PUBLIC_URL` is an `http://` loopback URL (`localhost`, `127.0.0.1` or `[::1]`), and so is the issuer. **Anything else stops the start**, `https` included: a server that looks ready for the network and isn't would be worse than one that refuses. `PORTLED_UI_API_URL` and the back-channel address are `http://` with a loopback host or a name of one label without a dot, such as `portled-api`, so tokens never leave the machine.
+This release runs on one PC and is opened on that PC. `PORTLED_UI_PUBLIC_URL` is an `http://` loopback URL (`localhost`, `127.0.0.1` or `[::1]`), and so is the issuer, but not at `[::1]`: its origin stands in `form-action`, where Chromium takes no IPv6 address, so signing out would be blocked on the way to Keycloak. **Anything else stops the start**, `https` included: a server that looks ready for the network and isn't would be worse than one that refuses. `PORTLED_UI_API_URL` and the back-channel address are `http://` with a loopback host or a name of one label without a dot, such as `portled-api`, so tokens never leave the machine.
 
 The health check in the container calls `127.0.0.1` at `PORTLED_UI_LISTEN__PORT`, and sends the public URL's host as `Host`, so it passes the gate when the published port is another one.
 
@@ -354,7 +377,7 @@ Read once at the start, in `app/.server/config.ts`. A missing or wrong value sto
 | `PORTLED_UI_LISTEN__HOST` / `__PORT` | `127.0.0.1` / `3000`. The image sets the host to `0.0.0.0`. | 0.3 |
 | `PORTLED_UI_LOG_LEVEL` | `info`. Also `debug`, `warn`, `error`. | 0.3 |
 | `PORTLED_UI_API_URL` | None. In Compose `http://portled-api:8000`. | 1.1.1 |
-| `PORTLED_UI_OIDC__ISSUER` | None. In Compose `http://localhost:8080/realms/portled`. | 1.2 |
+| `PORTLED_UI_OIDC__ISSUER` | None. In Compose `http://localhost:8080/realms/portled`. At `localhost` or `127.0.0.1`, with its path, and without a query, a trailing slash or `/.well-known/`. | 1.2 |
 | `PORTLED_UI_OIDC__BACKCHANNEL_URL` | The issuer's origin. In Compose `http://portled-keycloak:8080`. | 1.2 |
 | `PORTLED_UI_OIDC__CLIENT_SECRET` | None. Secret. | 1.2 |
 
@@ -381,7 +404,7 @@ Never logged: an amount, a name, a file name, text a person or a document wrote,
 
 | What fails | What a person sees | How |
 |---|---|---|
-| portled-api can't be reached | The frame, "The ledger can't be reached", and Try again. Never an old figure. | `ApiUnreachable`, thrown by a loader, caught by the error page of the signed-in layout |
+| portled-api can't be reached | The frame, "The ledger can't be reached", and Try again. Never an old figure. | `ApiUnreachable`, thrown by a loader or the middleware as [`pageFailure`](#what-a-route-throws), and caught by the error page of the signed-in layout |
 | PostgreSQL is down | The same as above. A change says that its outcome isn't known. | The API's `500`, which counts as unreachable for a read |
 | It goes away while a form is open | The form as typed, and whether anything was sent | [Refusals](#refusals) |
 | A double click | One request | One submission at a time, in every form |

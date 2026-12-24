@@ -1,27 +1,11 @@
 import { expect, test } from "vitest";
 
-import {
-  ask,
-  type Question,
-  type Server,
-  startServer,
-} from "../support/server";
+import { ask, logOf, type Question, startServer } from "../support/server";
 
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 type Line = Record<string, unknown>;
-
-/** Stops the server first: then it has written everything, and there is nothing to wait for. */
-async function linesOf(server: Server): Promise<Line[]> {
-  await server.stop();
-  const { stdout, stderr } = server.output();
-  expect(stderr).toBe("");
-  return stdout
-    .split("\n")
-    .filter((line) => line !== "")
-    .map((line) => JSON.parse(line) as Line);
-}
 
 /** What the log says about a request, without what differs each time. */
 function summary({ method, path, status }: Line): string {
@@ -30,30 +14,41 @@ function summary({ method, path, status }: Line): string {
 
 test("each request leaves one line, without its query and its cookie", async () => {
   const server = await startServer();
-  const page = await ask(server);
+  const page = await ask(server, { path: "/signed-out" });
   const asset = /"(\/assets\/[^"]+\.js)"/.exec(page.body)?.[1] ?? "";
   const headers = { Cookie: "portled_ui_session=cookie-value" };
   const Origin = server.publicUrl;
   const questions: [Question, string][] = [
-    [{ path: "/?on=query-value", headers }, "GET / 200"],
+    [{ path: "/signed-out?on=query-value", headers }, "GET /signed-out 200"],
+    [{ path: "/?on=query-value", headers }, "GET / 302"],
     [{ path: "/accounts?on=query-value", headers }, "GET /accounts 404"],
     [{ path: `${asset}?query-value`, headers }, `GET ${asset} 200`],
     [{ path: "/assets/missing.js" }, "GET /assets/missing.js 404"],
     [{ headers: { ...headers, Host: "ledger.example" } }, "GET / 400"],
     [{ method: "POST", path: "/?query-value", headers }, "POST / 403"],
-    [{ method: "POST", headers: { ...headers, Origin } }, "POST / 405"],
+    [
+      {
+        method: "POST",
+        path: "/signed-out",
+        headers: { ...headers, Origin },
+      },
+      "POST /signed-out 405",
+    ],
     [{ path: "/%ZZ?query-value" }, "GET /%ZZ 400"],
     [{ path: "foo://evil.example" }, "GET foo://evil.example 400"],
     [
       { path: "http://evil.example:abc/?query-value" },
       "GET http://evil.example:abc/ 400",
     ],
-    [{ headers: { ...headers, Expect: "x" } }, "GET / 200"],
+    [
+      { path: "/signed-out", headers: { ...headers, Expect: "x" } },
+      "GET /signed-out 200",
+    ],
     [{ method: "TRACE", headers: { ...headers, Origin } }, "TRACE / 500"],
   ];
   for (const [question] of questions) await ask(server, question);
 
-  const lines = await linesOf(server);
+  const lines = await logOf(server);
 
   const requests = lines
     .filter(({ event }) => event === "http.request")
@@ -101,12 +96,15 @@ test("each request leaves one line, without its query and its cookie", async () 
 
 test("a request ID of the client is ignored", async () => {
   const server = await startServer();
-  await ask(server, { headers: { "X-Request-ID": "id-of-the-client" } });
+  await ask(server, {
+    path: "/signed-out",
+    headers: { "X-Request-ID": "id-of-the-client" },
+  });
 
-  const line = (await linesOf(server)).at(-1);
+  const line = (await logOf(server)).at(-1);
 
   expect(line).toMatchObject({
-    path: "/",
+    path: "/signed-out",
     request_id: expect.stringMatching(UUID) as string,
   });
   expect(server.output().stdout).not.toContain("id-of-the-client");
@@ -117,5 +115,5 @@ test("nothing below the chosen level is written", async () => {
   await ask(server);
   await ask(server, { path: "/accounts" });
 
-  expect(await linesOf(server)).toEqual([]);
+  expect(await logOf(server)).toEqual([]);
 });

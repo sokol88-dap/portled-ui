@@ -159,6 +159,25 @@ export default defineConfig(
       ],
     },
   },
+  {
+    files: ["app/.server/identity/keycloak.ts"],
+    rules: {
+      // This release is plain HTTP on one PC (docs/architecture.md, "Loopback only"). openid-client marks the name as
+      // deprecated only to make it stand out.
+      "@typescript-eslint/no-deprecated": [
+        "error",
+        {
+          allow: [
+            {
+              from: "package",
+              name: "allowInsecureRequests",
+              package: "openid-client",
+            },
+          ],
+        },
+      ],
+    },
+  },
 
   // Where a rule of our own is silent. A later line wins over an earlier one.
   { rules: ownRulesExcept() },

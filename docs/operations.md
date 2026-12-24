@@ -6,10 +6,15 @@ How to start, stop and upgrade portled-ui on one PC with Docker, and how to read
 
 ## Starting
 
-portled-api's stack comes first, because it makes the [shared network](#the-shared-network). Then:
+portled-api's stack comes first, because it makes the [shared network](#the-shared-network), and its Keycloak signs people in. Once, copy the settings, and write [the client's secret](#the-clients-secret) into them:
 
 ```bash
-cp .env.example .env                      # once
+cp .env.example .env && chmod 600 .env
+```
+
+Then:
+
+```bash
 docker compose up --build --detach --wait
 curl -fsS http://127.0.0.1:3000/health/ready
 ```
@@ -18,7 +23,25 @@ curl -fsS http://127.0.0.1:3000/health/ready
 
 - **The address in the browser has to be `PORTLED_UI_PUBLIC_URL`**, character by character. With the default, `http://localhost:3000` gets `400`.
 - **"container portled-ui-ui-1 is unhealthy"**: read [the logs](#logs). A wrong value in `.env` is named there, and Docker starts the container again and again until it is corrected.
+- **`PORTLED_UI_PUBLIC_URL` has to be the same in portled-api's `.env`.** Keycloak sends a browser back to the addresses that it has registered, and to no other.
 - After a restart of the PC, Docker starts the container again, unless it was stopped by hand.
+
+## The client's secret
+
+portled-ui signs people in as the client `portled-ui` of Keycloak. Keycloak made the client's secret, and nobody else knows it.
+
+1. Read it as portled-api's [operations.md](https://github.com/sokol88-dap/portled-api/blob/main/docs/operations.md#the-web-interfaces-client) says.
+2. Write it into `.env` with an editor, as `PORTLED_UI_OIDC__CLIENT_SECRET`. Never put it on a command line, which the shell keeps. Git ignores `.env`.
+3. `docker compose up --detach --wait` gives it to the container.
+
+| What you see | What it means | What to do |
+|---|---|---|
+| The container is unhealthy, and its log says `PORTLED_UI_OIDC__CLIENT_SECRET has to be …` | It is missing. | The steps above |
+| After Keycloak's page "Signing in isn't possible now", each time, and the log has an `error.unhandled` with `ResponseBodyError` | It is wrong, or was [rotated](https://github.com/sokol88-dap/portled-api/blob/main/docs/operations.md#rotating-the-web-interfaces-secret). | The steps above |
+| Keycloak's own page says that the client wasn't found | The realm is older than the client. Keycloak never imports a realm again that it has. | [Add the client once](https://github.com/sokol88-dap/portled-api/blob/main/docs/operations.md#upgrading-to-the-web-interfaces-client), and then the steps above |
+| Keycloak's own page says that `redirect_uri` is invalid | It has another address of portled-ui registered. | Correct both addresses of the client in Keycloak |
+| "The ledger doesn't accept this sign-in" | portled-api refuses Keycloak's token: another issuer or audience. | Compare its `PORTLED_OIDC__*` with this `PORTLED_UI_OIDC__ISSUER` |
+| "Signing in isn't possible now" before Keycloak's page | Without an `error.unhandled` in the log, Keycloak doesn't answer. With one, it is there and answers something else, such as another issuer. | Start it, or compare `PORTLED_UI_OIDC__ISSUER` and `PORTLED_UI_OIDC__BACKCHANNEL_URL` with portled-api's `KEYCLOAK_PUBLIC_URL` |
 
 ## Stopping
 

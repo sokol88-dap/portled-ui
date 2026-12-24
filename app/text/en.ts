@@ -33,6 +33,34 @@ export const en = {
     "It happened on {moment}. The time helps to find the cause in the log.",
   "error.not_found": "Not found",
   "error.start": "Go to the start page",
+  "action.try_again": "Try again",
+
+  "sign_in.again": "Sign in again",
+  "sign_in.unavailable": "Signing in isn't possible now",
+  "sign_in.unavailable_help":
+    "Keycloak, which signs people in, doesn't answer as it should. Try again in a minute.",
+  "sign_in.refused": "This sign-in can't be finished",
+  "sign_in.refused_help":
+    "It took too long, was used already, was begun in another browser, or Keycloak didn't allow it. Start again.",
+  "sign_in.not_accepted": "The ledger doesn't accept this sign-in",
+  "sign_in.not_accepted_help":
+    "Keycloak let you in, and the ledger didn't. Portled isn't set up right. Tell the person who runs it.",
+
+  "sign_out.button": "Sign out",
+  "signed_out.title": "You are signed out",
+  "signed_out.help":
+    "What you typed and didn't save is gone from this browser.",
+  "signed_out.incomplete": "You are signed out here. Keycloak couldn't be told",
+  "signed_out.incomplete_help":
+    "What you typed and didn't save is gone from this browser. Until Keycloak's own session ends, this browser may get in again without a password. Try again to end that one too.",
+
+  "home.greeting": "Hello, {name}",
+
+  "ledger.unreachable": "The ledger can't be reached",
+  "ledger.unreachable_help":
+    "Nothing in it can be shown or changed at the moment. Try again in a minute.",
+  "ledger.wait": "The ledger asks to wait {seconds} seconds.",
+  "access.none": "No access",
 
   // What codes.ts says for a code of the API.
   "reason.not_understood":

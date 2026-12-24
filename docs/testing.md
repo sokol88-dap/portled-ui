@@ -32,9 +32,11 @@ No time zone touches a business date, and a test on one machine can't show that.
 
 `tests/support/server.ts` starts the built server as a process and asks it over HTTP. It uses Node.js's own modules only, so that the server layer and the browser layer can share it.
 
-- `startServer(environment)` takes a free port, sets the public URL to match, and resolves once `/health/ready` answers. The process gets what the test gives and nothing of the shell, so a developer's own settings change no result. A test that needs portled-api gives `PORTLED_UI_API_URL`, the address of its stand-in. Otherwise it is a port that `fetch` never opens, so no test reaches a portled-api that runs on this PC. `vitest.config.ts` gives the same one to the tests that import `app/.server/config.ts`.
+- `startServer(environment)` takes a free port, sets the public URL to match, and resolves once `/health/ready` answers. The process gets what the test gives and nothing of the shell, so a developer's own settings change no result. A test that needs portled-api or Keycloak gives the addresses of its stand-ins. Otherwise they are at a port that `fetch` never opens, so no test reaches a service that runs on this PC. `vitest.config.ts` gives the same ones to the tests that import `app/.server/config.ts`.
+- **A restart.** A test that gives `PORTLED_UI_LISTEN__PORT`, the port of a server that it has stopped, starts that one again at the same address.
+- **A clock that a test moves.** `startServer(environment, MOVING_CLOCK)` and `elevenMinutesLater(server)` of `tests/support/moving-clock.ts` end a sign-in and an access token without waiting.
 - `ask(server, {method, path, headers})` sends one request with `node:http`, because `fetch` can't set `Host`. It sends the public URL's `Host` unless the test gives another one, or `null` for none.
-- `server.stop()` sends `SIGTERM` and waits for the end. `server.output()` is what the process wrote. **A test of the log stops the server first**: then everything has been written, and there is nothing to wait for.
+- `server.stop()` sends `SIGTERM` and waits for the end. `server.output()` is what the process wrote. **A test of the log stops the server first**: then everything has been written, and there is nothing to wait for. `logOf(server)` does both, and gives the lines.
 - `launch(environment)` is for a start that has to fail. It adds nothing, so a required variable can be missing.
 - Both take `["--specimen"]` as their last argument, for the build of the [specimen](architecture.md#the-specimen).
 
@@ -44,7 +46,8 @@ A test file starts one server and stops it at its end. A test about the start, t
 
 `playwright.config.ts` runs `tests/browser/*.spec.ts` in Chromium.
 
-- **`test` comes from `tests/browser/test.ts`**, not from Playwright. It starts a server once for each worker, on the build that ships, and a test opens paths on it. `test.use({ specimen: true })` at the top of a file takes the [specimen](architecture.md#the-specimen).
+- **`test` comes from `tests/browser/test.ts`**, not from Playwright. It starts a server with its two [stand-ins](#stand-ins) once for each worker, on the build that ships, and a test opens paths on it. After each test it takes back what the test changed at the stand-in for Keycloak, and fails the test for whatever either of them was asked wrongly. `test.use({ specimen: true })` at the top of a file takes the [specimen](architecture.md#the-specimen).
+- **`person`** is a fixture: somebody new, whom portled-api knows and Keycloak signs in without a page. With it `open(page, "/")` signs in by itself.
 - **`open(page, path)`** of `tests/browser/screen.ts` opens a page and waits until React has it. After a bare `page.goto` a click can come too early, and then does nothing.
 - **`checkScreen(page)`** makes the [shared checks](#rules) of the screen as it is at that moment. With a dialog open it walks through the dialog. `screen.spec.ts` proves it on pages that break one rule each.
 - **`markup(page)`** gives the page with its attributes and its title, without the scripts, to search for amounts that have to be hidden.
@@ -58,7 +61,7 @@ They live in `tests/support/`, serve HTTP on a free port, and run in the test's 
 
 `StandInApi` of `tests/support/stand-in-api.ts`. `StandInApi.start()` gives one, and `api.url` is its address without `/api/v1`.
 
-- `api.for(person).answers("GET /portfolio/summary", body)` sets the body of the call's `2xx` answer for one person, or a function of the request that gives it. The last one counts. The person is the `sub` of the token, which the stand-in reads without checking it. Before step 1.2 a test makes up such a token itself. `refuses(call, status, reason, details, headers)` makes an error envelope, with headers such as `Retry-After` if they are given.
+- `api.for(person).answers("GET /portfolio/summary", body)` sets the body of the call's `2xx` answer for one person, or a function of the request that gives it. The last one counts. The person is the `sub` of the token, which the stand-in reads without checking it. `api-client.test.ts` makes up such a token itself. `refuses(call, status, reason, details, headers)` makes an error envelope, with headers such as `Retry-After` if they are given.
 - `api.for(person).sends(call, status, body, headers)` is for what the contract doesn't describe: a `500`, a proxy's `502`, a body that isn't JSON. It is sent as it is, and nothing checks it. The request still has to hold to the contract.
 - A call has the name that `Calls` in `app/contract/api.ts` gives it: the method, and the path without `/api/v1`. The compiler knows which answers each call has.
 - **What breaks the contract fails the test, once the test asks.** The request comes from another process, so nothing can be thrown at its sender. The stand-in notes what is wrong, answers `501` with the same words, and `api.check()` throws an error that names all of it, each with its call. **Call `api.check()` in `afterEach`**, and `api.stop()` in `afterAll`, which throws what nobody checked.
@@ -82,15 +85,24 @@ They live in `tests/support/`, serve HTTP on a free port, and run in the test's 
 
 ### Keycloak
 
-`StandInKeycloak`, from step 1.2.
+`StandInKeycloak` of `tests/support/stand-in-keycloak.ts`.
 
-- It answers discovery, authorization, token, keys and end-session. The authorization endpoint signs in the person that the test named, without a page.
+- **The order of a start.** `StandInKeycloak.start()` comes first, because the server needs its `environment()`, the three variables `PORTLED_UI_OIDC__*`. After `startServer` the test calls `keycloak.serves(server.publicUrl)`. From then on the stand-in knows the two registered addresses. A sign-in before that is a mistake.
+- **What it is asked wrongly fails the test, once the test asks**, as at the stand-in for portled-api: `keycloak.check()` in `afterEach`, `keycloak.stop()` in `afterAll`. That is another redirect address, a sign-in without PKCE, `state` or `nonce`, another verifier, an `id_token_hint`, a path that its address doesn't serve, and another client secret, unless the test has called `changesSecret()`. `keycloak.reset()` takes back what a test changed.
+- It answers discovery, authorization, token, keys, revocation and end-session, at the paths of the real one. The authorization endpoint signs in the person that `signsIn(person)` named, without a page, and keeps a session by a cookie of its own. `signIns(person)` tells for each sign-in whether a password would have been asked for.
 - As the real one with a dynamic back channel: `issuer`, the authorization, the end-session **and the revocation** endpoint name the public address, the token endpoint and the keys the address that was asked. Both addresses are free ports of `127.0.0.1`. **The public one serves only what a browser opens.** A call to any other path there, such as a revocation that wasn't sent to the back channel, fails the test.
-- An ID token can be signed with a key that isn't among the published ones.
-- **Revoking the refresh token ends the session**, if a test hasn't said that another application shares it. Then the end-session endpoint leads straight back. If one shares it, that endpoint shows a page that asks, and only its button ends the session. As long as a session is there, the next sign-in goes through without a password.
-- Tokens are signed with an RSA key made for the run, with `node:crypto`. Lifetimes are set by the test, so nothing waits for five minutes.
+- An ID token can be signed with a key that isn't among the published ones, `signsWithUnpublishedKey()`, or carry another nonce, `givesNonce(nonce)`. The discovery document can name another issuer, `namesIssuer(issuer)`.
+- **Revoking the refresh token ends the session**, if a test hasn't said with `sharesSession(person)` that another application shares it. Then the end-session endpoint leads straight back. If one shares it, that endpoint shows a page that asks, and only its button ends the session. As long as a session is there, the next sign-in goes through without a password.
+- Tokens are signed with an RSA key made for the run, with `node:crypto`. Lifetimes are set by the test, `tokensLive({access, refresh})`, so nothing waits for five minutes. `issued()` lists every token, to search answers and logs for them.
 - Refresh tokens rotate. One used twice ends the session, as in the realm.
-- Failures: `refuseConnections()`, `answersLost()`, `refusesRefresh()`, `unavailable()` with `503`.
+- Failures: `refuseConnections()`, `hangs()`, which takes a request and never answers, `unavailable()` with `503`, and `answersLost()`, which does what the token endpoint is asked and closes the connection. `recovers()` ends them, on the same ports. `refusesRefresh()` and `refusesCodes()` answer `invalid_grant`, and `deniesSignIn()` sends the browser back with `access_denied`.
+
+### Signing in
+
+`tests/support/visitor.ts` has the people, and a browser for the server layer:
+
+- `newPerson(api, name?)` makes somebody with an ID, a name and an address of their own, and prepares `GET /auth/me` for them. `null` is a person without a name. The test names them to Keycloak: `keycloak.signsIn(person)`.
+- `new Visitor(server)` is a browser without JavaScript. It keeps cookies by host, and `open` and `follow` go one step at a time, so that a test can change something between two redirects. `signIn(path)` goes the whole way through Keycloak and ends at the path. `visits` is everything that it got.
 
 ## Rules
 
@@ -138,11 +150,21 @@ npm run test:unit               # seconds, no build
 npm run build && npm run test:server
 npm run build && npm run test:browser   # once before: npx playwright install chromium
 npm run test:browser -- shipped # one file, or -g with a part of a test's name
-PORTLED_UI_API_URL=http://127.0.0.1:8000 npm run dev    # the server with Vite. `npm start` runs the build, and needs it too.
+npm run dev                     # the server with Vite, with the variables below. `npm start` runs the build, and needs them too.
 npm run specimen                # every component, to look at: http://127.0.0.1:3000/specimen
 scripts/checks                  # everything but end to end
 scripts/e2e up && scripts/e2e test; scripts/e2e down
 ```
+
+**The development server** needs three variables, beside a portled-api with its Keycloak that runs on this PC:
+
+```bash
+export PORTLED_UI_API_URL=http://127.0.0.1:8000
+export PORTLED_UI_OIDC__ISSUER=http://localhost:8080/realms/portled
+export PORTLED_UI_OIDC__CLIENT_SECRET="$(cat "$SECRET_FILE")"
+```
+
+`$SECRET_FILE` is the file that portled-api's [operations.md](https://github.com/sokol88-dap/portled-api/blob/main/docs/operations.md#the-web-interfaces-client) writes. Without signing in any value will do for the secret.
 
 After a failure in the browser, `npx playwright show-trace` opens the trace that Playwright kept. Traces hold made-up data only.
 

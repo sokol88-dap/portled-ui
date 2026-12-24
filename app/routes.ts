@@ -1,7 +1,17 @@
-import { index, route, type RouteConfig } from "@react-router/dev/routes";
+import {
+  index,
+  layout,
+  route,
+  type RouteConfig,
+} from "@react-router/dev/routes";
 
 export default [
-  index("routes/home.tsx"),
+  // Whatever needs a person is in here. The four below need nobody, and a test names them.
+  layout("routes/signed-in.tsx", [index("routes/home.tsx")]),
+  route("auth/sign-in", "routes/auth.sign-in.tsx"),
+  route("auth/callback", "routes/auth.callback.tsx"),
+  route("auth/sign-out", "routes/auth.sign-out.tsx"),
+  route("signed-out", "routes/signed-out.tsx"),
   // Only in the specimen's build, which react-router.config.ts keeps apart from the one that ships.
   ...(process.env.SPECIMEN === "1"
     ? [route("specimen", "routes/specimen.tsx")]

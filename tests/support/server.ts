@@ -97,25 +97,28 @@ export function launch(
 
 /**
  * Resolves once the server is ready. What the test gives wins over the free port and its URL. A test that needs
- * portled-api gives the address of its stand-in. Without one the server gets a port that `fetch` never opens, so that no
- * test reaches a portled-api that runs on this PC.
+ * portled-api or Keycloak gives the addresses of its stand-ins. Without them the server gets a port that `fetch` never
+ * opens, so that no test reaches a service that runs on this PC. A test that gives the port of a server that it has
+ * stopped starts that one again.
  */
 export async function startServer(
   environment: Environment = {},
   nodeArguments: readonly string[] = [],
   serverArguments: readonly string[] = [],
 ): Promise<Server> {
-  const port = await freePort();
+  const { PORTLED_UI_LISTEN__PORT: port = `${await freePort()}` } = environment;
   const settings = {
-    PORTLED_UI_LISTEN__PORT: `${port}`,
+    PORTLED_UI_LISTEN__PORT: port,
     PORTLED_UI_PUBLIC_URL: `http://127.0.0.1:${port}`,
     PORTLED_UI_API_URL: "http://127.0.0.1:9",
+    PORTLED_UI_OIDC__ISSUER: "http://127.0.0.1:9/realms/portled",
+    PORTLED_UI_OIDC__CLIENT_SECRET: "made-up-secret",
     ...environment,
   };
   const child = launch(settings, nodeArguments, serverArguments);
   const server: Server = {
     ...child,
-    port,
+    port: Number(port),
     publicUrl: settings.PORTLED_UI_PUBLIC_URL,
     stop() {
       child.signal("SIGTERM");
@@ -132,6 +135,19 @@ export async function startServer(
   // From here on the end of the process is what a test asks for.
   ended.catch(() => undefined);
   return server;
+}
+
+/** Every line of the log. Stops the server first: then it has written everything, and there is nothing to wait for. */
+export async function logOf(
+  server: Server,
+): Promise<Record<string, unknown>[]> {
+  await server.stop();
+  const { stdout, stderr } = server.output();
+  if (stderr !== "") throw new Error(`Beside its log it wrote:\n${stderr}`);
+  return stdout
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
 }
 
 async function ready(server: Server): Promise<void> {

@@ -7,7 +7,7 @@ description: How to build screens and components in portled-ui that work with a 
 
 Why there is no component library: [ADR-0004](../../../docs/decisions/0004-native-elements-and-css-modules.md).
 
-Look into `app/components/` first, and at all of it with `npm run specimen` ([the specimen](../../../docs/architecture.md#the-specimen)). **A new component, and a new state of an old one, goes into `app/routes/specimen.tsx` in the same change**, with its captions in `app/text/specimen.ts`. That is where axe, the keyboard and both colour schemes check it.
+Look into `app/components/` first, and at all of it with `npm run specimen` ([the specimen](../../../docs/architecture.md#the-specimen)). **A new component, and a new state of an old one, goes into `app/routes/specimen.tsx` in the same change**, with its captions in `app/text/specimen.ts`. That is where axe, the keyboard and both colour schemes check it. A component that is a whole `<Page>`, such as `ErrorPage` and `SignInProblem`, has a `<main>` of its own, so it doesn't go there: check it with `checkScreen` at an address that shows it.
 
 ## Elements
 
