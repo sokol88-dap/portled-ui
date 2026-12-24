@@ -10,7 +10,7 @@ The linter and the compiler enforce the general rules ([ADR-0003](../../../docs/
 ## Types
 
 - **Types of the API are generated** from [the contract](../../../docs/architecture.md#the-contract). Never write one by hand, and never edit the generated file. A missing field means a newer contract, or a request to portled-api.
-- **`Decimal`, `BusinessDate` and `Timestamp` are strings with a brand.** Only the generated types, `parseTyped` and the functions of `app/dates/` produce them. Never cast to one with `as`.
+- **`Decimal`, `BusinessDate` and `Timestamp` are strings with a brand.** Only the generated types, `parseTyped` and the functions of `app/dates/` produce them. `isCalendarDate` makes a `BusinessDate` of a string from outside. Never cast to one with `as`. The one exception is a helper in a unit test that stands in for the API's answer, as in `tests/unit/amount.test.ts`.
 - **What is in answers and in requests has two types**, `AccountKind` and `AccountKindInput`. Never cast from one to the other. A form offers the closed one.
 - **An enumeration in an answer is open.** Each `switch` over `stage`, `reason`, `type` or `history_status` has a `default` that shows something general. No `assertNever` on values of the API: a newer API would crash the page.
 - **A closed set of our own** is a union of string literals, and there `assertNever` is right. No `enum`: Node.js runs these files by removing types only.

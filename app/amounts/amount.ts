@@ -1,0 +1,70 @@
+// Amounts are strings of digits, from the API to the screen. Everything here works on characters (ADR-0005).
+
+declare const brand: unique symbol;
+
+/** A decimal number as the API writes it: "-2000.000000000000000000". Only the generated types and `parseTyped` make one. */
+export type Decimal = string & { readonly [brand]: "Decimal" };
+
+/** Why a typed amount isn't taken. */
+type Refusal =
+  | "empty"
+  | "other_digits"
+  | "letters"
+  | "sign"
+  /** "1,300" could mean two amounts. */
+  | "comma_without_point"
+  /** "1.300,50" */
+  | "comma_after_point"
+  | "unreadable";
+
+type Typed =
+  | { readonly ok: true; readonly amount: Decimal }
+  | { readonly ok: false; readonly reason: Refusal };
+
+/**
+ * "2,000.00": with at least the currency's minor units, if they are known, and every further digit that isn't zero.
+ * Only the API's list of currencies knows them.
+ */
+export function format(amount: Decimal, minorUnits = 0): string {
+  const [whole = "", decimals = ""] = amount
+    .replace(/^-?0*(?=\d)/, "")
+    .split(".");
+  const grouped = whole.replace(/\B(?=(\d{3})+$)/g, ",");
+  const shown = decimals.replace(/0+$/, "").padEnd(minorUnits, "0");
+  return `${isNegative(amount) ? "−" : ""}${grouped}${shown && `.${shown}`}`;
+}
+
+export function isZero(amount: Decimal): boolean {
+  return !/[1-9]/.test(amount);
+}
+
+/** "-0.00" isn't negative. */
+export function isNegative(amount: Decimal): boolean {
+  return amount.startsWith("-") && !isZero(amount);
+}
+
+/** Whether two amounts are equal, as "5" and "5.00" are. */
+export function same(one: Decimal, other: Decimal): boolean {
+  return format(one) === format(other);
+}
+
+/** Reads what a person typed, digit for digit. What could mean two things is refused, and never guessed. */
+export function parseTyped(typed: string): Typed {
+  // Between digits, also the spaces that other programs put there: one that doesn't break, and two narrow ones.
+  const text = typed.trim().replace(/(?<=\d)[ \u00a0\u2009\u202f]+(?=\d)/g, "");
+  const reason = refusalOf(text);
+  if (reason !== undefined) return { ok: false, reason };
+  // What is left is digits with at most one point, which makes it a Decimal.
+  return { ok: true, amount: text.replaceAll(",", "") as Decimal };
+}
+
+function refusalOf(text: string): Refusal | undefined {
+  if (text === "") return "empty";
+  if (/[^\P{Nd}0-9]/u.test(text)) return "other_digits";
+  if (/\p{L}/u.test(text)) return "letters";
+  if (/^[+\-−]/.test(text)) return "sign";
+  if (/\..*,/.test(text)) return "comma_after_point";
+  if (text.includes(",") && !text.includes(".")) return "comma_without_point";
+  if (!/^(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$/.test(text)) return "unreadable";
+  return undefined;
+}

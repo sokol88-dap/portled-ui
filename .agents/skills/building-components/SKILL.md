@@ -35,8 +35,10 @@ Why there is no component library: [ADR-0004](../../../docs/decisions/0004-nativ
 
 ## Text
 
-- All text comes from `app/text/en.ts`: `text("key", values)`, or `<Text>` when a value is a component. The linter finds letters in JSX. It doesn't find a sentence put together from pieces: write whole sentences with placeholders.
-- A count uses the `.one` and `.other` forms.
+- All text comes from `app/text/en.ts`: `text("key", values)`, or `<Text id="key" values={…} />` when a value is a component. Both are in `app/text/text.ts`.
+- The linter finds letters in JSX, and in `aria-label`, `title`, `alt` and `placeholder`. It doesn't find a word in another prop, such as `label`, in a variable, or in what `meta` returns. Nor does it find a sentence put together from pieces: write whole sentences with placeholders.
+- A count has two entries, `items.one` and `items.other`. The call names `items` and gives `count`, a number. No other key ends in `.one` or `.other`.
+- A key has a dot, and stands whole where it is used. A key put together, such as `` `month.${number}` ``, counts as unused in `tests/unit/text.test.ts`: write a table from the code to its key.
 - A code of the API goes through `reasonText`, `failureText` or `issueText`, which have a general sentence for a code they don't know.
 - Write as the vision does: plain, exact, no blame, no exclamation marks. Say what happened, what it means for the person's data, and what they can do.
 

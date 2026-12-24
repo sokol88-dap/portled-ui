@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { isRouteErrorResponse, Meta, Outlet, Scripts } from "react-router";
 
 import type { Route } from "./+types/root";
+import { text } from "./text/text";
 
 export function Layout({ children }: { children: ReactNode }) {
   return (
@@ -28,7 +29,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   const missing = isRouteErrorResponse(error) && error.status === 404;
   return (
     <main>
-      <h1>{missing ? "Not found" : "Something went wrong"}</h1>
+      <h1>{text(missing ? "error.not_found" : "error.general")}</h1>
     </main>
   );
 }

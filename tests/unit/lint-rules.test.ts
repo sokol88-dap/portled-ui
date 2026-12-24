@@ -16,6 +16,8 @@ const STYLE =
 const HTML = "Text from documents is untrusted. Render it as text.";
 const FETCH = "Fetch in the route's loader.";
 const CONSOLE = "Log with log of app/.server/log.ts.";
+const TEXT =
+  "All text is in app/text/en.ts. Show it with text() or <Text> of app/text/text.ts.";
 
 // The examples are no files, so the compiler knows no types for them. The rules of our own need none.
 const eslint = new ESLint({
@@ -46,6 +48,7 @@ interface Rule {
 
 const COMPONENT = "app/components/example.tsx";
 const ROUTE = "app/routes/example.tsx";
+const ROOT_ROUTE = "app/root.tsx";
 const SCRIPT = "scripts/example.ts";
 const UNIT_TEST = "tests/unit/example.test.ts";
 const E2E_TEST = "tests/e2e/example.spec.ts";
@@ -133,6 +136,35 @@ const RULES: readonly Rule[] = [
     forbiddenIn: [COMPONENT, ROUTE, PDF],
   },
   {
+    name: "text in JSX",
+    message: TEXT,
+    forbidden: [
+      "<p>Word</p>;",
+      "<>Word</>;",
+      "<p>· Слово</p>;",
+      "<p>{count} items</p>;",
+      '<p>{"Word"}</p>;',
+      "<p>{`Word ${count}`}</p>;",
+      '<p>{missing ? "Not found" : null}</p>;',
+      '<p>{missing ? null : "Not found"}</p>;',
+      '<p>{missing && "Not found"}</p>;',
+      '<p>{label ?? "Not known"}</p>;',
+      '<p>{"Page " + count}</p>;',
+      '<p>{first ? null : second ? null : third ? null : "Word"}</p>;',
+      '<p>{`${missing ? "Not found" : ""}`}</p>;',
+      '<ul>{items.map(() => <li>{"Word"}</li>)}</ul>;',
+      '<button aria-label="Close" />;',
+      '<button title="Close" />;',
+      '<img alt="Page" />;',
+      '<input placeholder="Name" />;',
+      '<button aria-label={"Close"} />;',
+      "<button aria-label={`Close ${count}`} />;",
+      '<button aria-label={open ? "Close" : undefined} />;',
+    ],
+    allowedIn: [],
+    forbiddenIn: [COMPONENT, ROUTE, ROOT_ROUTE, PDF],
+  },
+  {
     name: "a fetch in an effect",
     message: FETCH,
     forbidden: [
@@ -196,6 +228,22 @@ test.each([
   "Date.now();",
   'new Intl.DateTimeFormat("en");',
   '<p className="note" />;',
+  "<p className={`note ${tone}`} />;",
+  '<p className={open ? "open" : "closed"}>{count}</p>;',
+  '<p>{text("app.name")}</p>;',
+  '<p>{missing ? text("error.not_found") : text("error.general")}</p>;',
+  '<p>{text(missing ? "error.not_found" : "error.general")}</p>;',
+  '<button aria-label={text("app.name")} title={name} />;',
+  '<Text id="app.name" />;',
+  "<p>{first} · {second} / {third} − 100 % (1)</p>;",
+  '<p>{first}{" "}{second}{" · "}{`/ ${third}`}</p>;',
+  "<p>{first}&nbsp;&middot; {second}</p>;",
+  '<img alt="" />;',
+  '<p>{status === "open" ? first : second}</p>;',
+  '<p>{status === "open" && first}</p>;',
+  '<p>{styles["note"]}</p>;',
+  '<ul>{items.map((item) => <li className="item">{item}</li>)}</ul>;',
+  '<input type="date" name="quantity" inputMode="decimal" />;',
   "useEffect(() => { ref.current?.focus(); }, []);",
   'fetch("/data");',
 ])("nothing is said about %s", async (code) => {

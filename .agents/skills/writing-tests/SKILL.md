@@ -26,6 +26,10 @@ A test that passes on its first run proves nothing. If the code came first, take
 | A screen, a form, focus, layout | `tests/browser/` |
 | Something the stand-ins only claim about portled-api or Keycloak | [End to end](../../../docs/testing.md#end-to-end), one test for a journey |
 
+## A test of dates
+
+Each function of `app/dates/` is tested in `tests/unit/business-date.test.ts`. That file runs in three time zones ([testing.md](../../../docs/testing.md#time-zones)), and every other test only in the machine's own.
+
 ## A server test
 
 Start the server with `startServer` of `tests/support/server.ts` in `beforeAll`, stop it in `afterAll`, and ask it with `ask`, which can send any `Host`, `Origin` and method ([testing.md](../../../docs/testing.md#the-server-under-test)). A test of the log starts its own server, and calls `server.stop()` before it reads `server.output()`.
