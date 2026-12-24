@@ -10,7 +10,7 @@ The linter and the compiler enforce the general rules ([ADR-0003](../../../docs/
 ## Types
 
 - **Types of the API are generated** from [the contract](../../../docs/architecture.md#the-contract). Never write one by hand, and never edit the generated file. A missing field means a newer contract, or a request to portled-api.
-- **`Decimal`, `BusinessDate` and `Timestamp` are strings with a brand.** Only the generated types, `parseTyped` and the functions of `app/dates/` produce them. `isCalendarDate` makes a `BusinessDate` of a string from outside. Never cast to one with `as`. The one exception is a helper in a unit test that stands in for the API's answer, as in `tests/unit/amount.test.ts`.
+- **`Decimal`, `BusinessDate` and `Timestamp` are strings with a brand.** Only the generated types, `parseTyped` and the functions of `app/dates/` produce them. `isCalendarDate` makes a `BusinessDate` of a string from outside. Never cast to one with `as`. The exceptions stand in for the API's answer: a helper in a unit test, as in `tests/unit/amount.test.ts`, and the specimen.
 - **What is in answers and in requests has two types**, `AccountKind` and `AccountKindInput`. Never cast from one to the other. A form offers the closed one.
 - **An enumeration in an answer is open.** Each `switch` over `stage`, `reason`, `type` or `history_status` has a `default` that shows something general. No `assertNever` on values of the API: a newer API would crash the page.
 - **A closed set of our own** is a union of string literals, and there `assertNever` is right. No `enum`: Node.js runs these files by removing types only.
@@ -21,7 +21,7 @@ The linter and the compiler enforce the general rules ([ADR-0003](../../../docs/
 
 - No arithmetic, no comparison of size, no conversion. The linter knows `Number()` and `parseFloat`. It doesn't know `a < b`, `a - b` after a cast, `sort()` on amounts, or `reduce` to a total. Don't write those either.
 - Whether an amount is zero or negative: `isZero`, `isNegative`. Whether two are equal: `same`, because `"5"` and `"5.00"` are.
-- Never `new Date("2026-10-31")`. Use the functions of `app/dates/`. "Today" is `todayInUtc()`, on the server only, and is passed down.
+- Never `new Date("2026-10-31")`. Use the functions of `app/dates/`. "Today" is `todayInUtc()`, on the server only, and is passed down. A moment of the API is a `Timestamp`, and `now()` makes one.
 
 ## Functions and modules
 

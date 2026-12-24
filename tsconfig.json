@@ -19,5 +19,5 @@
     "erasableSyntaxOnly": true
   },
   "include": ["**/*", "app/.server/**/*", ".react-router/types/**/*"],
-  "exclude": ["node_modules", "build"]
+  "exclude": ["node_modules", "build", "build-specimen"]
 }

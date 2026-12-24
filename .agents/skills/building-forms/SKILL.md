@@ -18,7 +18,7 @@ The reasons and the cases are in [ADR-0008](../../../docs/decisions/0008-forms-k
 ## Refusals
 
 - Return `refused(error, fieldNames)`, with the API's status. It puts each reason beside its field, and what has no field on the screen at the top. **Nothing may be dropped.** Test a path that the form doesn't have.
-- Beside the field means: the text is in the field's `aria-describedby`, the field has `aria-invalid`, and the focus moves to the first refused field, or to the summary.
+- Beside the field means: the text is in the field's `aria-describedby`, the field has `aria-invalid`, which the fields of `app/components/` do with what they get as `refusal`, and the focus moves to the first refused field, or to the summary.
 - Say the details in words and with components: the shortfall as `<Amount>`, the day as `<BusinessDate>`.
 - `409 stale_revision` shows the newer state and keeps the text. Never repeat with the newer revision without asking.
 

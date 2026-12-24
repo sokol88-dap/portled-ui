@@ -1,0 +1,47 @@
+/* Every colour, size and space of the interface. The page follows the system's scheme.
+   Text keeps a contrast of 4.5 to 1 on each ground it stands on, and the edge of a control 3 to 1. */
+
+:root {
+  color-scheme: light dark;
+
+  --ground: light-dark(#f6f6f6, #161616);
+  --surface: light-dark(#fbfbfb, #1d1d1d);
+  --text: light-dark(#1c1c1c, #ececec);
+  --text-quiet: light-dark(#666666, #a3a3a3);
+  --text-link: light-dark(#2d4f8f, #9db8ee);
+  --text-refused: light-dark(#b32020, #f08080);
+  --line: light-dark(#dedede, #333333);
+  --edge: light-dark(#858585, #7a7a7a);
+  --strong: light-dark(#1c1c1c, #ececec);
+  --text-on-strong: light-dark(#fafafa, #1c1c1c);
+  --focus: light-dark(#2d4f8f, #9db8ee);
+  --backdrop: light-dark(rgb(0 0 0 / 40%), rgb(0 0 0 / 65%));
+
+  --font: system-ui, sans-serif;
+  --font-document: ui-monospace, monospace;
+  --size: 0.875rem;
+  --size-small: 0.8125rem;
+  --size-heading: 1rem;
+  --size-title: 1.5rem;
+  --bold: 650;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --radius: 0.3125rem;
+
+  /* The least height of what is pressed. */
+  --target: 1.875rem;
+}
+
+/* A finger needs more room than a mouse. Below 16 px a phone also zooms in on a field. */
+@media (max-width: 40rem) {
+  :root {
+    --size: 1rem;
+    --size-small: 0.875rem;
+    --size-heading: 1.125rem;
+    --target: 2.75rem;
+  }
+}

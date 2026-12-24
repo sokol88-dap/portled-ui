@@ -97,7 +97,7 @@ function ownRulesExcept(...allowed) {
 }
 
 export default defineConfig(
-  globalIgnores(["build/", ".react-router/"]),
+  globalIgnores(["build/", "build-specimen/", ".react-router/"]),
   { linterOptions: { noInlineConfig: true } },
   tseslint.configs.strictTypeChecked,
   tseslint.configs.stylisticTypeChecked,

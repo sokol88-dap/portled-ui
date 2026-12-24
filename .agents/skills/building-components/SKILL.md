@@ -7,20 +7,25 @@ description: How to build screens and components in portled-ui that work with a 
 
 Why there is no component library: [ADR-0004](../../../docs/decisions/0004-native-elements-and-css-modules.md).
 
+Look into `app/components/` first, and at all of it with `npm run specimen` ([the specimen](../../../docs/architecture.md#the-specimen)). **A new component, and a new state of an old one, goes into `app/routes/specimen.tsx` in the same change**, with its captions in `app/text/specimen.ts`. That is where axe, the keyboard and both colour schemes check it.
+
 ## Elements
 
 - Take the native element: `<button>` for what acts, a link for what leads somewhere, `<select>`, `<input type="date">`, `<dialog>` with `showModal()`, `<details>`. Never a `<div>` with `onClick`, and no ARIA role that an element already has.
 - If HTML has no element for it, stop: a widget from a library needs an ADR.
 - Tables are `<table>` with `<th scope>` and a caption. At 360 px a table becomes a list by CSS, or loses columns that the row's own page shows. Never sideways scrolling.
-- One `<h1>` for each screen, headings in order, `<main>` once. After a navigation the focus goes to the `<h1>`.
-- What changes without a navigation, such as a saved message or a new state of an import, is in a live region that was on the page before.
-- Every focusable element shows its focus. Targets are at least 24 px, and 44 px on a narrow screen.
+- A screen is one `<Page>`. It has the `<main>` and the `<h1>`, and takes the focus to the `<h1>` after a navigation. The headings below it are in order.
+- What changes without a navigation, such as a saved message or a new state of an import, is in a live region that was on the page before. So `<Message>` always stands there, and only its children come and go: `<Message tone="note">{saved && …}</Message>`, never `{saved && <Message>…}`.
+- A native `<dialog>` closes on Escape by itself, before React hears of it. `<Dialog>` keeps `open` and the element together, so don't call `showModal()` elsewhere.
+- Every focusable element shows its focus. `base.css` does it: never `outline: none`. Targets are at least 24 px, and 44 px on a narrow screen.
 
 ## Styles
 
-- One CSS Module beside the component. Colours, spacing and type only through the custom properties of `app/styles/tokens.css`, each defined with `light-dark()`.
+- One CSS Module beside the component. Colours, spacing and type only through the custom properties of `app/styles/tokens.css`, where each colour is defined with `light-dark()`.
+- A class that adds to another one takes it over with `composes`. The type of `styles.name` can be `undefined`, so the linter refuses it in a template.
+- Narrow is `@media (max-width: 40rem)`, everywhere. A custom property can't stand in a media query.
 - **Colour never says something alone.** A difference has its sign and a word.
-- Numbers use `font-variant-numeric: tabular-nums` and stand on the right.
+- Numbers use `font-variant-numeric: tabular-nums` and stand on the right. An `<Amount>` of up to 20 characters never wraps in a table, and a longer one may. Just above 40rem three such columns fit beside one column of text, and two beside two. A table with more leaves columns out there.
 - No `style` prop: the policy blocks it in the server's HTML, and the page would look right only after hydration.
 
 ## Amounts and dates
@@ -44,11 +49,11 @@ Why there is no component library: [ADR-0004](../../../docs/decisions/0004-nativ
 
 ## Text from a document or a person
 
-- Render it as a child, `{excerpt}`, inside `<DocumentText>`, which keeps line breaks and is covered while amounts are hidden.
+- Render it as a child, `{excerpt}`, inside `<DocumentText>`, which keeps line breaks, wraps a long word, has words for an empty text, and is covered while amounts are hidden.
 - Never make a link, an attribute that is an address, a CSS value or a class name from it.
-- It can be long, empty, or one word of 4,000 letters. It must wrap.
+- It can be long, empty, or one word of 4,000 letters. It must wrap. The `break-word` of `base.css` is enough in a plain block. It makes no box narrower whose width comes from its text: a column of a grid needs `minmax(0, 1fr)`, and a cell of a table, a flex item, a `<legend>` and a button need `overflow-wrap: anywhere`. So show `specimen.long_name` in each text of a new component. `checkScreen` looks at 1280 px and 360 px only, so try the widths between.
 
 ## Server and browser render the same
 
-- Nothing that differs between the two in the first rendering: no `Date.now()`, no `Math.random()`, no `window`, no local time zone, no locale of the browser. What the browser alone knows comes in an effect afterwards.
+- Nothing that differs between the two in the first rendering: no `Date.now()`, no `Math.random()`, no `window`, no local time zone, no locale of the browser. What the browser alone knows waits for `useHydrated()` of `app/components/hydrated.ts`, as in `<Timestamp>`. An effect that sets a state for it is refused by the linter.
 - React's console error about hydration fails the browser tests. Find the cause. `suppressHydrationWarning` isn't one.

@@ -7,8 +7,9 @@ declare module "vitest" {
   }
 }
 
-/** One zone where a day begins long before it does in UTC, and one where it begins long after. */
+/** UTC itself, which a moment names, one zone where a day begins long before it does there, and one long after. */
 const ZONES = [
+  { name: "UTC", localDay: 31, offset: 0 },
   { name: "Pacific/Kiritimati", localDay: 1, offset: -14 * 60 },
   { name: "America/Los_Angeles", localDay: 31, offset: 7 * 60 },
 ];

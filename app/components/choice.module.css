@@ -1,0 +1,54 @@
+.choice {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.label {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  font-weight: var(--bold);
+  overflow-wrap: anywhere;
+}
+
+.segments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.segment {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.segment:has(:checked) {
+  border-color: var(--strong);
+  background: var(--strong);
+  color: var(--text-on-strong);
+  /* Where the system replaces the colours, the line stays. */
+  text-decoration: underline;
+}
+
+/* The native button fills the segment, so that its focus is seen around it. */
+.radio {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  border-radius: inherit;
+  appearance: none;
+  cursor: inherit;
+}
+
+.caption {
+  position: relative;
+}

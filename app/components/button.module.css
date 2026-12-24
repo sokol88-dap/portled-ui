@@ -1,0 +1,40 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--target);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.button:hover {
+  border-color: var(--strong);
+}
+
+.button:disabled {
+  border-color: var(--line);
+  color: var(--text-quiet);
+  cursor: default;
+}
+
+.primary {
+  composes: button;
+  border-color: var(--strong);
+  background: var(--strong);
+  color: var(--text-on-strong);
+}
+
+.primary:hover:enabled {
+  text-decoration: underline;
+}
+
+.primary:disabled {
+  background: var(--surface);
+}

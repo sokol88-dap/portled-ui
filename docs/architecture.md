@@ -35,16 +35,17 @@ A directory exists only once a step puts code in it.
 
 | Path | Holds | May import |
 |---|---|---|
-| `server.ts` | The entry point. In production it loads the build and listens. In development, which only the argument `--dev` of `npm run dev` chooses, it runs Vite in middleware mode and loads `server/app.ts` through it for each request, so a change counts at once, and code that can't be loaded answers `500` until it is corrected. It sets `NODE_ENV` to match and never reads it. On `SIGTERM` it takes no new connection, lets requests finish for ten seconds, and exits. | `node:*`, `express`, and `vite` in development |
+| `server.ts` | The entry point. In production it loads the build and listens. In development, which only the argument `--dev` of `npm run dev` chooses, it runs Vite in middleware mode and loads `server/app.ts` through it for each request, so a change counts at once, and code that can't be loaded answers `500` until it is corrected. The argument `--specimen` runs the build of the [specimen](#the-specimen) instead of the one that ships. It sets `NODE_ENV` to match and never reads it. On `SIGTERM` it takes no new connection, lets requests finish for ten seconds, and exits. | `node:*`, `express`, and `vite` in development |
 | `server/app.ts` | The Express application: the [gate](#the-gate), readiness, then React Router. Vite's SSR input, so the whole server is one bundle with one session store. | `node:*`, `app/.server`, `app/context.ts` |
-| `app/root.tsx` | The document. Nothing about a person: it is rendered for a `404` too, where no middleware runs. | `components`, `text`, `amounts` |
-| `app/routes.ts` | Every route, written out. | — |
+| `app/root.tsx` | The document, its stylesheets and the error pages. Nothing about a person: it is rendered for a `404` too, where no middleware runs. | `components`, `text`, `amounts`, `dates`, `styles` |
+| `app/routes.ts` | Every route, written out. The [specimen](#the-specimen) is there only in its own build. | — |
 | `app/entry.server.tsx`, `app/entry.client.tsx` | Rendering with the nonce, and hydration. | What a route may, but `app/entry.client.tsx` nothing of `app/.server` |
 | `app/context.ts` | The React Router contexts: the nonce, the request ID, the [caller](#the-caller). | types |
 | `app/routes/` | Route modules: `loader`, `action`, `middleware`, `meta` and the screen. Thin. | `app/context.ts`, everything below |
 | `app/components/` | Components that several screens use, each with its CSS Module, `<Amount>` and `<BusinessDate>` among them. | `text`, `amounts`, `dates`, `view` |
-| `app/text/` | `en.ts`, the catalog of all text, and `text.ts`, which reads it: `text()` and `<Text>`. | nothing of the app |
-| `app/amounts/`, `app/dates/` | Decimal strings and business dates: their types and format, and whether amounts are hidden ([ADR-0005](decisions/0005-amounts-and-dates-are-strings.md)). | `text` |
+| `app/styles/` | `tokens.css`, every colour, size and space, and `base.css`, the look of native elements ([ADR-0004](decisions/0004-native-elements-and-css-modules.md)). Only `app/root.tsx` imports them. | nothing of the app |
+| `app/text/` | `en.ts`, the catalog of all text, and `text.ts`, which reads it: `text()` and `<Text>`. `specimen.ts` is the catalog of the specimen, because `en.ts` ships. | nothing of the app |
+| `app/amounts/`, `app/dates/` | Decimal strings, business dates and moments: their types and format, and `AmountsHidden`, the context that says whether amounts are hidden ([ADR-0005](decisions/0005-amounts-and-dates-are-strings.md)). | `text` |
 | `app/view/` | The chosen date and currency: reading them from the address, `ViewLink`, `viewPath`. | `dates`, `text` |
 | `app/forms/` | What every form shares: fields, refusals, drafts, the key ([ADR-0008](decisions/0008-forms-keep-their-key-and-their-text.md)). Also the forms of one kind of operation, and the button to sign out, because it clears the drafts. | `text`, `amounts`, `dates`, `view`, `components` |
 | `app/pdf/` | The PDF page ([ADR-0009](decisions/0009-pdf-pages-on-a-canvas.md)). The only place that turns a string into a number to draw with. | `components` |
@@ -62,6 +63,18 @@ A directory exists only once a step puts code in it.
 **Dependencies point down.** A component never imports a route or a form. Types from `app/contract/api.ts` may be imported anywhere. `text`, `amounts` and `dates` know nothing about the API. Only `app/.server/api/` uses `undici`, and only `app/.server/identity/` uses `openid-client`. `scripts/load-demo.ts` is the one exception: it signs in for itself and is no part of the server. `tests/unit/architecture.test.ts` checks these rules on the import statements.
 
 **The build proves what the browser gets.** React Router fails the build when a `.server` module lands in the browser's bundle. A test then searches the built browser files for `/api/v1`, `Bearer`, `client_secret`, `PORTLED_UI_` and `openid-client`, and fails on a hit.
+
+### The specimen
+
+`app/routes/specimen.tsx` shows every basic component in every state, to a person and to the browser tests. `SPECIMEN=1` at the build puts its route into `app/routes.ts` and sends the result to `build-specimen/`. So the build that ships, in `build/`, can't contain it, and `tests/server/shipped-build.test.ts` proves that on the built files.
+
+| Address | Shows |
+|---|---|
+| `/specimen` | Every component |
+| `/specimen?amounts=hidden` | The same with amounts hidden |
+| `/specimen?broken` | The general error page, because the route fails on purpose |
+
+`npm run specimen` builds and starts it at the public URL.
 
 ## The path of a request
 
@@ -263,7 +276,7 @@ The API's today is the current date in UTC, and so is the interface's. East of G
 - Without a chosen date, the screens show today in UTC, and forms start with it.
 - After hydration the browser compares its own calendar day with it. If they differ, a line at the date control says, for example, "Where you are it is already 25 Dec. This shows 24 Dec, today in UTC", with a button that chooses the local day.
 - No date field has a maximum. An entry dated after the chosen date is saved, and the message says that it isn't counted there yet, with a link to its day.
-- A timestamp, such as when a file was uploaded, is a moment and not a business date. It is rendered in UTC and changes to the browser's zone after hydration.
+- A timestamp, such as when a file was uploaded, is a moment and not a business date. It is rendered in UTC, which it names, and changes to the browser's zone after hydration.
 
 ### The chosen date and currency
 
@@ -377,7 +390,7 @@ Never logged: an amount, a name, a file name, text a person or a document wrote,
 | The session is gone when Save is pressed | One redirect through Keycloak. Then a form with a key finishes the save by itself and says so, and one without a key shows the text and the current state. | [Forms](#forms) |
 | The object store is down | Uploading and opening files say so. Everything else works. | `503 object_store_unavailable` |
 | The extractor is off | "Waiting to be read since 22 Dec." The interface can't know whether it runs, and doesn't guess. | `queued_at` |
-| A page's own error | The error page with the time. Nothing else on the page is lost to it. | An `ErrorBoundary` in the layout and in `root.tsx` |
+| A page's own error | The error page with the time, which the browser adds after hydration. Nothing else on the page is lost to it. | An `ErrorBoundary` in the layout and in `root.tsx` |
 
 ## Waiting for an import
 

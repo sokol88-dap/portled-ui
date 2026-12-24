@@ -48,18 +48,29 @@ function killRunning(): void {
   for (const child of running) child.kill("SIGKILL");
 }
 
-/** Runs server.ts with this environment alone, so that a developer's own settings change no result. */
+/**
+ * Runs server.ts with this environment alone, so that a developer's own settings change no result. Of its own arguments
+ * it takes `--specimen`.
+ */
 export function launch(
   environment: Environment,
   nodeArguments: readonly string[] = [],
+  serverArguments: readonly string[] = [],
 ): ServerProcess {
-  if (!existsSync(join(ROOT, "build/server/index.js")))
-    throw new Error("There is no build to test. Run npm run build first.");
-  const child = spawn(process.execPath, [...nodeArguments, "server.ts"], {
-    cwd: ROOT,
-    env: { PATH: process.env.PATH, ...environment },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  const [build, script] = serverArguments.includes("--specimen")
+    ? ["build-specimen", "build:specimen"]
+    : ["build", "build"];
+  if (!existsSync(join(ROOT, build, "server/index.js")))
+    throw new Error(`There is no build to test. Run npm run ${script} first.`);
+  const child = spawn(
+    process.execPath,
+    [...nodeArguments, "server.ts", ...serverArguments],
+    {
+      cwd: ROOT,
+      env: { PATH: process.env.PATH, ...environment },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
   let stdout = "";
   let stderr = "";
   child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
@@ -88,6 +99,7 @@ export function launch(
 export async function startServer(
   environment: Environment = {},
   nodeArguments: readonly string[] = [],
+  serverArguments: readonly string[] = [],
 ): Promise<Server> {
   const port = await freePort();
   const settings = {
@@ -95,7 +107,7 @@ export async function startServer(
     PORTLED_UI_PUBLIC_URL: `http://127.0.0.1:${port}`,
     ...environment,
   };
-  const child = launch(settings, nodeArguments);
+  const child = launch(settings, nodeArguments, serverArguments);
   const server: Server = {
     ...child,
     port,

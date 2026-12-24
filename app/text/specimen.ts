@@ -1,0 +1,89 @@
+// The captions of the specimen. A catalog of its own, because en.ts ships and the specimen never does.
+
+import { reader } from "./text";
+
+export const specimen = {
+  "specimen.title": "Every basic component",
+  "specimen.hide": "Hide amounts",
+  "specimen.show": "Show amounts",
+  // One word of 100 letters, as a person or a document may name something.
+  "specimen.long_name":
+    "Example_Example_Example_Example_Example_Example_Example_Example_Example_Example_Example_Example_Fund",
+
+  "buttons.heading": "Buttons and links",
+  "buttons.primary": "Save",
+  "buttons.plain": "Save and add another",
+  "buttons.disabled": "Record 14 items",
+  "buttons.link": "Leave this page",
+  "buttons.sentence": "A link in a sentence leads to {link}.",
+  "buttons.sentence_link": "the page that fails",
+
+  "fields.heading": "Fields",
+  "fields.name": "Name of the account",
+  "fields.name_hint": "As the bank calls it",
+  "fields.name_refused": "Name of another account",
+  "fields.name_refusal": "You have an account with this name already.",
+  "fields.account": "From",
+  "fields.account_refused": "To",
+  "fields.account_refusal": "Choose an account.",
+  "fields.none": "Not chosen",
+  "fields.group_georgia": "Georgia",
+  "fields.group_wallets": "Own wallets",
+  "fields.account_current": "Bank A, Current",
+  "fields.account_deposit": "Bank A, Deposit 41",
+  "fields.account_wallet": "Wallet 1",
+  "fields.date": "Date",
+  "fields.date_hint": "The day on the statement",
+  "fields.date_refused": "Received on",
+  "fields.date_refusal": "This is before {day}, when it was sent.",
+  "fields.amount": "Amount in",
+  "fields.amount_hint": "Digits and one point, such as 1300.50",
+  "fields.amount_refused": "Amount out",
+  "fields.amount_typed": "ten",
+  "fields.amount_refusal": "The account held {held} GEL on {day}.",
+  "fields.disabled": "Institution",
+  "fields.disabled_value": "Bank A",
+
+  "choice.label": "Group by",
+  "choice.country": "Country",
+  "choice.institution": "Institution",
+  "choice.kind": "Kind",
+  "choice.currency": "Currency",
+
+  "messages.heading": "Messages",
+  "messages.note": "Bank A holds {amount} CAD, which has no rate yet.",
+  "messages.error": "The ledger can't be reached. Nothing was saved.",
+  "messages.save": "Save the balance",
+  "messages.saved": "The balance was saved.",
+
+  "dialog.open": "Void the operation",
+  "dialog.title": "Void this operation?",
+  "dialog.meaning":
+    "The {amount} GEL of {day} no longer count. The operation stays in the history.",
+  "dialog.reason": "Reason",
+  "dialog.confirm": "Void it",
+  "dialog.cancel": "Keep it",
+
+  "table.caption": "Holdings on {day}",
+  "table.holding": "Holding",
+  "table.held": "Held",
+  "table.value": "Value in USD",
+  "table.statement": "Statement",
+  "table.fund": "Pension fund P",
+  "table.none": "None",
+  "table.note": "Note",
+  "table.note_difference": "The statement says {amount}",
+
+  "amounts.heading": "Amounts and dates",
+  "amounts.minor_units": "With minor units",
+  "amounts.unknown_units": "Without minor units",
+  "amounts.negative": "Negative",
+  "amounts.zero": "Zero",
+  "amounts.long": "With 38 digits",
+  "amounts.day": "A day",
+  "amounts.moment": "A moment",
+
+  "document.heading": "Text of a document",
+} as const;
+
+export const { text: caption, Text: Caption } = reader(specimen);

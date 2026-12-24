@@ -1,0 +1,85 @@
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table caption {
+  padding-bottom: var(--space-1);
+  font-weight: var(--bold);
+  text-align: left;
+}
+
+.table th,
+.table td {
+  padding: var(--space-1) var(--space-2) var(--space-1) 0;
+  font-weight: inherit;
+  text-align: left;
+  vertical-align: top;
+}
+
+/* A long word would widen its column, and with it the page. `break-word` doesn't count for the width of a column.
+   A number keeps its width, because its digits belong together. Only <Amount> lets a very long one wrap. */
+.table caption,
+.table tbody th,
+.table td:not(.number) {
+  overflow-wrap: anywhere;
+}
+
+.table thead th {
+  color: var(--text-quiet);
+  font-size: var(--size-small);
+}
+
+.table tbody tr {
+  border-top: 1px solid var(--line);
+}
+
+.table .number {
+  padding-right: 0;
+  padding-left: var(--space-2);
+  text-align: right;
+}
+
+/* A list: each row a block, and each cell a line that begins with the name of its column. */
+@media (max-width: 40rem) {
+  .table,
+  .table caption,
+  .table tbody,
+  .table tr,
+  .table th,
+  .table td {
+    display: block;
+  }
+
+  .table thead {
+    display: none;
+  }
+
+  .table tbody tr {
+    padding: var(--space-2) 0;
+  }
+
+  .table tbody th {
+    padding: 0;
+    font-weight: var(--bold);
+  }
+
+  .table td,
+  .table .number {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: 0;
+    text-align: right;
+  }
+
+  .table td > * {
+    min-width: 0;
+  }
+
+  .table td::before {
+    flex: none;
+    color: var(--text-quiet);
+    content: attr(data-label);
+  }
+}

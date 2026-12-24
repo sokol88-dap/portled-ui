@@ -26,7 +26,7 @@ The check of the skills, `scripts/check-skills.ts`, has tests of its own in `tes
 
 ## Time zones
 
-No time zone touches a business date, and a test on one machine can't show that. So `npm run test:unit` runs `tests/unit/business-date.test.ts` three times: in the machine's own zone, and as the Vitest projects `unit Pacific/Kiritimati`, 14 hours ahead of UTC, and `unit America/Los_Angeles`, behind it and with a change of clocks. `vitest.config.ts` sets `TZ` for each and tells the test what the clock has to say there. The first test of the file fails if the zone isn't in force.
+No time zone touches a business date, and a test on one machine can't show that. So `npm run test:unit` runs `tests/unit/business-date.test.ts` four times: in the machine's own zone, and as the Vitest projects `unit UTC`, the zone of CI and the one that a moment names, `unit Pacific/Kiritimati`, 14 hours ahead of it, and `unit America/Los_Angeles`, behind it and with a change of clocks. `vitest.config.ts` sets `TZ` for each and tells the test what the clock has to say there. The first test of the file fails if the zone isn't in force.
 
 ## The server under test
 
@@ -36,8 +36,19 @@ No time zone touches a business date, and a test on one machine can't show that.
 - `ask(server, {method, path, headers})` sends one request with `node:http`, because `fetch` can't set `Host`. It sends the public URL's `Host` unless the test gives another one, or `null` for none.
 - `server.stop()` sends `SIGTERM` and waits for the end. `server.output()` is what the process wrote. **A test of the log stops the server first**: then everything has been written, and there is nothing to wait for.
 - `launch(environment)` is for a start that has to fail.
+- Both take `["--specimen"]` as their last argument, for the build of the [specimen](architecture.md#the-specimen).
 
 A test file starts one server and stops it at its end. A test about the start, the stop or the log starts its own.
+
+## The browser layer
+
+`playwright.config.ts` runs `tests/browser/*.spec.ts` in Chromium.
+
+- **`test` comes from `tests/browser/test.ts`**, not from Playwright. It starts a server once for each worker, on the build that ships, and a test opens paths on it. `test.use({ specimen: true })` at the top of a file takes the [specimen](architecture.md#the-specimen).
+- **`open(page, path)`** of `tests/browser/screen.ts` opens a page and waits until React has it. After a bare `page.goto` a click can come too early, and then does nothing.
+- **`checkScreen(page)`** makes the [shared checks](#rules) of the screen as it is at that moment. With a dialog open it walks through the dialog. `screen.spec.ts` proves it on pages that break one rule each.
+- **`markup(page)`** gives the page with its attributes and its title, without the scripts, to search for amounts that have to be hidden.
+- `npm run test:browser` builds the specimen every time, so an old one is never tested. The build that ships comes from `npm run build`.
 
 ## Stand-ins
 
@@ -72,7 +83,7 @@ They live in `tests/support/`, serve HTTP on a free port, and run in the test's 
 - **Test first.** See the test fail for the reason you expect.
 - **Find things as a person does**, by role and name: `getByRole("button", {name: …})`. A test ID is a last resort and needs a reason. The texts come from the catalog, `text("…")`, so a new wording breaks no test.
 - **No waiting for time.** No `sleep`, no `waitForTimeout`. Wait for what is expected, or move the clock: Vitest's fake timers in unit tests, `page.clock` in the browser, short lifetimes at the stand-ins.
-- **Each screen's test ends with the shared checks** of `tests/browser/screen.ts`: axe without a violation in light and in dark, at 1280 px and at 360 px without sideways scrolling, every action reached by keyboard, no violation of the content security policy, nothing on the browser's console.
+- **Each screen's test ends with the shared checks** of `tests/browser/screen.ts`: axe without a violation in light and in dark, at 1280 px and at 360 px without sideways scrolling, every action reached by keyboard, no violation of the content security policy, nothing on the browser's console. The walk with Tab reaches each visible action once, in the order of the page, and each shows its focus and isn't covered. Only the browser's own line about the status of an error page is let through.
 - **Each screen with amounts** has a test with amounts hidden, which searches the page, its attributes and its title for the made-up amounts.
 - **A refusal is tested with the real path** of the API's field, and the test looks for the reason beside that field.
 - **Data is made up.** Institutions are named by a role and a letter, such as Bank A and Broker C. Real statements are never committed. `tests/fixtures/private/` is ignored by Git.
@@ -111,7 +122,9 @@ They live in `tests/support/`, serve HTTP on a free port, and run in the test's 
 ```bash
 npm run test:unit               # seconds, no build
 npm run build && npm run test:server
-npm run test:browser            # needs the build, and once: npx playwright install chromium
+npm run build && npm run test:browser   # once before: npx playwright install chromium
+npm run test:browser -- shipped # one file, or -g with a part of a test's name
+npm run specimen                # every component, to look at: http://127.0.0.1:3000/specimen
 scripts/checks                  # everything but end to end
 scripts/e2e up && scripts/e2e test; scripts/e2e down
 ```

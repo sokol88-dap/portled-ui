@@ -13,7 +13,7 @@ Fix causes, not symptoms. A guessed fix that turns a test green usually moves th
 - Reproduce it with the smallest command: one test by name, one `curl`.
 - Check what changed: `git diff`, `git log -5`, the lockfile, the contract, and whether the build is newer than the code.
 - Follow the bad value back to where it first went wrong: browser, action or loader, API client, stand-in or API. The `request_id` joins the log lines of one request.
-- In the browser: `npx playwright test <file> --trace on`, then the trace's network and console.
+- In the browser: `npm run test:browser -- <file>`, which builds the specimen first. A failure keeps its trace, and `npx playwright show-trace <trace.zip>` shows its network and console. `--repeat-each 20` finds out how often it fails.
 
 ## 2. Compare with code that works
 
@@ -46,7 +46,9 @@ State it, make the smallest change that tests it, run. If it was wrong, take the
 | Signing in ends with "the ledger doesn't accept the sign-in" | The API answers `401` to a fresh token: audience, issuer, or `portled-ui` isn't among its user clients |
 | `discovered metadata issuer does not match` | `discovery()` got the back-channel address instead of the public issuer |
 | An upload breaks off instead of answering `413` | The answer came before the body was sent. The count on our side has to stop first. |
+| A click or a key does nothing in a browser test, now and then | The page wasn't hydrated: open it with `open` of `tests/browser/screen.ts`. Or a state changes only with an event that the browser sends later, such as `close` of a `<dialog>`. |
+| A browser test shows an old page | `npm run test:browser` builds the specimen only. The build that ships needs `npm run build`. |
 | A hydration error | A date, a random value or a locale in the first rendering |
-| Passes locally, fails in CI | The time zone of the machine, or a test that needs the order of another. Run with `TZ=Pacific/Kiritimati` and `TZ=America/Los_Angeles`. |
+| Passes locally, fails in CI | The time zone of the machine, or a test that needs the order of another. Run with `TZ=UTC`, the zone of CI, `TZ=Pacific/Kiritimati` and `TZ=America/Los_Angeles`. |
 
 Never weaken a test, add a pause or a retry, widen the policy, or add a lint exception to make a failure go away.
