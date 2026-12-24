@@ -10,7 +10,7 @@ The behaviour is defined in [architecture.md](../../../docs/architecture.md#sess
 ## Adding a call
 
 1. Find it in [the contract](../../../docs/architecture.md#the-contract). Its method, path, parameters and types come from there.
-2. Add one function to the API client's module of its resource, such as `portfolio.ts` ([source layout](../../../docs/architecture.md#source-layout)), that names its kind: `read`, `change`, `upload` or `download`. The kind decides time limits and repeats. Never set them in the call.
+2. Add one function to the API client's module of its resource, such as `portfolio.ts` ([source layout](../../../docs/architecture.md#source-layout)), that names its kind: `read`, `change`, `upload` or `download`. The kind decides time limits and repeats. Never set them in the call. The one exception is in the [table](../../../docs/architecture.md#calls-to-portled-api): a commit is a change that may take longer.
 3. Take and return the generated types. A list with `next_cursor` returns the page. Never fetch "all" in a loop without a limit.
 4. Test it in the server layer against `StandInApi`.
 

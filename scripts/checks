@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Every mandatory check, in the order of the table "Checks" in AGENTS.md. Stops at the first failure.
+# Needs Node.js and a running Docker.
+
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+run() {
+  echo "checks: $*"
+  "$@"
+}
+
+run node --test tests/skills/*.test.ts
+run node scripts/check-skills.ts
+run docker run --rm --volume "$PWD:/repo:ro" --workdir /repo \
+  rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # 1.7.12
+
+echo "checks: all passed"

@@ -25,7 +25,7 @@ How a request travels is in [architecture.md](../../../docs/architecture.md#the-
 
 ## Actions
 
-- One action does one thing. Read the form with the shared form helpers, call the API once, answer with a `FormAnswer` (`building-forms`).
+- One action does one thing. Read the form with the shared form helpers, send the change, answer with a `FormAnswer`. The only further calls are those that `building-forms` asks for, after an unknown outcome or a reused key.
 - **Never pass `request.signal` to a change.** The browser aborts requests when a person moves on, and the change would have an unknown outcome.
 - **After a success an action of a form with a draft returns `saved` with the address to go to.** It never redirects: the shared `Form` has to clear the draft first, and then goes there and replaces the history entry, so that a reload sends nothing. Only an action without a draft, such as signing out or hiding amounts, answers with `redirect`.
 - **An answer with a `4xx` or `5xx` status doesn't make the loaders run again.** That keeps the form as it is. If the screen has to show new facts, such as a newer revision, the action reads them and returns them.
@@ -49,4 +49,4 @@ How a request travels is in [architecture.md](../../../docs/architecture.md#the-
 
 - `clientLoader` and `clientAction`, server components, and options that start with `unstable_`.
 - A route that forwards a path or a query to portled-api.
-- `dangerouslySetInnerHTML`, inline scripts and `style` attributes: the policy blocks them.
+- `dangerouslySetInnerHTML`, inline scripts and `style` attributes: the linter or the policy stops them.

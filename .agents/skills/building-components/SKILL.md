@@ -25,7 +25,7 @@ Why there is no component library: [ADR-0004](../../../docs/decisions/0004-nativ
 
 ## Amounts and dates
 
-- Every amount is an `<Amount>`, every date a `<BusinessDate>`, every moment a `<Timestamp>`. Never a bare `{position.quantity}`. Otherwise it isn't formatted, and stays visible while amounts are hidden.
+- Every amount is an `<Amount>`, every date a `<BusinessDate>`, every moment a `<Timestamp>`. Never a bare `{position.quantity}`. Otherwise it isn't formatted, and stays visible while amounts are hidden. Only market prices and rates [stay visible](../../../docs/architecture.md#hidden-amounts) then: they say nothing about the person.
 - Minor units and the names of currencies and countries come from the API's lists. Never from `Intl` or a table of our own. Without minor units nothing is padded.
 - Never put an amount into a page title, an `aria-label`, a `title` attribute or a `data-` attribute.
 - **Say how well a number is known**, with `<HowKnown>`, wherever a holding is shown: matched by the statement of a day, only calculated, from an older statement, starting balance not known, or not known. An unknown quantity is words, never `0` or a dash.

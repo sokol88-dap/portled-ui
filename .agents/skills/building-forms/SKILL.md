@@ -26,14 +26,14 @@ The reasons and the cases are in [ADR-0008](../../../docs/decisions/0008-forms-k
 
 For operations, corrections, uploads and commits:
 
-- **One key for each opened form, until a success.** Never a new one because the content changed or was refused. The API forgets the key of a refused change. A new key after a lost answer can record twice.
+- **One key for each opened form, until a success.** An upload has one for each chosen file, and a commit one for each opened review. Never a new one because the content changed or was refused. The API forgets the key of a refused change. A new key after a lost answer can record twice.
 - It is made in the browser with the draft, never in a loader.
 - `idempotency_key_reused` means that an earlier version was saved, and names no record. The action sends the other marked versions again with the same key until the API repeats its answer. Then show what was saved beside what was typed. Never answer it with a new key.
 
 **Mark first, then send, in every form.** The version goes into the draft with a mark before the request leaves. Only a definite answer about that version clears the mark: refused, or nothing was sent. `saved` ends the draft. A redirect to sign in is no answer about it, so the mark stays. An answer that never came can't write anything, so a mark set afterwards misses every reload and every restart.
 
 A form that opens with a mark settles it before Save is there:
-- with a key: send the **newest** marked version again, and say that the save is being finished. The oldest could record content that the person has corrected since.
+- with a key: send the **newest** marked version again, and say that the save is being finished. The oldest could record content that the person has corrected since. Two can't do that: an upload, whose file is gone, leads to the list of statements, and a commit reads the import and shows its state.
 - without a key: show the text and the current state. Send nothing by itself.
 
 **After a success** the action returns `saved` with the address to go to, never a redirect. `Form` removes the draft with its marks, then navigates and replaces the history entry.

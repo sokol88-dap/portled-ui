@@ -32,7 +32,7 @@ State it, make the smallest change that tests it, run. If it was wrong, take the
 
 | Symptom | Check first |
 |---|---|
-| Every form gets `403` | `Origin` is `null` or missing: a `Referrer-Policy` of `no-referrer`, or the page was opened as `localhost` instead of the public URL |
+| Every form gets `403` | `Origin` is `null` or missing: a `Referrer-Policy` of `no-referrer`, or a client that sends none, such as `curl` |
 | `400` for every request | The `Host` isn't the public URL's: another port, or `localhost` for `127.0.0.1` |
 | A form post to sign out does nothing in Chromium | `form-action` lacks the issuer's origin |
 | The page looks right only after a moment, or the console names the policy | A `style` attribute, an inline script without the nonce, or an asset that became a `data:` URL |
@@ -41,7 +41,7 @@ State it, make the smallest change that tests it, run. If it was wrong, take the
 | A check of the path never matches | `request.url` ends in `.data`. Use `url`. |
 | Middleware didn't run | A `404`, a `405`, or a navigation without a loader |
 | People are signed out at random | A refresh token was used twice, or two session stores exist: one in the bundle and one imported beside it. In development, a reload of server code. |
-| Signing in goes round for ever | The API answers `401` to a fresh token: audience, issuer, or `portled-ui` isn't among its user clients |
+| Signing in ends with "the ledger doesn't accept the sign-in" | The API answers `401` to a fresh token: audience, issuer, or `portled-ui` isn't among its user clients |
 | `discovered metadata issuer does not match` | `discovery()` got the back-channel address instead of the public issuer |
 | An upload breaks off instead of answering `413` | The answer came before the body was sent. The count on our side has to stop first. |
 | A hydration error | A date, a random value or a locale in the first rendering |

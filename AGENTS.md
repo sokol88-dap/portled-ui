@@ -72,14 +72,14 @@ Each row was read in the vendor's own documentation on 2026-12-24. "Proven" mean
 
 | Tool | Finds these rules | Finds the skills | Call one by name | Shown by |
 |---|---|---|---|---|
-| Claude Code | `CLAUDE.md`, which imports `AGENTS.md` ([memory](https://code.claude.com/docs/en/memory#agents-md)) | `.claude/skills/`, and follows its links ([skills](https://code.claude.com/docs/en/skills)) | `/<name>` | Documentation, proof in step 0.1 |
-| Codex | `AGENTS.md` ([guide](https://developers.openai.com/codex/guides/agents-md)) | `.agents/skills/` ([skills](https://developers.openai.com/codex/skills)) | `$<name>`, or `/skills` | Documentation, proof in step 0.1 |
-| Cursor | `AGENTS.md` ([rules](https://cursor.com/docs/context/rules)) | `.agents/skills/` ([skills](https://cursor.com/docs/context/skills)) | `/<name>` | Documentation |
-| Gemini CLI | `AGENTS.md`, once `.gemini/settings.json` names it in `context.fileName`, from step 0.1 on ([context files](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/gemini-md.md)) | `.agents/skills/` ([skills](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/skills.md)) | Name it in the prompt. `/skills list` shows them. | Documentation |
-| GitHub Copilot | `AGENTS.md`, in agent mode, the cloud agent and the CLI ([support](https://docs.github.com/en/copilot/reference/custom-instructions-support)) | `.agents/skills/`. Which IDE version reads skills differs ([skills](https://docs.github.com/en/copilot/concepts/customizations/agent-skills)). | `/<name>` in the CLI. Elsewhere name it in the prompt. | Documentation |
-| OpenCode | `AGENTS.md` ([instructions](https://opencode.ai/docs/rules/)) | `.agents/skills/` ([skills](https://opencode.ai/docs/skills/)) | Name it in the prompt | Documentation |
+| Claude Code | `CLAUDE.md`, which imports `AGENTS.md` ([memory](https://code.claude.com/docs/en/memory#agents-md)) | `.claude/skills/`, and follows its links ([skills](https://code.claude.com/docs/en/skills)) | `/<name>` | Proven with 2.1.352 on 2026-12-24 |
+| Codex | `AGENTS.md` ([guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md)) | `.agents/skills/` ([skills](https://learn.chatgpt.com/docs/build-skills)) | `$<name>`, or `/skills` | Proven with 0.173.0 on 2026-12-24 |
+| Cursor | `AGENTS.md` ([window](https://docs.grok.com/build/agents-window/rules), [terminal](https://docs.grok.com/build/features/project-rules)) | `.agents/skills/` in the Agents Window ([skills](https://docs.grok.com/build/agents-window/skills)). The Terminal UI doesn't read that directory in a repository. It reads the skills of Claude Code, so `.claude/skills/` ([skills](https://docs.grok.com/build/features/skills-plugins-marketplaces)). | `/<name>` | Documentation |
+| Gemini CLI | `AGENTS.md`, because `.gemini/settings.json` names it in `context.fileName` ([context files](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/gemini-md.md)) | `.agents/skills/` ([skills](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/skills.md)) | Name it in the prompt. `/skills list` shows them. | Documentation |
+| GitHub Copilot | `AGENTS.md`, in VS Code, the cloud agent, code review on GitHub.com and the CLI. The chat of other IDEs isn't listed with it. ([support](https://docs.github.com/en/copilot/reference/custom-instructions-support)) | `.agents/skills/`. Which IDE version reads skills differs ([skills](https://docs.github.com/en/copilot/concepts/customizations/agent-skills)). | `/<name>` in the CLI. Elsewhere name it in the prompt. | Documentation |
+| OpenCode | `AGENTS.md` ([instructions](https://opencode.ai/docs/instructions/)) | `.agents/skills/` ([skills](https://opencode.ai/docs/skills/)) | `@<name>` | Documentation |
 
-The documentation of Cursor now lies at docs.grok.com and calls the product Grok Build. The addresses above lead there.
+The documentation of Cursor lies at docs.grok.com and calls the product Grok Build.
 
 ## Implementing a plan step
 

@@ -52,7 +52,7 @@ An agent doesn't make a critical decision: stop and ask.
 - Link to the exact section, and check that the anchor exists.
 - Name things as the code does.
 - No marketing words, no filler, no promises about the future.
-- **Prompts:** each step's prompt has `Read:`, then `Skills:`, then `Focus:`. `Skills:` names the skills that the step follows, and why where it isn't obvious.
+- **Prompts:** each step's prompt has `Read:`, then `Skills:`, then `Focus:`. `Skills:` names the skills that the step follows, and why where it isn't obvious. The check takes every word with a hyphen on that line for a skill, unless it is part of a path or follows an article, as in "the stand-in".
 - **A skill may name a command or a path that doesn't exist yet** only with an entry in `NOT_YET_BUILT` of `scripts/check-skills.ts`, which names the step that builds it. That step removes the entry. After Stage 0, link to the section of a document instead where you can.
 - Skills: a rule only if a reviewer or a check can tell whether code follows it, and an agent would get it wrong without. Leave out what the linter enforces.
 - The repository is public: made-up data, Bank A and Broker C.
