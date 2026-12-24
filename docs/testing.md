@@ -56,13 +56,25 @@ They live in `tests/support/`, serve HTTP on a free port, and run in the test's 
 
 ### portled-api
 
-`StandInApi`, from step 1.1.
+`StandInApi` of `tests/support/stand-in-api.ts`. `StandInApi.start()` gives one, and `api.url` is its address without `/api/v1`.
 
-- `api.for(person).answers("GET /portfolio/summary", body)` sets an answer for one person's token, or a function of the request. The person is the `sub` of the token, which the stand-in reads without checking it. Before step 1.2 a test makes up such a token itself. `refuses(call, status, reason, details)` makes an error envelope.
-- **A call that the test didn't prepare fails the test**, and names it. So does an answer that breaks the contract, and so does a request: an unknown path or query parameter, a body that the schema refuses, a missing token.
+- `api.for(person).answers("GET /portfolio/summary", body)` sets the body of the call's `2xx` answer for one person, or a function of the request that gives it. The last one counts. The person is the `sub` of the token, which the stand-in reads without checking it. Before step 1.2 a test makes up such a token itself. `refuses(call, status, reason, details)` makes an error envelope.
+- A call has the name that `Calls` in `app/contract/api.ts` gives it: the method, and the path without `/api/v1`. The compiler knows which answers each call has.
+- **What breaks the contract fails the test, once the test asks.** The request comes from another process, so nothing can be thrown at its sender. The stand-in notes what is wrong, answers `501` with the same words, and `api.check()` throws an error that names all of it, each with its call. **Call `api.check()` in `afterEach`**, and `api.stop()` in `afterAll`, which throws what nobody checked.
+- That is a call that the test didn't prepare for this person, and a request that the contract doesn't allow: no token with a person, an unknown path, method or query parameter, a parameter given twice or missing, a value or a body that the schema refuses, a body that isn't sent as `application/json`.
+- **An answer is checked too**: one that is given as a value where it is given, so that line throws, and one that a function gives once it is sent. It may not have a field that the contract lacks. The contract lets answers grow, but in a test such a field is a misspelt one, or one of a newer contract.
 - The contract is `docs/contracts/portled-api-v1.json`, read by Ajv in its 2020-12 form.
-- `api.requests(person)` lists what came in: call, query, headers without the token, body. A test counts requests with it, or checks an `Idempotency-Key`.
-- Failures: `refuseConnections()`, `hangAfterRequest()`, `closeAfterRequest()`, `holdBody()`.
+- `api.requests(person)` lists what came in and held to the contract: call, path, query, headers without the token, body. A test counts requests with it, or checks an `Idempotency-Key`.
+- Failures of the connection. The last three meet the next request of a call, whoever sends it, and give a `reached` that resolves when it has come:
+
+  | Call | Does |
+  |---|---|
+  | `refuseConnections()`, `acceptConnections()` | Nothing listens on the port, so a client gets `ECONNREFUSED`, and then the same port is there again |
+  | `hangAfterRequest(call)` | No answer, and the connection stays open |
+  | `closeAfterRequest(call)` | The connection closes once the whole request has come |
+  | `holdBody(call)` | The status, the headers and the start of the body. The rest waits for `release()`. |
+
+- **It speaks JSON only.** Preparing a download throws, and an upload counts as broken, until steps 2.3.1 and 4.1.1 need them.
 - **It doesn't calculate.** If a test needs a balance after an entry, the test says what the balance is.
 - `tests/support/portfolio.ts`, from step 1.3, has one made-up portfolio that fits together: Bank A, Broker C and Broker D, Pension fund P, a wallet, with the amounts of the approved screens. Tests start from it and change what they are about. A step that uses more of the contract adds it there.
 

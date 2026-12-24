@@ -19,8 +19,8 @@ interface Row {
   path: string;
   /** The rows it may import from, beside its own. */
   imports: readonly string[];
-  /** Whether it may import types from every row. */
-  types?: true;
+  /** The rows it may import types from, if not from the contract alone. True for every row. */
+  types?: true | readonly string[];
   /** Whether it may import what Node.js brings. Only code of the server may. */
   node?: true;
   /** The libraries it may import, if not all. */
@@ -100,7 +100,12 @@ const ROWS: readonly Row[] = [
     ],
   },
   { path: "app/pdf/", imports: ["app/components/"] },
-  { path: CONTRACT, imports: [], libraries: [] },
+  {
+    path: CONTRACT,
+    imports: [],
+    types: ["app/amounts/", "app/dates/"],
+    libraries: [],
+  },
   // The parts of the server come first, because the directory around them matches too.
   {
     path: "app/.server/http/",
@@ -175,10 +180,9 @@ function isAllowed(
     const targetRow = rowOf(target);
     if (targetRow === undefined) return false;
     if (targetRow === row || row.imports.includes(targetRow.path)) return true;
+    const { types = [CONTRACT] } = row;
     return (
-      kind === "type" &&
-      row.path !== CONTRACT &&
-      (row.types === true || targetRow.path === CONTRACT)
+      kind === "type" && (types === true || types.includes(targetRow.path))
     );
   }
   if (isBuiltin(specifier)) return row === undefined || row.node === true;
@@ -374,6 +378,16 @@ const BROKEN: readonly Case[] = [
     "type-fest",
   ],
   [
+    "app/contract/api.ts",
+    'import { isZero } from "../amounts/amount";',
+    "../amounts/amount",
+  ],
+  [
+    "app/contract/api.ts",
+    'import type { Catalog } from "../text/text";',
+    "../text/text",
+  ],
+  [
     "app/components/a.tsx",
     'import { api } from "../contract/api";',
     "../contract/api",
@@ -477,6 +491,10 @@ const ALLOWED: readonly [file: string, code: string][] = [
     'import "../text/en"; import "../amounts/a"; import "../dates/a"; import "../view/a"; import "../components/a";',
   ],
   ["app/pdf/a.tsx", 'import "../components/a";'],
+  [
+    "app/contract/api.ts",
+    'import type { Decimal } from "../amounts/amount"; import type { BusinessDate } from "../dates/business-date";',
+  ],
   [
     "app/.server/log.ts",
     'import "node:crypto"; import "./config"; import "../contract/api";',

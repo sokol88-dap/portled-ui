@@ -44,12 +44,12 @@ A directory exists only once a step puts code in it.
 | `app/routes/` | Route modules: `loader`, `action`, `middleware`, `meta` and the screen. Thin. | `app/context.ts`, everything below |
 | `app/components/` | Components that several screens use, each with its CSS Module, `<Amount>` and `<BusinessDate>` among them. | `text`, `amounts`, `dates`, `view` |
 | `app/styles/` | `tokens.css`, every colour, size and space, and `base.css`, the look of native elements ([ADR-0004](decisions/0004-native-elements-and-css-modules.md)). Only `app/root.tsx` imports them. | nothing of the app |
-| `app/text/` | `en.ts`, the catalog of all text, and `text.ts`, which reads it: `text()` and `<Text>`. `specimen.ts` is the catalog of the specimen, because `en.ts` ships. | nothing of the app |
+| `app/text/` | `en.ts`, the catalog of all text, and `text.ts`, which reads it: `text()` and `<Text>`. `codes.ts` has the sentence for each code of the API: `reasonText`, `failureText` and `issueText`. `specimen.ts` is the catalog of the specimen, because `en.ts` ships. | nothing of the app |
 | `app/amounts/`, `app/dates/` | Decimal strings, business dates and moments: their types and format, and `AmountsHidden`, the context that says whether amounts are hidden ([ADR-0005](decisions/0005-amounts-and-dates-are-strings.md)). | `text` |
 | `app/view/` | The chosen date and currency: reading them from the address, `ViewLink`, `viewPath`. | `dates`, `text` |
 | `app/forms/` | What every form shares: fields, refusals, drafts, the key ([ADR-0008](decisions/0008-forms-keep-their-key-and-their-text.md)). Also the forms of one kind of operation, and the button to sign out, because it clears the drafts. | `text`, `amounts`, `dates`, `view`, `components` |
 | `app/pdf/` | The PDF page ([ADR-0009](decisions/0009-pdf-pages-on-a-canvas.md)). The only place that turns a string into a number to draw with. | `components` |
-| `app/contract/api.ts` | Types generated from the contract file ([ADR-0002](decisions/0002-types-from-the-contract-by-our-own-script.md)). Never edited. | nothing |
+| `app/contract/api.ts` | Types generated from the contract file ([ADR-0002](decisions/0002-types-from-the-contract-by-our-own-script.md)). Never edited. | The types of `amounts` and `dates`, and nothing else |
 | `app/.server/` | Everything that must not reach the browser. The build fails when browser code imports it. | `node:*`, libraries, `contract` |
 | `app/.server/config.ts`, `log.ts` | [Configuration](#configuration) and [logs](#logs). All of `app/.server/` may import them. | |
 | `app/.server/http/` | The parts of the gate. | |
@@ -60,7 +60,7 @@ A directory exists only once a step puts code in it.
 | `tests/` | [testing.md](testing.md) | |
 | `deploy/docker/` | Dockerfile, Compose project, health check. | |
 
-**Dependencies point down.** A component never imports a route or a form. Types from `app/contract/api.ts` may be imported anywhere. `text`, `amounts` and `dates` know nothing about the API. Only `app/.server/api/` uses `undici`, and only `app/.server/identity/` uses `openid-client`. `scripts/load-demo.ts` is the one exception: it signs in for itself and is no part of the server. `tests/unit/architecture.test.ts` checks these rules on the import statements.
+**Dependencies point down.** A component never imports a route or a form. Types from `app/contract/api.ts` may be imported anywhere. `amounts` and `dates` know nothing about the API, and in `text` only `codes.ts` knows its codes. Only `app/.server/api/` uses `undici`, and only `app/.server/identity/` uses `openid-client`. `scripts/load-demo.ts` is the one exception: it signs in for itself and is no part of the server. `tests/unit/architecture.test.ts` checks these rules on the import statements.
 
 **The build proves what the browser gets.** React Router fails the build when a `.server` module lands in the browser's bundle. A test then searches the built browser files for `/api/v1`, `Bearer`, `client_secret`, `PORTLED_UI_` and `openid-client`, and fails on a hit.
 
@@ -238,13 +238,13 @@ What a call can end in:
 
 ## The contract
 
-`docs/contracts/portled-api-v1.json` is an unchanged copy of portled-api's file, from step 1.1 on. The types in `app/contract/api.ts` are generated from it, and the stand-in for tests checks against it.
+`docs/contracts/portled-api-v1.json` is an unchanged copy of portled-api's file. The types in `app/contract/api.ts` are generated from it, and the stand-in for tests checks against it.
 
 A step that needs an addition of portled-api copies the newer file first:
 
 1. Take the file from a commit on portled-api's `main` that has the step it waits for, and replace the copy byte for byte.
 2. Write that commit and `info.version` into `docs/contracts/README.md`.
-3. Run `npm run contract:generate`.
+3. Run `npm run contract:generate`. At a construct that it doesn't know it stops, names the place, and writes nothing. Add the construct to `scripts/generate-api-types.ts` then, with a test.
 4. Set `tests/e2e/portled-api.ref` to the same commit, from step 1.3.1 on.
 5. Read the diff of the contract. Only what is in it exists. If a name or a shape differs from what a document here says, the contract is right: correct the document.
 6. Add the texts for new reason codes. `npm run test:unit` names the missing ones.

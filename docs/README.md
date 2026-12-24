@@ -29,7 +29,7 @@ Update a row when every step of its stage passes its Done when in CI.
 | 7 | [build-prompts.md](build-prompts.md) | The prompt for each step, with the skills it follows, and the prompts for shipping, reviews, CI and stage gates |
 | 8 | [AGENTS.md](../AGENTS.md) | The standing rules, the skills by kind of work and by tool, and the checks |
 
-`contracts/` joins with step 1.1, and `handoff.md` with step 5.2.
+[contracts/](contracts/README.md) holds the copy of portled-api's contract. `handoff.md` joins with step 5.2.
 
 ## Architecture decision records
 

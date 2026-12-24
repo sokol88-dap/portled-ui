@@ -34,6 +34,8 @@ Each function of `app/dates/` is tested in `tests/unit/business-date.test.ts`. T
 
 Start the server with `startServer` of `tests/support/server.ts` in `beforeAll`, stop it in `afterAll`, and ask it with `ask`, which can send any `Host`, `Origin` and method ([testing.md](../../../docs/testing.md#the-server-under-test)). A test of the log starts its own server, and calls `server.stop()` before it reads `server.output()`.
 
+With [`StandInApi`](../../../docs/testing.md#portled-api), call `api.check()` in `afterEach`, and `api.stop()` in `afterAll`. What breaks the contract, and a call that nobody prepared, fails no test before that: the sender only gets a `501`.
+
 ## A browser test
 
 Take `test` from `tests/browser/test.ts`, which starts the server, and `open` and `checkScreen` from `tests/browser/screen.ts` ([testing.md](../../../docs/testing.md#the-browser-layer)). A page is opened with `open(page, path)`, never with `page.goto`: a click before React has the page does nothing, and the test fails now and then. A component is tested on the specimen, with `test.use({ specimen: true })`.
