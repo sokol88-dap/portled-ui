@@ -107,8 +107,11 @@ sequenceDiagram
     participant A as portled-api
     B->>M: GET /?on=2026-10-31 (cookie)
     M->>S: find the session
-    alt none
+    S-->>M: found, its token renewed if it was due
+    alt none, or it ended with that
         M-->>B: to /auth/sign-in?return_to=…
+    else Keycloak is away and the token is over
+        M-->>B: signing in isn't possible now
     else found
         M->>L: context holds the caller
         L->>C: portfolioSummary(caller.api, …)
@@ -121,7 +124,7 @@ sequenceDiagram
     end
 ```
 
-- **One layout route, `app/routes/signed-in.tsx`, is the parent of every route that needs a person.** Its `middleware` finds the session. It also has a `loader`, because React Router runs server middleware on a navigation in the browser only when some loader is called. The routes outside it are few and named in a test: signing in, the callback, signing out and the signed-out page.
+- **One layout route, `app/routes/signed-in.tsx`, is the parent of every route that needs a person.** Its `middleware` finds the session and asks it for an access token, which [renews](#renewing) one that is due. So a page that makes no call doesn't greet someone whose session Keycloak has ended. The layout also has a `loader`, because React Router runs server middleware on a navigation in the browser only when some loader is called. The routes outside it are few and named in a test: signing in, the callback, signing out and the signed-out page.
 - **Nothing under the layout answers without a session.** Middleware runs before React Router looks for an action, so a `POST` without a session is sent to sign in, whether the route has an action or not. With a session a route without one answers `405`.
 - A `404` runs no middleware, and the page of a `405` may be the root's. So `root.tsx` and its error page show nothing that belongs to a person.
 - `request.url` holds React Router's own details, such as `.data`. Loaders and actions read the `url` argument instead.
@@ -155,13 +158,14 @@ The issuer, `PORTLED_UI_OIDC__ISSUER`, is the public address. The server reaches
 - `discovery()` gets the **public issuer**, and a `customFetch` that sends a request for the issuer's origin to the back-channel address and leaves every other URL alone.
 - `enableNonRepudiationChecks` is passed. By default `openid-client` doesn't check the signature of an ID token that comes straight from the token endpoint, because TLS proves where it is from. Here there is no TLS, so the signature is checked against Keycloak's keys.
 - `allowInsecureRequests` is passed, because everything is plain HTTP on one PC in this release ([Loopback only](#loopback-only)).
+- **`customFetch` uses `node:http`, with a new connection for each request.** `fetch` doesn't tell whether a connection was made, and [renewing](#renewing) depends on that. A connection from a pool may be closed by Keycloak at the moment of its next use, and that would cost a refresh token. It is a few connections in five minutes.
 - `timeout` is 5 seconds, and 2 for the two questions that a person waits for before the browser is sent to Keycloak. The configuration is kept for renewals and read again at each sign-in.
 
 ### Signing in
 
 1. `GET /auth/sign-in?return_to=<path>` makes a sign-in: `state`, `nonce`, PKCE verifier and `return_to`, kept in memory for ten minutes. A cookie of its own ties it to this browser: the name, `portled_ui_signin_<random>`, ends in the random part of the `state`, and the callback reads the one that its `state` names. It works once. Two tabs can sign in at once, because each `state` is a sign-in of its own. Under one name the cookie of the tab that asked last would replace the other. **Before the browser is sent away, the server asks Keycloak for its discovery document, every time**, with two seconds to answer. A configuration found earlier says nothing about now. Without an answer the page says that signing in isn't possible now, and offers to try again.
 2. Keycloak sends the browser to `GET /auth/callback`. The server exchanges the code, and `openid-client` checks the state, the nonce, the issuer, and the ID token with its signature. The [table](#when-a-sign-in-fails) says what happens if something is wrong. An answer that doesn't say when the access token ends counts as wrong too: a session without an end would go round for ever.
-3. `GET /api/v1/auth/me` creates the person's local user on the first visit. `401` here is a mistake in the configuration: the page says that the ledger doesn't accept the sign-in. Sending the browser to sign in again would go round for ever. If the API refuses otherwise or can't be reached, the session is made all the same, without the person's ID. The middleware of the layout asks again on the next page, and [the layout's error page](#what-a-route-throws) shows what it hears. So a person without access has a session, and signing out can end Keycloak's.
+3. `GET /api/v1/auth/me` creates the person's local user on the first visit. A `401` here is followed by one renewal and one repeat, as [everywhere](#renewing). A second one is a mistake in the configuration: the page says that the ledger doesn't accept the sign-in. Sending the browser to sign in again would go round for ever. If the API refuses otherwise or can't be reached, or Keycloak can't be reached for that renewal, the session is made all the same, without the person's ID. The middleware of the layout asks again on the next page, and [the layout's error page](#what-a-route-throws) shows what it hears. So a person without access has a session, and signing out can end Keycloak's.
 4. The session gets a new random ID of 256 bits, and the one that this browser had before ends. The browser is sent to `return_to`.
 
 `return_to` is a path of this site: it starts with one `/`, and not with `//` or `/\`, and is resolved against the public URL to prove that the origin stays the same. The path that it resolves to is what is used, and it is checked once more, because `/.//elsewhere.example` becomes `//elsewhere.example`. Anything else becomes `/`.
@@ -174,34 +178,40 @@ The issuer, `PORTLED_UI_OIDC__ISSUER`, is the public address. The server reaches
 |---|---|---|
 | Before Keycloak's page or after it, Keycloak doesn't answer, answers something that can't be used, or sends an ID token that fails a check | "Signing in isn't possible now", and Try again | `503` |
 | The callback isn't a sign-in of this browser, was used, or is too old. Keycloak names an error, or answers `invalid_grant`. | "This sign-in can't be finished", and a new start | `400` |
-| The API answers `401` to the new token | "The ledger doesn't accept this sign-in" | `502` |
+| The API answers `401` to the new token, and to the one that a renewal brings | "The ledger doesn't accept this sign-in" | `502` |
 
 No session is made, and nothing is redirected. Another try leads to the same `return_to` if the sign-in was found. **An answer of Keycloak that can't be used is logged**, once, as `error.unhandled`, so that a wrong secret or issuer leaves a line for the operator. That holds for the revocation too. "No answer" and a refused sign-in aren't: the line of the request has the status.
 
 ### Renewing
 
-An access token with less than 60 seconds left is renewed before it is used. A session has at most one renewal under way, and everyone who needs a token waits for it.
+An access token with less than 60 seconds left is renewed before it is used. A session has at most one renewal under way, and everyone who needs a token waits for it, also with an access token that still has some time left. No browser that leaves can cancel it. `SessionTokens` in `app/.server/identity/renewal.ts` holds the tokens of a session and is the only code that renews them.
 
 | Outcome | What happens to the session |
 |---|---|
 | New tokens | Both are replaced. The session's end moves to the new `refresh_expires_in`. |
 | `400 invalid_grant` | It ends. Keycloak has refused. |
-| No connection was made | It is kept, with its refresh token. The next request may try again, at most once in five seconds. |
-| The connection was lost or timed out after the request was sent, or a `5xx` | The refresh token may have been used, so it is never sent again. The session goes on until its access token expires, and then ends. |
+| No connection was made | It is kept, with its refresh token. The next request may try again once five seconds have passed since the attempt failed. |
+| The connection was lost or timed out after it was made, a `5xx`, or the keys for the new ID token can't be fetched | The refresh token may have been used, so it is never sent again. The session goes on until its access token expires, and then ends. |
 | Any other refusal, such as `invalid_client` | The same, with an error in the log for the operator. |
 
-While Keycloak can't be reached and the access token has expired, a page says that signing in isn't possible now. The session stays, because Keycloak may be back in a minute.
+- **Whether anything was sent** is decided by the event `connect` of the socket, and not by an error's code. A connection that breaks before the request was written counts as sent. That is the safe side: Keycloak ends a session whose refresh token comes twice.
+- **Only the token endpoint itself can be "no connection".** `openid-client` keeps Keycloak's keys for 300 seconds, so after a renewal it often fetches them again to check the ID token. By then the refresh token is used.
+- **An answer without a refresh token, or one that doesn't say when it ends,** makes a session that ends with its access token.
+- The ID token of a renewal is checked and not used. The name stays that of the sign-in.
 
-**After a `401` from the API** the token is renewed once, whatever its age, and the request is repeated: the API refused it before it did anything. A second `401` ends the session.
+While Keycloak can't be reached and the access token has expired, a page says that signing in isn't possible now. The session stays, because Keycloak may be back in a minute. In the code that is the error `NoTokenNow`.
+
+**After a `401` from the API** the token is renewed once, whatever its age, and the request is repeated: the API refused it before it did anything. If the token was replaced since the request was sent, the new one is taken and nothing is renewed. A second `401` ends the session.
 
 ### Ending
 
-- **Expiry.** A session is dropped when its refresh token has expired. A sweep runs every minute.
+- **Expiry.** A session is dropped when its refresh token has expired, or its access token if it has no refresh token any more. A sweep runs every minute. While a renewal is under way the answer decides, and not the time.
+- **Another sign-in of the same browser** replaces the session. Requests that already have it finish with its tokens. Nothing is revoked, because the new session shares Keycloak's.
 - **Signing out** is a `POST` to `/auth/sign-out`. It does three things, in this order:
-  1. It deletes the session here. That holds whatever follows.
+  1. It deletes the session here. That holds whatever follows. A renewal that is under way can't bring it back, and the requests that wait for it get no token.
   2. The server revokes the refresh token, with `tokenRevocation` of `openid-client`. If a renewal is under way, it waits for it and revokes the new token. If no other application shares Keycloak's session, this ends it.
   3. It sends the browser to the end-session endpoint with `client_id` and `post_logout_redirect_uri`, which leads back to `/signed-out`. It never sends an `id_token_hint`, because that would hand the ID token to the browser. Keycloak asks a question only if another application still shares the session of this browser. That is portled-api's documentation page after a sign-in there, or `portled-cli` after its device code was approved in this browser.
-- **Step 2 also shows whether Keycloak is there.** It gets two seconds in all. Any answer, a refusal too, leads on to step 3. Without one the browser isn't sent to a dead address but to `/signed-out`, which says that the person is signed out here, that Keycloak couldn't be told, and that this browser may get in again without a password until Keycloak's own session ends. It offers to try again. Without a refresh token to revoke, as in that second try, the server asks for the discovery document instead. Keycloak's session was never revoked then, so it asks a question.
+- **Step 2 also shows whether Keycloak is there.** It gets two seconds in all, the wait for a renewal included. A renewal or a revocation that takes longer goes on behind the answer. Any answer, a refusal too, leads on to step 3. Without one the browser isn't sent to a dead address but to `/signed-out`, which says that the person is signed out here, that Keycloak couldn't be told, and that this browser may get in again without a password until Keycloak's own session ends. It offers to try again. Without a refresh token to revoke, as in that second try, the server asks for the discovery document instead. Keycloak's session was never revoked then, so it asks a question.
 - **All drafts are removed when the button is pressed**, before the request leaves. So the button can be pressed only once the page is hydrated. The other tabs of this browser hear it through a `BroadcastChannel`, whatever page they show: `app/entry.client.tsx` listens once for each page. They remove theirs and write no more. A page under the signed-in layout also goes to `/signed-out`, so nothing about the person stays on the screen either. A page outside it, such as a `404`, says nothing about anyone and stays. `/signed-out` removes the drafts of its tab once more. A browser can bring a closed tab back together with its `sessionStorage`, and no message reaches a closed tab. So signing out also writes its time to `localStorage`, the time and nothing else, and a draft that is older is removed instead of restored.
 - **A restart** ends every session. The next request goes through Keycloak and comes back, usually without a question.
 
@@ -242,6 +252,7 @@ What a call can end in:
 | `ApiUnreachable`, for a change | No connection was made. **Nothing was sent.** | The ledger can't be reached. Nothing was saved. |
 | `OutcomeUnknown`, for a change only | The request was sent and no whole answer came, or one that is neither a success nor a refusal: any `5xx` but a `503` with a reason, a redirect, a success that isn't JSON. The API's `internal_server_error` says nothing about what was saved, so it counts here. | It isn't known whether this was saved. |
 | `SessionEnded` | A second `401`, or no token can be had | To sign-in |
+| `NoTokenNow`, for both | There is no token now, because Keycloak can't be reached. **Nothing was saved**, and the session stays. The session throws it, and the client passes it on: the ledger wasn't asked, or had refused with `401`. | Signing in isn't possible now |
 
 - **A change doesn't get `request.signal`.** The browser aborts a request when a person moves on, and passing that on would turn a cancelled navigation into an unknown outcome. Reads and downloads do get it. A read that ends this way ends with the signal's own reason and with none of the results above.
 - **An unknown field** in an answer is ignored, and an unknown value, such as a new `stage`, is shown in general words ([system ADR-0004](https://github.com/sokol88-dap/portled-platform/blob/main/docs/system/decisions/0004-public-api-contract-file.md)). So a type from an answer is always open, `"queued" | "review" | (string & {})`, and each `switch` over one has a `default`.
@@ -261,9 +272,10 @@ In production an `Error` reaches an `ErrorBoundary` without its class and its fi
 |---|---|---|
 | `ApiUnreachable` | `{problem: "unreachable"}`, `503` | The ledger can't be reached, and Try again |
 | `ApiRefused` | `{problem: "refused", reason, retryAfter}` with the API's status. `retryAfter` is the header `Retry-After` if it is a whole number of seconds, and otherwise `null`. | For `403` "No access" with the reason, and the button to sign out. Otherwise the reason, the time to wait if there is one, and Try again. |
+| `NoTokenNow` | `{problem: "sign_in_unavailable"}`, `503` | Signing in isn't possible now, and Try again |
 | Anything else | The error as it is | The general error page |
 
-Nothing else of the API's answer gets on. `handleError` isn't called for the first two: the line `api.request` has them.
+Nothing else of the API's answer gets on. `handleError` isn't called for the first three: the lines `api.request` and `session.renewed` say why.
 
 ## The contract
 
@@ -391,10 +403,12 @@ JSON, one object a line, on standard output: `time`, `level`, `event`, `request_
 |---|---|
 | `http.request` | `method`, `path` without the query, `status`, `duration_ms`. `status` is `null` if the browser left before an answer. |
 | `api.request` | One for each request to portled-api that was sent or tried: `method`, `route` as the contract writes it, `status`, `null` if none came, `failure`, `duration_ms`, and `reason`, the code of a refusal. `failure` is `no_connection`, `connection_lost`, `time_limit`, `cancelled` if the browser left, `unreadable` for a success that isn't JSON, or `null`. |
-| `session.started`, `session.renewed`, `session.ended` | `why`, for an end or a failed renewal |
+| `session.started` | None of its own |
+| `session.renewed` | One for each renewal that didn't end the session, with the `request_id` of the request that began it. `why` is `null` for new tokens, and otherwise `unreachable`, `lost` or `rejected`, as in the table of [Renewing](#renewing): no connection, an answer that was lost, another refusal. |
+| `session.ended` | `why`: `signed_out`, `replaced` by another sign-in of the same browser, `refused` by Keycloak, `not_accepted` by portled-api, or `expired`. No `request_id` if the sweep found it. |
 | `error.unhandled` | `error`, its class, and `stack`, its frames, without the message, which may quote data. No `request_id` for a crash. |
 
-Never logged: an amount, a name, a file name, text a person or a document wrote, a token, a cookie, a header, a query string, a body. `log.ts` takes only the events of one type, `LogEvent`, so a new field is a change that a reviewer sees. `console` is forbidden by the linter. React Router's own logging is replaced by `handleError` and `onError` in `entry.server.tsx`.
+Never logged: an amount, a name, a file name, text a person or a document wrote, a token, a cookie, and so the ID of a session, a header, a query string, a body. `log.ts` takes only the events of one type, `LogEvent`, so a new field is a change that a reviewer sees. `console` is forbidden by the linter. React Router's own logging is replaced by `handleError` and `onError` in `entry.server.tsx`.
 
 - Each error is logged once, whether React or React Router reports it.
 - A `404` or a `405` is no `error.unhandled`: the line of its request says it. Neither is what breaks off because the browser has left.

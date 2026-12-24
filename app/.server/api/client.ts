@@ -24,7 +24,7 @@ const LIMITS: ApiLimits = { connect: 2_000, read: 15_000, change: 30_000 };
 export interface TokenSource {
   /**
    * A token to send, or `null` if there is none to be had. `refused` is the one that the API has just answered with
-   * `401`, so a new one is needed, whatever its age.
+   * `401`, so a new one is needed, whatever its age. What it throws reaches the caller as it is. Nothing was saved then.
    */
   accessToken(refused?: string): Promise<string | null>;
 }

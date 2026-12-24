@@ -468,6 +468,27 @@ test("what keeps the session from giving a token is passed on", async () => {
   expect(await errorOf(me(callerOf(tokens)))).toBe(problem);
 });
 
+describe.each(KINDS)("a $kind for which there is no token now", ({ ask }) => {
+  test("ends with what the session throws, and isn't sent", async () => {
+    const problem = new Error("Keycloak can't be reached");
+    const tokens = { accessToken: () => Promise.reject(problem) };
+
+    expect(await errorOf(ask(callerOf(tokens)))).toBe(problem);
+    expect(lines()).toEqual([]);
+  });
+
+  test("ends so after a 401 too, and isn't sent again", async () => {
+    const problem = new Error("Keycloak can't be reached");
+    const tokens = tokensOf("person-a");
+    tokens.accessToken.mockRejectedValueOnce(problem);
+    api.for("person-a").refuses("GET /settings", 401, "invalid_token");
+    api.for("person-a").refuses("PATCH /settings", 401, "invalid_token");
+
+    expect(await errorOf(ask(callerOf(tokens)))).toBe(problem);
+    expect(api.requests("person-a")).toHaveLength(1);
+  });
+});
+
 describe("a refusal", () => {
   test("arrives whole, without the API's message and the token", async () => {
     const details: Partial<ErrorDetail> = {

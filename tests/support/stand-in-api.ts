@@ -173,6 +173,7 @@ export class StandInApi {
   readonly #port: number;
   readonly #prepared = new Map<string, Map<Call, Prepared>>();
   readonly #requests = new Map<string, ReceivedRequest[]>();
+  readonly #refusedTokens = new Set<string>();
   #obstacles: Obstacle[] = [];
   #broken: string[] = [];
 
@@ -208,14 +209,7 @@ export class StandInApi {
         prepare(call, prepared(route, Number(status), body));
       },
       refuses: (call, status, reason, details, headers = {}) => {
-        const envelope: ErrorEnvelope = {
-          error: {
-            reason,
-            message: "Only for whoever reads the log",
-            fields: [],
-            ...details,
-          },
-        };
+        const envelope = envelopeOf(reason, details);
         const refusal = prepared(routeOf(call), Number(status), envelope);
         prepare(call, { ...refusal, headers });
       },
@@ -223,6 +217,11 @@ export class StandInApi {
         prepare(call, { status, headers, body: () => body });
       },
     };
+  }
+
+  /** Each request with exactly this token gets `401` from now on, as one that has run out. */
+  refusesToken(token: string): void {
+    this.#refusedTokens.add(token);
   }
 
   /** What came from a person and held to the contract, in its order. */
@@ -341,7 +340,10 @@ export class StandInApi {
         return;
       }
 
-      const answer = this.#prepared.get(person)?.get(route.call);
+      const { authorization = "" } = request.headers;
+      const answer = this.#refusedTokens.has(authorization.split(" ")[1] ?? "")
+        ? prepared(route, 401, envelopeOf("invalid_token"))
+        : this.#prepared.get(person)?.get(route.call);
       if (answer === undefined)
         throw new Error(`the test prepared no answer for ${person}`);
       let body = Buffer.from(answer.body(received));
@@ -374,6 +376,20 @@ export class StandInApi {
       response.end(problem);
     }
   }
+}
+
+function envelopeOf(
+  reason: ErrorReason,
+  details: Partial<Omit<ErrorDetail, "reason" | "message">> = {},
+): ErrorEnvelope {
+  return {
+    error: {
+      reason,
+      message: "Only for whoever reads the log",
+      fields: [],
+      ...details,
+    },
+  };
 }
 
 /** A body is checked here and now, and what a function gives once it gives it. */

@@ -7,6 +7,7 @@ import {
   ApiUnreachable,
   SessionEnded,
 } from "../.server/api/results";
+import { NoTokenNow } from "../.server/identity/renewal";
 import { signInPath } from "../.server/identity/return-to";
 import { finishSignIn } from "../.server/identity/sign-in";
 import {
@@ -29,10 +30,14 @@ export async function loader({ request, url, context }: Route.LoaderArgs) {
         const { id } = await me(callerApi(session, requestId), request.signal);
         return { personId: id };
       } catch (error) {
-        // The token is new, so another sign-in would end here again.
+        // The tokens are new, so another sign-in would end here again.
         if (error instanceof SessionEnded) return "not_accepted";
         // The layout asks again, and has a page for what it hears.
-        if (error instanceof ApiRefused || error instanceof ApiUnreachable)
+        if (
+          error instanceof ApiRefused ||
+          error instanceof ApiUnreachable ||
+          error instanceof NoTokenNow
+        )
           return { personId: null };
         throw error;
       }

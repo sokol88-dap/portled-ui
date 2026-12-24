@@ -354,6 +354,35 @@ test.describe("signing in", () => {
     await expect(page).toHaveURL("/?on=2026-10-31");
   });
 
+  test("isn't possible for someone whose token has ended meanwhile, and the session stays", async ({
+    page,
+    context,
+    api,
+    keycloak,
+    person,
+  }) => {
+    // So the next page has to ask the ledger who it is.
+    await api.refuseConnections();
+    await open(page, "/");
+    await shows(page, text("ledger.unreachable"));
+    const before = await context.cookies();
+    await api.acceptConnections();
+    // The access token of the sign-in. Beside it Keycloak gave an ID token and a refresh token.
+    api.refusesToken(keycloak.issued().at(-3) ?? "");
+    await keycloak.refuseConnections();
+
+    const response = await open(page, "/");
+    expect(response?.status()).toBe(503);
+    await shows(page, text("sign_in.unavailable"));
+    await expect(
+      page.getByText(text("sign_in.unavailable_help")),
+    ).toBeVisible();
+    await expect(link(page, text("action.try_again"))).toBeVisible();
+    await checkScreen(page);
+    expect(await context.cookies()).toEqual(before);
+    expect(keycloak.signIns(person)).toHaveLength(1);
+  });
+
   test("can't be finished, and starts again", async ({
     page,
     keycloak,

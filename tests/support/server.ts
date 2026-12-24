@@ -4,7 +4,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { type IncomingHttpHeaders, request } from "node:http";
+import { type Agent, type IncomingHttpHeaders, request } from "node:http";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { text } from "node:stream/consumers";
@@ -184,6 +184,8 @@ export interface Question {
   path?: string;
   /** `Host` is the public URL's if it isn't given, and isn't sent if it is `null`. */
   headers?: Record<string, string | null>;
+  /** Holds connections to use again. */
+  agent?: Agent;
 }
 
 export interface Answer {
@@ -192,10 +194,10 @@ export interface Answer {
   body: string;
 }
 
-/** One request on a connection of its own. Unlike `fetch`, it can send any `Host`, method and target. */
+/** One request, on a connection of its own if no agent is given. Unlike `fetch`, it can send any `Host`, method and target. */
 export async function ask(
   { port, publicUrl }: Pick<Server, "port" | "publicUrl">,
-  { method = "GET", path = "/", headers = {} }: Question = {},
+  { method = "GET", path = "/", headers = {}, agent }: Question = {},
 ): Promise<Answer> {
   const { host = new URL(publicUrl).host, ...others } = Object.fromEntries(
     Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]),
@@ -205,7 +207,7 @@ export async function ask(
     port,
     method,
     path,
-    agent: false,
+    agent: agent ?? false,
     setHost: false,
   });
   for (const [name, value] of Object.entries({ host, ...others }))

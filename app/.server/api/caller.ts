@@ -16,6 +16,10 @@ export interface Caller {
 /** One for everyone, because it holds the connections. */
 const client = new ApiClient(config.apiUrl);
 
-export function callerApi(tokens: TokenSource, requestId: string): CallerApi {
-  return client.for({ tokens, requestId });
+/** The calls of one session, in one request. */
+export function callerApi(
+  session: { tokensFor(requestId: string): TokenSource },
+  requestId: string,
+): CallerApi {
+  return client.for({ tokens: session.tokensFor(requestId), requestId });
 }

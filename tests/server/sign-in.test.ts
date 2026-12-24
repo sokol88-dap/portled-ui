@@ -539,7 +539,8 @@ describe("a ledger that doesn't accept the sign-in", () => {
 
     isRefused(page, ...NOT_ACCEPTED);
     expect(page.body).toContain(`href="${signInPath(ON_A_DAY)}"`);
-    expect(api.requests(person.subject)).toHaveLength(1);
+    // A refused token is renewed once, whatever its age, and the request is sent again.
+    expect(api.requests(person.subject)).toHaveLength(2);
     await hasNoSession(visitor);
   });
 
@@ -572,17 +573,14 @@ test("a ledger that comes back is asked who it is, once", async () => {
   expect(api.requests(person.subject)).toHaveLength(1);
 });
 
-test("a session ends with its access token", async () => {
+test("a session outlives its access token", async () => {
   const person = someone();
   const own = await ownServer({}, MOVING_CLOCK);
   const visitor = new Visitor(own);
   greets(await visitor.signIn(), person);
-  await elevenMinutesLater(own);
+  await elevenMinutesLater(own, keycloak);
 
-  const visit = await visitor.open(ON_A_DAY);
-
-  expect(visit.status).toBe(302);
-  expect(visit.headers.location).toBe(signInPath(ON_A_DAY));
+  greets(await visitor.open(ON_A_DAY), person);
   await own.stop();
 });
 

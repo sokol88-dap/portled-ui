@@ -1,4 +1,4 @@
-// The stand-in itself. Renewing is here already, because nothing but the stand-in does it before step 1.2.1.
+// The stand-in itself.
 
 import { createHash, createPublicKey, verify } from "node:crypto";
 
@@ -239,6 +239,73 @@ describe("renewing", () => {
 
     expect(await errorOf(refresh(tokens.refresh_token))).toBe("invalid_grant");
   });
+
+  test("is counted, whatever the answer is", async () => {
+    const { tokens } = await signedIn();
+    expect(keycloak.renewals(PERSON)).toBe(0);
+
+    await refresh(tokens.refresh_token);
+    await refresh(tokens.refresh_token);
+    keycloak.unavailable();
+    await refresh(tokens.refresh_token);
+    keycloak.answersLost();
+    await expect(refresh(tokens.refresh_token)).rejects.toThrow();
+    await keycloak.recovers();
+    keycloak.changesSecret();
+    await refresh(tokens.refresh_token);
+
+    expect(keycloak.renewals(PERSON)).toBe(5);
+    expect(keycloak.renewals({ ...PERSON, subject: "person-b" })).toBe(0);
+  });
+
+  test("can be held, once", async () => {
+    const { tokens } = await signedIn();
+    const held = keycloak.holdsRenewal();
+    let answered = false;
+    const first = tokensOf(refresh(tokens.refresh_token)).finally(() => {
+      answered = true;
+    });
+    await held.reached;
+
+    // Everything else is answered meanwhile, another renewal too.
+    const { tokens: others } = await signedIn();
+    await tokensOf(refresh(others.refresh_token));
+    expect(answered).toBe(false);
+    expect(keycloak.renewals(PERSON)).toBe(2);
+
+    held.release();
+    expect((await first).refresh_token).toBe(keycloak.issued().at(-1));
+  });
+
+  test("can be the last that it answers", async () => {
+    const { tokens } = await signedIn();
+    keycloak.leavesAfterRenewal();
+
+    await tokensOf(refresh(tokens.refresh_token));
+
+    await expect(fetch(`${back}${PATH}/certs`)).rejects.toThrow("fetch failed");
+    // A browser still finds the public address.
+    await authorize();
+    await keycloak.recovers();
+    expect((await fetch(`${back}${PATH}/certs`)).status).toBe(200);
+  });
+});
+
+test("its clock can be ahead, and stays so", async () => {
+  const minutes = async () => {
+    const { tokens } = await signedIn();
+    const { exp } = claimsOf(tokens.id_token);
+    return Math.round((Number(exp) - Date.now() / 1000) / 60);
+  };
+  expect(await minutes()).toBe(5);
+
+  keycloak.movesClock(11 * 60_000);
+  expect(await minutes()).toBe(16);
+  await keycloak.reset();
+  keycloak.signsIn(PERSON);
+  keycloak.movesClock(11 * 60_000);
+
+  expect(await minutes()).toBe(27);
 });
 
 describe("signing out", () => {
@@ -247,7 +314,9 @@ describe("signing out", () => {
 
   test("a revocation ends the session, and nothing is asked", async () => {
     const { cookie, tokens } = await signedIn();
+    expect(keycloak.revoked()).toEqual([]);
     expect((await revoke(tokens.refresh_token)).status).toBe(200);
+    expect(keycloak.revoked()).toEqual([tokens.refresh_token]);
 
     expect(keycloak.hasSession(PERSON)).toBe(false);
     const response = await signOut(cookie);

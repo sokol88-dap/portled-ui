@@ -34,7 +34,7 @@ The linter and the compiler enforce the general rules ([ADR-0003](../../../docs/
 ## Errors and async
 
 - Await every promise, or return it. Independent calls go into one `Promise.all`.
-- Errors of the API client are classes: `ApiRefused`, `ApiUnreachable`, `OutcomeUnknown`, `SessionEnded`. Catch the one you can handle, and let the others through. Never catch everything to make a page render.
+- What a call can end in are classes: `ApiRefused`, `ApiUnreachable`, `OutcomeUnknown` and `SessionEnded` of the API client, and `NoTokenNow` of the session. Catch the one you can handle, and let the others through. Never catch everything to make a page render.
 - An error's message may hold data. Never log it, and never show it.
 
 ## After writing
