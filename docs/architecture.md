@@ -35,13 +35,13 @@ A directory exists only once a step puts code in it.
 
 | Path | Holds | May import |
 |---|---|---|
-| `server.ts` | The entry point. In production it loads the build and listens. In development it runs Vite in middleware mode. | `node:*`, `express`, and `vite` in development |
-| `server/app.ts` | The Express application: the [gate](#the-gate), readiness, then React Router. Vite's SSR input, so the whole server is one bundle with one session store. | `app/.server`, `app/context.ts` |
+| `server.ts` | The entry point. In production it loads the build and listens. In development, which only the argument `--dev` of `npm run dev` chooses, it runs Vite in middleware mode. It sets `NODE_ENV` to match and never reads it. | `node:*`, `express`, and `vite` in development |
+| `server/app.ts` | The Express application: the [gate](#the-gate), readiness, then React Router. Vite's SSR input, so the whole server is one bundle with one session store. | `node:*`, `app/.server`, `app/context.ts` |
 | `app/root.tsx` | The document. Nothing about a person: it is rendered for a `404` too, where no middleware runs. | `components`, `text`, `amounts` |
 | `app/routes.ts` | Every route, written out. | — |
-| `app/entry.server.tsx`, `app/entry.client.tsx` | Rendering with the nonce, and hydration. | |
+| `app/entry.server.tsx`, `app/entry.client.tsx` | Rendering with the nonce, and hydration. | What a route may, but `app/entry.client.tsx` nothing of `app/.server` |
 | `app/context.ts` | The React Router contexts: the nonce, the request ID, the [caller](#the-caller). | types |
-| `app/routes/` | Route modules: `loader`, `action`, `middleware`, `meta` and the screen. Thin. | everything below |
+| `app/routes/` | Route modules: `loader`, `action`, `middleware`, `meta` and the screen. Thin. | `app/context.ts`, everything below |
 | `app/components/` | Components that several screens use, each with its CSS Module, `<Amount>` and `<BusinessDate>` among them. | `text`, `amounts`, `dates`, `view` |
 | `app/text/` | `en.ts`, the catalog of all text, and what reads it. | nothing of the app |
 | `app/amounts/`, `app/dates/` | Decimal strings and business dates: their types and format, and whether amounts are hidden ([ADR-0005](decisions/0005-amounts-and-dates-are-strings.md)). | `text` |
@@ -50,7 +50,7 @@ A directory exists only once a step puts code in it.
 | `app/pdf/` | The PDF page ([ADR-0009](decisions/0009-pdf-pages-on-a-canvas.md)). The only place that turns a string into a number to draw with. | `components` |
 | `app/contract/api.ts` | Types generated from the contract file ([ADR-0002](decisions/0002-types-from-the-contract-by-our-own-script.md)). Never edited. | nothing |
 | `app/.server/` | Everything that must not reach the browser. The build fails when browser code imports it. | `node:*`, libraries, `contract` |
-| `app/.server/config.ts`, `log.ts` | [Configuration](#configuration) and [logs](#logs). | |
+| `app/.server/config.ts`, `log.ts` | [Configuration](#configuration) and [logs](#logs). All of `app/.server/` may import them. | |
 | `app/.server/http/` | The parts of the gate. | |
 | `app/.server/identity/` | Keycloak, the sessions, the sign-ins under way, the cookies. The only code that sees a token. | `openid-client` |
 | `app/.server/api/` | The API client: one transport, and typed functions per resource. | `undici`, `identity` |
@@ -308,7 +308,7 @@ They live in the address, as `on=2026-10-31` and `in=USD`, on every screen that 
 | `style-src` | `'self' 'unsafe-inline'` |
 | `connect-src` | `'self' ws://<host of the public URL>`. Vite's `server.ws.server` is our own HTTP server, so no other port is needed. |
 
-`app/.server/http/headers.ts` chooses it by `import.meta.env.DEV`, which Vite replaces with `false` in a build. So the looser policy isn't in the build at all, whatever the environment says. A test searches the built server for `unsafe-inline`, and another starts it with `NODE_ENV=development`. Everything else, scripts included, is as strict as in the shipped server.
+`app/.server/http/headers.ts` chooses it by `import.meta.env.DEV`, which Vite replaces with `false` in a build for production. `npm run build` sets `NODE_ENV=production` itself, because Vite would take another value from the shell. So the looser policy isn't in the build at all, whatever the environment says. A test searches the built server for `unsafe-inline`, and another starts it with `NODE_ENV=development`. Everything else, scripts included, is as strict as in the shipped server.
 
 ## Loopback only
 

@@ -12,18 +12,13 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
-export type NotYetBuilt = { name: string; step: string };
+export interface NotYetBuilt {
+  name: string;
+  step: string;
+}
 
 /** What the skills name and a later step builds. That step removes the entry. */
 const NOT_YET_BUILT: readonly NotYetBuilt[] = [
-  { name: "npm run format", step: "0.2" },
-  { name: "npm run lint", step: "0.2" },
-  { name: "npm run typecheck", step: "0.2" },
-  { name: "npm run unused", step: "0.2" },
-  { name: "npm run test:unit", step: "0.2" },
-  { name: "npm run build", step: "0.2" },
-  { name: "tests/unit/", step: "0.2" },
-  { name: "app/routes.ts", step: "0.2" },
   { name: "app/.server/", step: "0.3" },
   { name: "tests/server/", step: "0.3" },
   { name: "tests/server/browser-bundle.test.ts", step: "0.3" },
@@ -39,7 +34,10 @@ const CLAUDE_SKILLS = ".claude/skills";
 const LONGEST_DESCRIPTION = 1024;
 
 /** A line of a Markdown file. `block` is the language of the code block it lies in, or "" without one. */
-type Line = { text: string; block?: string };
+interface Line {
+  text: string;
+  block?: string;
+}
 
 /** Each problem as "<file>: <what is wrong>". The list is empty if every rule holds. */
 export function findProblems(
@@ -110,7 +108,7 @@ export function findProblems(
         }
       }
       for (const description of values.description) {
-        const { length } = [...description];
+        const { length } = Array.from(description);
         if (length > LONGEST_DESCRIPTION) {
           report(
             file,

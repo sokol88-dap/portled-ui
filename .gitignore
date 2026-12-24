@@ -1,0 +1,11 @@
+node_modules/
+build/
+build-specimen/
+.react-router/
+.env
+.e2e/
+public/pdfjs/
+test-results/
+playwright-report/
+tests/fixtures/private/
+.DS_Store

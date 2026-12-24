@@ -27,7 +27,7 @@ The linter and the compiler enforce the general rules ([ADR-0003](../../../docs/
 
 - Names come from the glossary in `docs/README.md` and from the API. An amount that is held is a `quantity`, and its worth a `value`.
 - No barrel files (`index.ts` that re-exports). They pull server code into the browser's bundle.
-- Import types with `import type`. A value imported from `app/.server/` outside a loader, an action, a middleware or `headers` breaks the build.
+- Import types with `import type`. `import { type X }` still loads the module, so the test of the source layout counts it as a value. A value imported from `app/.server/` outside a loader, an action, a middleware or `headers` breaks the build.
 - No state in a module, except the sessions, the sign-ins under way, the configuration, ours and Keycloak's, and the API's lists of currencies and countries. In a server a module's variable is shared by all people.
 - Comments say why. The names say what.
 
