@@ -131,7 +131,7 @@ It runs, in this order:
 | Generated types are current | `npm run contract:check` | 1.1 |
 
 - A change to signing in, the API client, the image or Compose also runs the end-to-end tests: `scripts/e2e up && scripts/e2e test`, then `scripts/e2e down` ([testing.md](docs/testing.md#end-to-end)). They exist from step 1.3.1 on.
-- The hook `.githooks/pre-commit` runs the skills check from step 0.1 on, and format, lint, types, unused and unit tests from step 0.2 on, without Docker and without a build. A person turns it on once per clone: `git config core.hooksPath .githooks`. An agent runs `.githooks/pre-commit` itself and writes no Git configuration, because worktrees share it. Never skip it with `--no-verify`.
+- The hook `.githooks/pre-commit` runs the skills check from step 0.1 on, and format, lint, types, unused and unit tests from step 0.2 on, without Docker and without a build. It needs the packages, so run `npm ci` once in a fresh clone. A person turns it on once per clone: `git config core.hooksPath .githooks`. An agent runs `.githooks/pre-commit` itself and writes no Git configuration, because worktrees share it. Never skip it with `--no-verify`.
 - `npm run format` fixes the format.
 
 ## Code rules

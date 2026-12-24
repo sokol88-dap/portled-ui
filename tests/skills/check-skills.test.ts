@@ -162,46 +162,50 @@ test("a whole example passes", () => {
   assert.deepEqual(findProblems(example(), LATER), []);
 });
 
-type Broken = {
+interface Broken {
   rule: string;
   breaks: (root: string) => void;
   notYetBuilt?: readonly NotYetBuilt[];
   problem: string;
-};
+}
 
 const BROKEN: readonly Broken[] = [
   {
     rule: "1: a key that only one tool knows",
-    breaks: (root) =>
+    breaks: (root) => {
       change(
         root,
         PLANNING,
         "name: planning-work\n",
         "name: planning-work\nmodel: x\n",
-      ),
+      );
+    },
     problem: `${PLANNING}: the frontmatter has a line that is neither "name: …" nor "description: …": model: x`,
   },
   {
     rule: "1: a description on two lines",
-    breaks: (root) =>
-      change(root, PLANNING, "a change. Use", "a change.\n  Use"),
+    breaks: (root) => {
+      change(root, PLANNING, "a change. Use", "a change.\n  Use");
+    },
     problem: `${PLANNING}: the frontmatter has a line that is neither "name: …" nor "description: …":   Use before writing code.`,
   },
   {
     rule: "1: no description",
-    breaks: (root) =>
+    breaks: (root) => {
       change(
         root,
         PLANNING,
         "description: Plans a change. Use before writing code.\n",
         "",
-      ),
+      );
+    },
     problem: `${PLANNING}: the frontmatter needs one description, and has 0`,
   },
   {
     rule: "1: a name that isn't the folder's",
-    breaks: (root) =>
-      change(root, PLANNING, "name: planning-work", "name: planning"),
+    breaks: (root) => {
+      change(root, PLANNING, "name: planning-work", "name: planning");
+    },
     problem: `${PLANNING}: the name "planning" isn't the folder's`,
   },
   {
@@ -221,13 +225,16 @@ const BROKEN: readonly Broken[] = [
   },
   {
     rule: "1: a description that is too long",
-    breaks: (root) =>
-      change(root, PLANNING, "Plans a change.", "é".repeat(1_000)),
+    breaks: (root) => {
+      change(root, PLANNING, "Plans a change.", "é".repeat(1_000));
+    },
     problem: `${PLANNING}: the description has 1025 characters, and 1024 are allowed`,
   },
   {
     rule: "1: a folder without a skill",
-    breaks: (root) => mkdirSync(join(root, ".agents/skills/empty")),
+    breaks: (root) => {
+      mkdirSync(join(root, ".agents/skills/empty"));
+    },
     problem: ".agents/skills/empty/SKILL.md: is missing",
   },
   {
@@ -247,89 +254,104 @@ const BROKEN: readonly Broken[] = [
   },
   {
     rule: "2: a link without a skill",
-    breaks: (root) => link(root, "gone-skill"),
+    breaks: (root) => {
+      link(root, "gone-skill");
+    },
     problem: ".claude/skills/gone-skill: has no skill in .agents/skills",
   },
   {
     rule: "3: a skill that isn't in the skills table",
-    breaks: (root) =>
-      change(root, "AGENTS.md", "| `planning-work` | Plan |\n", ""),
+    breaks: (root) => {
+      change(root, "AGENTS.md", "| `planning-work` | Plan |\n", "");
+    },
     problem: 'AGENTS.md: the table "Skills" lacks planning-work',
   },
   {
     rule: "3: a skill that no kind of work follows",
-    breaks: (root) =>
-      change(root, "AGENTS.md", "| Planning | `planning-work` |\n", ""),
+    breaks: (root) => {
+      change(root, "AGENTS.md", "| Planning | `planning-work` |\n", "");
+    },
     problem:
       'AGENTS.md: the table "Which work follows which skills" lacks planning-work',
   },
   {
     rule: "3: a table that names a skill that doesn't exist",
-    breaks: (root) =>
-      change(root, "AGENTS.md", "| Planning | ", "| Planning | `gone-skill`, "),
+    breaks: (root) => {
+      change(root, "AGENTS.md", "| Planning | ", "| Planning | `gone-skill`, ");
+    },
     problem:
       'AGENTS.md: the table "Which work follows which skills" names gone-skill, which doesn\'t exist',
   },
   {
     rule: "3: a kind of work without a skill",
-    breaks: (root) =>
+    breaks: (root) => {
       change(
         root,
         "AGENTS.md",
         "| Planning |",
         "| Resting | none |\n| Planning |",
-      ),
+      );
+    },
     problem:
       'AGENTS.md: the table "Which work follows which skills" has no skill for "Resting"',
   },
   {
     rule: "4: a link to a file that doesn't exist",
-    breaks: (root) =>
-      change(root, PLANNING, "docs/development-plan.md", "docs/gone.md"),
+    breaks: (root) => {
+      change(root, PLANNING, "docs/development-plan.md", "docs/gone.md");
+    },
     problem: `${PLANNING}: the link ../../../docs/gone.md leads to no file`,
   },
   {
     rule: "4: an anchor without a heading",
-    breaks: (root) => change(root, PLANNING, "#logs-1", "#logs-2"),
+    breaks: (root) => {
+      change(root, PLANNING, "#logs-1", "#logs-2");
+    },
     problem: `${PLANNING}: the link ../../../docs/architecture.md#logs-2 leads to no heading`,
   },
   {
     rule: "5: a script that package.json lacks",
-    breaks: (root) =>
+    breaks: (root) => {
       change(
         root,
         TESTING,
         "`npm run test:browser -- assets`",
         "`npm run gone`",
-      ),
+      );
+    },
     problem: `${TESTING}: npm run gone doesn't exist`,
   },
   {
     rule: "5: a path in backticks",
-    breaks: (root) =>
-      change(root, TESTING, "`scripts/e2e up`", "`scripts/gone up`"),
+    breaks: (root) => {
+      change(root, TESTING, "`scripts/e2e up`", "`scripts/gone up`");
+    },
     problem: `${TESTING}: scripts/gone doesn't exist`,
   },
   {
     rule: "5: a path in a bash block that ends a sentence",
-    breaks: (root) =>
+    breaks: (root) => {
       change(
         root,
         TESTING,
         "is in docs/architecture.md.",
         "is in docs/gone.md.",
-      ),
+      );
+    },
     problem: `${TESTING}: docs/gone.md doesn't exist`,
   },
   {
     rule: "5: a path in a directory that only the source layout names",
-    breaks: (root) =>
-      change(root, TESTING, "`docs/architecture.md#logs`", "`server/gone.ts`"),
+    breaks: (root) => {
+      change(root, TESTING, "`docs/architecture.md#logs`", "`server/gone.ts`");
+    },
     problem: `${TESTING}: server/gone.ts doesn't exist`,
   },
   {
     rule: "6: a name that exists by now",
-    breaks: (root) => write(root, "app/routes.ts", ""),
+    breaks: (root) => {
+      write(root, "app/routes.ts", "");
+    },
     problem:
       "scripts/check-skills.ts: NOT_YET_BUILT has app/routes.ts, which exists by now",
   },
@@ -342,13 +364,14 @@ const BROKEN: readonly Broken[] = [
   },
   {
     rule: "6: a step that isn't in the plan",
-    breaks: (root) =>
+    breaks: (root) => {
       change(
         root,
         "docs/development-plan.md",
         "### 0.2 Second",
         "### 0.3 Second",
-      ),
+      );
+    },
     notYetBuilt: [
       { name: "app/routes.ts", step: "0.3" },
       { name: "npm run later", step: "0.2" },
@@ -358,43 +381,47 @@ const BROKEN: readonly Broken[] = [
   },
   {
     rule: "7: a prompt without its skills",
-    breaks: (root) =>
-      change(root, "docs/build-prompts.md", "Skills: writing-tests.\n", ""),
+    breaks: (root) => {
+      change(root, "docs/build-prompts.md", "Skills: writing-tests.\n", "");
+    },
     problem:
       'docs/build-prompts.md: the prompt of step 0.2 has no line "Skills:" after its line "Read:"',
   },
   {
     rule: "7: a prompt that names its skills before what to read",
-    breaks: (root) =>
+    breaks: (root) => {
       change(
         root,
         "docs/build-prompts.md",
         "Read: docs/architecture.md.\n\nSkills: writing-tests.",
         "Skills: writing-tests.\n\nRead: docs/architecture.md.",
-      ),
+      );
+    },
     problem:
       'docs/build-prompts.md: the prompt of step 0.2 has no line "Skills:" after its line "Read:"',
   },
   {
     rule: "7: a line that names no skill",
-    breaks: (root) =>
+    breaks: (root) => {
       change(
         root,
         "docs/build-prompts.md",
         "Skills: writing-tests.",
         "Skills: none.",
-      ),
+      );
+    },
     problem: "docs/build-prompts.md: the prompt of step 0.2 names no skill",
   },
   {
     rule: "7: a prompt that names a skill that doesn't exist",
-    breaks: (root) =>
+    breaks: (root) => {
       change(
         root,
         "docs/build-prompts.md",
         "Skills: writing-tests.",
         "Skills: writing-tests, gone-skill.",
-      ),
+      );
+    },
     problem:
       "docs/build-prompts.md: the prompt of step 0.2 names gone-skill, which doesn't exist",
   },

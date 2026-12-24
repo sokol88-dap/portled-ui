@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The checks that need no Docker, on the working tree.
+# The checks that need no Docker and no build, on the working tree. Needs the packages: npm ci.
 # A person turns it on once per clone: git config core.hooksPath .githooks
 
 set -euo pipefail
@@ -13,3 +13,8 @@ run() {
 
 run node --test tests/skills/*.test.ts
 run node scripts/check-skills.ts
+run npm run format:check
+run npm run lint
+run npm run typecheck
+run npm run unused
+run npm run test:unit
