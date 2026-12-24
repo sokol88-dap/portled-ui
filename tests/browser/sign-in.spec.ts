@@ -12,7 +12,7 @@ const button = (page: Page, name: string) => page.getByRole("button", { name });
 const link = (page: Page, name: string) => page.getByRole("link", { name });
 
 const greeting = (page: Page, { name }: Person) =>
-  page.getByText(text("home.greeting", { name: name ?? "" }));
+  page.getByText(text("frame.person", { name: name ?? "" }));
 
 /** The page as a whole: its heading, and the title of its tab. */
 async function shows(page: Page, title: string): Promise<void> {
@@ -41,7 +41,7 @@ async function opensNothing(
 }
 
 test.describe("the first page", () => {
-  test("greets the person by name", async ({ page, person }) => {
+  test("names the person", async ({ page, person }) => {
     await open(page, "/");
     await expect(greeting(page, person)).toBeVisible();
     await checkScreen(page);
@@ -56,7 +56,12 @@ test.describe("the first page", () => {
     await open(page, "/");
 
     await expect(button(page, text("sign_out.button"))).toBeEnabled();
-    await expect(page.getByRole("main").getByRole("paragraph")).toHaveCount(0);
+    await expect(page.getByRole("banner").getByRole("paragraph")).toHaveCount(
+      0,
+    );
+    await expect(
+      page.getByText(text("frame.person", { name: "" }).trim()),
+    ).toHaveCount(0);
     expect(await markup(page)).not.toContain("undefined");
     await checkScreen(page);
   });
@@ -260,7 +265,7 @@ test.describe("the ledger", () => {
     await api.acceptConnections();
     await link(page, text("action.try_again")).click();
     await expect(greeting(page, person)).toBeVisible();
-    await expect(page).toHaveTitle(text("app.name"));
+    await shows(page, text("assets.title"));
   });
 
   for (const reason of ["access_denied", "account_disabled"] as const)

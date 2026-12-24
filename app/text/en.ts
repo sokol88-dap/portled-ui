@@ -54,7 +54,52 @@ export const en = {
   "signed_out.incomplete_help":
     "What you typed and didn't save is gone from this browser. Until Keycloak's own session ends, this browser may get in again without a password. Try again to end that one too.",
 
-  "home.greeting": "Hello, {name}",
+  "frame.screens": "Screens",
+  "frame.person": "Signed in as {name}",
+  "view.date": "Date",
+  "view.currency": "Currency",
+  "view.no_currency": "None",
+  "view.apply": "Apply",
+  "view.already":
+    "Where you are it is already {local}. This shows {today}, today in UTC.",
+  "view.still":
+    "Where you are it is still {local}. This shows {today}, today in UTC.",
+  "view.show_day": "Show {day}",
+  "amounts.hide": "Hide amounts",
+  "amounts.show": "Show amounts",
+
+  "assets.title": "Assets",
+  "assets.caption": "What you hold on {day}",
+  "assets.place": "Where",
+  "assets.quantity": "Held",
+  "assets.tied_up": "Tied up",
+  "assets.known": "How it is known",
+  "assets.no_value":
+    "This list says how much you hold. What it is worth isn't shown yet.",
+  "assets.no_day":
+    "The address names a day that the calendar doesn't have, so no amounts are shown. Choose a date.",
+  "assets.empty": "Nothing is recorded yet.",
+  "assets.empty_day": "The ledger knows of nothing that you held on {day}.",
+
+  "holding.account": "{institution}, {account}",
+  "holding.account_unnamed": "An account whose name isn't known",
+  "holding.institution_unnamed": "An institution whose name isn't known",
+  "holding.asset_unnamed": "of an asset whose name isn't known",
+  "holding.transit": "From {from} to {to}, sent on {day}",
+  "holding.unknown": "Not known how much {unit}",
+  "holding.parts_unknown": "Not known",
+  "holding.free": "Nothing",
+  "holding.blocked": "{amount} blocked",
+  "holding.restricted": "{amount} restricted by the terms of the account",
+  "holding.pension": "{amount} restricted as pension savings",
+  "holding.in_transit": "{amount} on its way",
+
+  "known.statement": "From the statement of {day}",
+  "known.older_statement": "From an older statement, of {day}",
+  "known.calculated": "Only calculated",
+  "known.unanchored": "Calculated, and the starting balance isn't known",
+  "known.not_yet": "Not known: there is no balance to start from by this day",
+  "known.unclear": "It isn't clear how well this is known",
 
   "ledger.unreachable": "The ledger can't be reached",
   "ledger.unreachable_help":

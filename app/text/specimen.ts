@@ -83,6 +83,8 @@ export const specimen = {
   "amounts.day": "A day",
   "amounts.moment": "A moment",
 
+  "known.heading": "How well a number is known",
+
   "document.heading": "Text of a document",
 } as const;
 

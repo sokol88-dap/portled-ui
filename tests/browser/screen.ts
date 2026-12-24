@@ -30,11 +30,16 @@ export function listen(page: Page): void {
  */
 export async function open(page: Page, path: string): Promise<Response | null> {
   const response = await page.goto(path);
+  await untilHydrated(page);
+  return response;
+}
+
+/** For a page that a test opened in another way, such as with the back button. */
+export async function untilHydrated(page: Page): Promise<void> {
   // `hydrateRoot` leaves this mark on what it was given. No event and no public property says the same.
   await page.waitForFunction(() =>
     Object.keys(document).some((key) => key.startsWith("__reactContainer$")),
   );
-  return response;
 }
 
 /**

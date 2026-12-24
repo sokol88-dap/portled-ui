@@ -129,6 +129,19 @@ export default defineConfig(
           allowRegExp: false,
         },
       ],
+      // React Router's `data` is made to be thrown: its status and content reach the error page, and an Error's don't.
+      "@typescript-eslint/only-throw-error": [
+        "error",
+        {
+          allow: [
+            {
+              from: "package",
+              name: "DataWithResponseInit",
+              package: "react-router",
+            },
+          ],
+        },
+      ],
       // The runner waits for its tests itself.
       "@typescript-eslint/no-floating-promises": [
         "error",

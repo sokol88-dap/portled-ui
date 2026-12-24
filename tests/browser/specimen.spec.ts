@@ -167,6 +167,21 @@ test("with amounts hidden none is in the page, its attributes or its title", asy
   await expect(page.getByText("31 Oct 2026").first()).toBeVisible();
 });
 
+test("each state of how well a number is known has words, also one that a newer ledger brings", async ({
+  page,
+}) => {
+  await open(page, "/specimen");
+  const states = page.getByRole("main").getByRole("listitem");
+  await expect(states).toHaveText([
+    text("known.statement", { day: "31 Oct 2026" }),
+    text("known.calculated"),
+    text("known.older_statement", { day: "30 Sep 2026" }),
+    text("known.unanchored"),
+    text("known.not_yet"),
+    text("known.unclear"),
+  ]);
+});
+
 test("a word of 4,000 letters and an empty text have their place", async ({
   page,
 }) => {
@@ -311,7 +326,7 @@ test("after a navigation the focus is on the heading", async ({
   ).toBeFocused();
 
   await page.getByRole("link", { name: caption("buttons.link") }).click();
-  await expect(heading(page)).toHaveText(text("app.name"));
+  await expect(heading(page)).toHaveText(text("assets.title"));
   await expect(heading(page)).toBeFocused();
 });
 
@@ -338,8 +353,10 @@ test("a page that fails in the browser has the title of the error page, and give
   await failing.click();
   await expect(page).toHaveTitle(failed);
   await page.getByRole("link", { name: text("error.start") }).click();
-  await expect(heading(page)).toHaveText(text("app.name"));
-  await expect(page).toHaveTitle(text("app.name"));
+  await expect(heading(page)).toHaveText(text("assets.title"));
+  await expect(page).toHaveTitle(
+    text("page.title", { page: text("assets.title") }),
+  );
 });
 
 test("a second failure in a row has a time of its own", async ({ page }) => {

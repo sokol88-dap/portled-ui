@@ -286,7 +286,7 @@ The skills are complete already: they came with the design. This step proves the
 - An empty portfolio says that nothing is recorded yet.
 - `portfolio()` in `tests/support/`, the [made-up portfolio](testing.md#portled-api) that all later tests start from.
 
-**Files.** `app/routes/signed-in.tsx`, `app/routes/home.tsx`, `app/routes/preferences.amounts.tsx`, `app/view/*`, `app/components/Frame.tsx`, `app/components/HowKnown.tsx`, `app/.server/api/portfolio.ts`, `app/.server/api/catalog.ts`, `tests/support/portfolio.ts`, `tests/browser/home.spec.ts`, `tests/browser/frame.spec.ts`
+**Files.** `app/routes/signed-in.tsx`, `app/routes/home.tsx`, `app/routes/preferences.amounts.tsx`, `app/view/*`, `app/components/frame.tsx`, `app/components/how-known.tsx`, `app/.server/api/portfolio.ts`, `app/.server/api/catalog.ts`, `app/.server/screens/assets.ts`, `app/.server/screens/frame.ts`, `tests/support/portfolio.ts`, `tests/browser/home.spec.ts`, `tests/browser/frame.spec.ts`, `tests/server/amounts.test.ts`, `tests/unit/view.test.ts`
 
 **Tests to write first.** `frame.spec.ts`: date and currency survive a link, a reload and the back button; `on=2026-02-30` is refused beside the control and shows no amount; with the browser in `Asia/Tokyo` at 02:00 the hint offers the local day; hidden amounts are absent from the HTML that the server sends, before any script runs. `home.spec.ts`: each state of `<HowKnown>`, `null` as words, a transfer on its way, the API unreachable and back again.
 
@@ -332,7 +332,7 @@ The skills are complete already: they came with the design. This step proves the
 - **Holdings of nothing** are in the list for ever. They are folded away under "Show empty ones", except where the statement says something else than zero. Their `group_key` may be missing from `groups`, because the API counts nothing there: such a group is shown without a total.
 - An unknown value or total is words, never zero.
 
-**Files.** `app/routes/home.tsx`, `app/.server/screens/assets.ts`, `app/.server/api/portfolio.ts`, `app/.server/api/catalog.ts`, `app/.server/api/reference.ts`, `app/components/HowKnown.tsx`, `app/components/Amount.tsx`, `app/components/Frame.tsx`, `tests/browser/assets.spec.ts`, `tests/unit/reference-lists.test.ts`, `tests/e2e/first-path.spec.ts`
+**Files.** `app/routes/home.tsx`, `app/.server/screens/assets.ts`, `app/.server/api/portfolio.ts`, `app/.server/api/catalog.ts`, `app/.server/api/reference.ts`, `app/components/how-known.tsx`, `app/components/amount.tsx`, `app/components/frame.tsx`, `tests/browser/assets.spec.ts`, `tests/unit/reference-lists.test.ts`, `tests/e2e/first-path.spec.ts`
 
 **Tests to write first.** `assets.spec.ts` with the portfolio of the approved screens: all four groupings; the partial total and its reason; a quote that is 49 days old; an old pension statement; a statement that differs; a holding without a starting balance; a blocked share; units on their way; three values that add up to a cent less than the total; a holding of nothing with a group of its own, and one that a statement contradicts; a currency with 0, with 3 and with no stated minor units; a deposit that is locked on the chosen date and wasn't before; the total and a group lead to their holdings; no portfolio at all. The stand-in got no call for the balances or the positions. `reference-lists.test.ts` (unit), with a clock and a source that counts: ten questions at once ask the API once; after a day it is asked again; a failed answer isn't kept.
 

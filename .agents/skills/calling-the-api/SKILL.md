@@ -24,6 +24,7 @@ There is no function that takes a path, and nothing in this repository names `/i
 - Tell three failures apart: Keycloak refused (the session ends), no connection was made (keep everything), the answer was lost (the refresh token is spent, the access token still works).
 - **A renewal counts as not sent only if no connection to the token endpoint was made**, which the socket's event `connect` tells. Never decide it by an error's code. A failure to fetch the keys comes after the refresh token was used.
 - Keycloak is called with `node:http` on a new connection each time ([why](../../../docs/architecture.md#two-addresses-of-keycloak)). Never with `fetch` or a pool.
+- A loader or an action never handles `SessionEnded`. The `api` of the caller, which the middleware of the layout makes, ends the session and leads to sign in.
 - Repeat a request after `401` once, with a renewed token. Never an upload: its body is gone.
 - **Before the browser is sent to Keycloak, ask whether Keycloak answers**, with two seconds, for signing in and for signing out. A configuration found earlier proves nothing.
 - Signing out: delete the session, revoke the refresh token with `tokenRevocation`, then the end-session endpoint. Never an `id_token_hint`.

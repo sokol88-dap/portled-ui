@@ -1,4 +1,4 @@
-// The cookies of signing in, as in docs/architecture.md, "Cookies". They hold random values and nothing else.
+// The cookies, as in docs/architecture.md, "Cookies". Those of signing in hold random values and nothing else.
 
 import { randomBytes } from "node:crypto";
 
@@ -9,6 +9,7 @@ const OURS = { httpOnly: true, sameSite: "lax" } as const;
 
 /** In seconds. */
 export const SIGN_IN_LASTS = 600;
+const A_YEAR = 365 * 24 * 60 * 60;
 
 export const sessionCookie = createCookie("portled_ui_session", {
   ...OURS,
@@ -24,6 +25,20 @@ export function signInCookie(state: string): Cookie {
     path: "/auth/callback",
     maxAge: SIGN_IN_LASTS,
   });
+}
+
+/** `hidden` while amounts are hidden. It says nothing about the person, and outlives the session. */
+export const amountsCookie = createCookie("portled_ui_amounts", {
+  ...OURS,
+  path: "/",
+  maxAge: A_YEAR,
+});
+
+export async function amountsAreHidden(request: Request): Promise<boolean> {
+  const value: unknown = await amountsCookie.parse(
+    request.headers.get("Cookie"),
+  );
+  return value === "hidden";
 }
 
 /** 256 bits that nobody can guess, as 43 letters. */

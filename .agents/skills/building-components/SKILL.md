@@ -17,6 +17,8 @@ Look into `app/components/` first, and at all of it with `npm run specimen` ([th
 - A screen is one `<Page>`. It has the `<main>` and the `<h1>`, and takes the focus to the `<h1>` after a navigation. The headings below it are in order.
 - What changes without a navigation, such as a saved message or a new state of an import, is in a live region that was on the page before. So `<Message>` always stands there, and only its children come and go: `<Message tone="note">{saved && …}</Message>`, never `{saved && <Message>…}`.
 - A native `<dialog>` closes on Escape by itself, before React hears of it. `<Dialog>` keeps `open` and the element together, so don't call `showModal()` elsewhere.
+- `<Button>` and `<LinkButton>` are flex boxes, which drop the space between a word and a component. Put a sentence with a component in it into one `<span>`.
+- On a phone the navigation of `<Frame>` is fixed at the bottom, and `frame.module.css` leaves room for it with `scroll-padding-bottom`. Nothing else may be fixed or sticky there without that.
 - Every focusable element shows its focus. `base.css` does it: never `outline: none`. Targets are at least 24 px, and 44 px on a narrow screen.
 
 ## Styles
@@ -30,7 +32,9 @@ Look into `app/components/` first, and at all of it with `npm run specimen` ([th
 
 ## Amounts and dates
 
+- A date field reports a change for each part that is typed. Act on a button or on Enter, never on its change.
 - Every amount is an `<Amount>`, every date a `<BusinessDate>`, every moment a `<Timestamp>`. Never a bare `{position.quantity}`. Otherwise it isn't formatted, and stays visible while amounts are hidden. Only market prices and rates [stay visible](../../../docs/architecture.md#hidden-amounts) then: they say nothing about the person.
+- The API states no unit. For a currency it is `fiat_code`, and for any other asset its name: `600 Example Co`. Never "shares", which the ledger doesn't say.
 - Minor units and the names of currencies and countries come from the API's lists. Never from `Intl` or a table of our own. Without minor units nothing is padded.
 - Never put an amount into a page title, an `aria-label`, a `title` attribute or a `data-` attribute.
 - **Say how well a number is known**, with `<HowKnown>`, wherever a holding is shown: matched by the statement of a day, only calculated, from an older statement, starting balance not known, or not known. An unknown quantity is words, never `0` or a dash.
@@ -51,9 +55,10 @@ Look into `app/components/` first, and at all of it with `npm run specimen` ([th
 
 - Render it as a child, `{excerpt}`, inside `<DocumentText>`, which keeps line breaks, wraps a long word, has words for an empty text, and is covered while amounts are hidden.
 - Never make a link, an attribute that is an address, a CSS value or a class name from it.
-- It can be long, empty, or one word of 4,000 letters. It must wrap. The `break-word` of `base.css` is enough in a plain block. It makes no box narrower whose width comes from its text: a column of a grid needs `minmax(0, 1fr)`, and a cell of a table, a flex item, a `<legend>` and a button need `overflow-wrap: anywhere`. So show `specimen.long_name` in each text of a new component. `checkScreen` looks at 1280 px and 360 px only, so try the widths between.
+- It can be long, empty, or one word of 4,000 letters. It must wrap. The `break-word` of `base.css` is enough in a plain block. It makes no box narrower whose width comes from its text: a column of a grid needs `minmax(0, 1fr)`, and a cell of a table, a flex item, a `<legend>` and a button need `overflow-wrap: anywhere`. `<Table>` gives it to its cells of text and not to a column with `number: true`, so a name in such a column, also in words that stand there instead of a number, needs an element of its own with it. So show `specimen.long_name` in each text of a new component. `checkScreen` looks at 1280 px and 360 px only, so try the widths between.
 
 ## Server and browser render the same
 
-- Nothing that differs between the two in the first rendering: no `Date.now()`, no `Math.random()`, no `window`, no local time zone, no locale of the browser. What the browser alone knows waits for `useHydrated()` of `app/components/hydrated.ts`, as in `<Timestamp>`. An effect that sets a state for it is refused by the linter.
+- Nothing that differs between the two in the first rendering: no `Date.now()`, no `Math.random()`, no `window`, no local time zone, no locale of the browser. What the browser alone knows, such as `todayHere()`, waits for `useHydrated()` of `app/components/hydrated.ts`, as in `<Timestamp>`. An effect that sets a state for it is refused by the linter.
+- **A form that works before hydration has uncontrolled fields**, with `defaultValue`, and is read with `FormData`. React doesn't hear of what was chosen before it had the page, or of what the browser brings back with the page, and a `value` from its state would replace it.
 - React's console error about hydration fails the browser tests. Find the cause. `suppressHydrationWarning` isn't one.

@@ -7,6 +7,7 @@ export default defineConfig({
   retries: 0,
   forbidOnly: true,
   reporter: "list",
-  use: { trace: "retain-on-failure" },
+  // Without a zone of its own a browser has the machine's, and east of Greenwich the frame has a hint in the morning.
+  use: { trace: "retain-on-failure", timezoneId: "UTC" },
   projects: [{ name: "chromium", use: devices["Desktop Chrome"] }],
 });

@@ -91,7 +91,7 @@ const signOut = (visitor: Visitor) =>
 
 function greets(visit: Visit, { name }: Person): void {
   expect(visit.status).toBe(200);
-  expect(visit.body).toContain(text("home.greeting", { name: name ?? "" }));
+  expect(visit.body).toContain(text("frame.person", { name: name ?? "" }));
 }
 
 function goesToSignIn(visit: Visit): void {
@@ -238,7 +238,17 @@ test("a token that the ledger refuses is renewed once, and the request succeeds"
   api.refusesToken(lastAccessToken());
 
   greets(await visitor.open("/"), person);
-  expect(api.requests(person.subject)).toHaveLength(2);
+  const asked = api.requests(person.subject).map(({ call }) => call);
+  expect(asked.slice(0, 2)).toEqual(["GET /auth/me", "GET /auth/me"]);
+  // The page has the new token from the start, so each of its calls was made once.
+  expect(asked.slice(2).sort()).toEqual([
+    "GET /accounts",
+    "GET /assets",
+    "GET /assets",
+    "GET /institutions",
+    "GET /positions",
+    "GET /settings",
+  ]);
   expect(keycloak.renewals(person)).toBe(1);
 });
 
@@ -368,10 +378,10 @@ describe("a refresh token isn't sent again", () => {
       expect(
         lines.filter(({ event }) => event === "error.unhandled"),
       ).toHaveLength(errors);
-      // The first two are those of the sign-in.
+      // The first three are those of the sign-in: the callback, the page, and the calls of the page.
       expect(
         lines.filter(({ event }) => event === "session.renewed"),
-      ).toMatchObject([{ why: null }, { why: null }, { why }]);
+      ).toMatchObject([{ why: null }, { why: null }, { why: null }, { why }]);
     });
 });
 

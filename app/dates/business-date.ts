@@ -52,9 +52,19 @@ export function dayBefore(date: BusinessDate): BusinessDate {
   return dayOf(startOf(date) - DAY);
 }
 
-/** The API's today. Call it on the server only, and pass the day down: the browser may render a moment later. */
+/**
+ * The API's today. What is rendered gets it from the server, which passes the day down: the browser may render a moment
+ * later. In the browser only an event may ask, whether the day that was passed down is over.
+ */
 export function todayInUtc(): BusinessDate {
   return dayOf(Date.now());
+}
+
+/** The day on the calendar of this machine. Call it in the browser only, once the page is hydrated: the server's is another one. */
+export function todayHere(): BusinessDate {
+  const now = new Date();
+  // Its parts in the local zone, set down as if they were in UTC.
+  return dayOf(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
 }
 
 /** The moment at which the day begins in UTC. */
