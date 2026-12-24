@@ -1,0 +1,373 @@
+# Architecture
+
+How portled-ui is built: its parts, where code goes, what a request passes through, and what happens when something fails. What the service owns and what it must never do is in the [system architecture](https://github.com/sokol88-dap/portled-platform/blob/main/docs/system/architecture.md), and how it talks to its neighbours in the [contracts](https://github.com/sokol88-dap/portled-platform/blob/main/docs/system/contracts.md).
+
+## Components
+
+```mermaid
+flowchart LR
+    subgraph Browser
+        P["Pages<br/>React, hydrated"]
+        D[("sessionStorage<br/>typed text, not yet saved")]
+        P --- D
+    end
+    subgraph Server["portled-ui server: one Node.js process"]
+        G["Gate<br/>Host, Origin, headers, access log"]
+        R["React Router<br/>middleware, loaders, actions, rendering"]
+        S["Sessions<br/>tokens, in memory"]
+        A["API client<br/>timeouts, renewal, refusals"]
+        G --> R --> A
+        A --- S
+    end
+    P -->|"cookie, same origin"| G
+    A -->|"Bearer token"| API["portled-api /api/v1"]
+    S -->|"code, refresh"| K["Keycloak"]
+    Browser -->|"sign-in and sign-out pages"| K
+```
+
+- **One process** serves the pages, their data and the assets. It holds the sessions, so there is exactly one instance ([system ADR-0002](https://github.com/sokol88-dap/portled-platform/blob/main/docs/system/decisions/0002-portled-ui-is-a-backend-for-frontend.md)).
+- **No database, no files, no cache** of financial data between requests. The one thing kept in memory beside the sessions is the API's lists of currencies and countries, for a day, as the API allows. They are the same for everyone and say nothing about anyone.
+- **The browser** gets rendered pages and the data that those pages show. It never gets a token, or an address of portled-api.
+
+## Source layout
+
+A directory exists only once a step puts code in it.
+
+| Path | Holds | May import |
+|---|---|---|
+| `server.ts` | The entry point. In production it loads the build and listens. In development it runs Vite in middleware mode. | `node:*`, `express`, and `vite` in development |
+| `server/app.ts` | The Express application: the [gate](#the-gate), readiness, then React Router. Vite's SSR input, so the whole server is one bundle with one session store. | `app/.server`, `app/context.ts` |
+| `app/root.tsx` | The document. Nothing about a person: it is rendered for a `404` too, where no middleware runs. | `components`, `text`, `amounts` |
+| `app/routes.ts` | Every route, written out. | — |
+| `app/entry.server.tsx`, `app/entry.client.tsx` | Rendering with the nonce, and hydration. | |
+| `app/context.ts` | The React Router contexts: the nonce, the request ID, the [caller](#the-caller). | types |
+| `app/routes/` | Route modules: `loader`, `action`, `middleware`, `meta` and the screen. Thin. | everything below |
+| `app/components/` | Components that several screens use, each with its CSS Module, `<Amount>` and `<BusinessDate>` among them. | `text`, `amounts`, `dates`, `view` |
+| `app/text/` | `en.ts`, the catalog of all text, and what reads it. | nothing of the app |
+| `app/amounts/`, `app/dates/` | Decimal strings and business dates: their types and format, and whether amounts are hidden ([ADR-0005](decisions/0005-amounts-and-dates-are-strings.md)). | `text` |
+| `app/view/` | The chosen date and currency: reading them from the address, `ViewLink`, `viewPath`. | `dates`, `text` |
+| `app/forms/` | What every form shares: fields, refusals, drafts, the key ([ADR-0008](decisions/0008-forms-keep-their-key-and-their-text.md)). Also the forms of one kind of operation, and the button to sign out, because it clears the drafts. | `text`, `amounts`, `dates`, `view`, `components` |
+| `app/pdf/` | The PDF page ([ADR-0009](decisions/0009-pdf-pages-on-a-canvas.md)). The only place that turns a string into a number to draw with. | `components` |
+| `app/contract/api.ts` | Types generated from the contract file ([ADR-0002](decisions/0002-types-from-the-contract-by-our-own-script.md)). Never edited. | nothing |
+| `app/.server/` | Everything that must not reach the browser. The build fails when browser code imports it. | `node:*`, libraries, `contract` |
+| `app/.server/config.ts`, `log.ts` | [Configuration](#configuration) and [logs](#logs). | |
+| `app/.server/http/` | The parts of the gate. | |
+| `app/.server/identity/` | Keycloak, the sessions, the sign-ins under way, the cookies. The only code that sees a token. | `openid-client` |
+| `app/.server/api/` | The API client: one transport, and typed functions per resource. | `undici`, `identity` |
+| `app/.server/screens/` | What one screen needs when that takes several calls, put together. | `api` |
+| `scripts/` | `checks`, the type generator, `check-skills.ts`, `e2e`, the demo portfolio. TypeScript files are run by Node.js directly. | |
+| `tests/` | [testing.md](testing.md) | |
+| `deploy/docker/` | Dockerfile, Compose project, health check. | |
+
+**Dependencies point down.** A component never imports a route or a form. Types from `app/contract/api.ts` may be imported anywhere. `text`, `amounts` and `dates` know nothing about the API. Only `app/.server/api/` uses `undici`, and only `app/.server/identity/` uses `openid-client`. `scripts/load-demo.ts` is the one exception: it signs in for itself and is no part of the server. `tests/unit/architecture.test.ts` checks these rules on the import statements.
+
+**The build proves what the browser gets.** React Router fails the build when a `.server` module lands in the browser's bundle. A test then searches the built browser files for `/api/v1`, `Bearer`, `client_secret`, `PORTLED_UI_` and `openid-client`, and fails on a hit.
+
+## The path of a request
+
+### The gate
+
+`server/app.ts` runs these for **every** request, assets and unknown paths included, in this order:
+
+1. **Request ID.** A new UUID for each request, in every log line about it. A value sent by a client is ignored.
+2. **Response headers** ([below](#response-headers)), set first, so that a refusal carries them too.
+3. **Host.** A `Host` other than the public URL's gets `400`. `X-Forwarded-*` is never read.
+4. **Origin.** A request that isn't `GET` or `HEAD` must carry an `Origin` equal to the public URL, or it gets `403`. A missing one, `null`, and another port are refused. `allowedActionOrigins` of React Router checks UI routes only, so it can't replace this.
+5. **`GET /health/ready`** answers `200 {"status":"ready"}`. It depends on no other service.
+6. **Assets** from `build/client`. Files under `/assets/` have a hash in their name and are cached for a year.
+7. **React Router**, with a `RouterContextProvider` that holds the nonce and the request ID.
+
+### In React Router
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant M as signed-in middleware
+    participant L as loader or action
+    participant C as API client
+    participant S as session
+    participant A as portled-api
+    B->>M: GET /?on=2026-10-31 (cookie)
+    M->>S: find the session
+    alt none
+        M-->>B: to /auth/sign-in?return_to=…
+    else found
+        M->>L: context holds the caller
+        L->>C: caller.api.portfolioSummary(…)
+        C->>S: an access token with a minute left
+        S-->>C: token, renewed if needed
+        C->>A: GET /api/v1/portfolio/summary
+        A-->>C: 200
+        C-->>L: typed answer
+        L-->>B: page, or data for the page
+    end
+```
+
+- **One layout route, `app/routes/signed-in.tsx`, is the parent of every route that needs a person.** Its `middleware` finds the session. It also has a `loader`, because React Router runs server middleware on a navigation in the browser only when some loader is called. The routes outside it are few and named in a test: signing in, the callback, signing out and the signed-out page.
+- A `404` and a `405` run no middleware. So `root.tsx` and its error page show nothing that belongs to a person.
+- `request.url` holds React Router's own details, such as `.data`. Loaders and actions read the `url` argument instead.
+
+### The caller
+
+A loader gets `context.get(callerContext)`, a `Caller`:
+
+| Field | What it is |
+|---|---|
+| `api` | One typed function for each call, bound to this session: `api.portfolioSummary({asOf, currency, groupBy, holdings})`. There is no function that takes a path. |
+| `person` | The `id` that `GET /auth/me` gave, and the name from the ID token. The token also holds the email address and the user name, which nobody reads, keeps or logs. |
+
+It has no token, and nothing on it can return one.
+
+### What a page may ask for
+
+- Loaders run in parallel, and those of one screen ask in parallel too, with `Promise.all`.
+- A loader returns what the screen shows, and not whole API answers: it is all written into the page.
+- **What has to fit together comes from one answer**, because a change may lie between two. A total, its groups and its holdings, each with its latest statement and the difference, are one answer of the summary. So figures that have to agree never come from two answers. What doesn't have to agree may stand together: names from the catalog, and the opening balances among the operations of an account, because each of those rows is right by itself. If no call gives what a screen has to show as one, that is a request to portled-api.
+
+## Sessions
+
+`app/.server/identity/` implements [system ADR-0002](https://github.com/sokol88-dap/portled-platform/blob/main/docs/system/decisions/0002-portled-ui-is-a-backend-for-frontend.md).
+
+### Two addresses of Keycloak
+
+The issuer, `PORTLED_UI_OIDC__ISSUER`, is the public address. The server reaches Keycloak at `PORTLED_UI_OIDC__BACKCHANNEL_URL`. In the discovery document that Keycloak serves there, `issuer`, the authorization endpoint, the end-session endpoint **and the revocation endpoint** are at the public address, and the token endpoint and the keys at the address that was asked. The browser uses the authorization and the end-session endpoint. The server uses the other three, so it reaches the revocation endpoint only through the mapping below.
+
+`openid-client` checks that the discovered issuer equals the URL that `discovery()` was given, but only when that is the issuer itself. A URL with `/.well-known/` in it turns the check off. So:
+- `discovery()` gets the **public issuer**, and a `customFetch` that sends a request for the issuer's origin to the back-channel address and leaves every other URL alone.
+- `enableNonRepudiationChecks` is passed. By default `openid-client` doesn't check the signature of an ID token that comes straight from the token endpoint, because TLS proves where it is from. Here there is no TLS, so the signature is checked against Keycloak's keys.
+- `allowInsecureRequests` is passed, because everything is plain HTTP on one PC in this release ([Loopback only](#loopback-only)).
+- `timeout` is 5 seconds, and 2 for the two questions that a person waits for before the browser is sent to Keycloak. The configuration is kept for renewals and read again at each sign-in.
+
+### Signing in
+
+1. `GET /auth/sign-in?return_to=<path>` makes a sign-in: `state`, `nonce`, PKCE verifier and `return_to`, kept in memory for ten minutes. A cookie, `portled_ui_signin`, ties it to this browser. Two tabs can sign in at once, because each `state` is a sign-in of its own. **Before the browser is sent away, the server asks Keycloak for its discovery document, every time**, with two seconds to answer. A configuration found earlier says nothing about now. Without an answer the page says that signing in isn't possible now, and offers to try again.
+2. Keycloak sends the browser to `GET /auth/callback`. The server exchanges the code, and `openid-client` checks the state, the nonce, the issuer, and the ID token with its signature.
+3. `GET /api/v1/auth/me` creates the person's local user on the first visit. `401` here is a mistake in the configuration: the page says that the ledger doesn't accept the sign-in. Sending the browser to sign in again would go round for ever. `403` leads to the page about missing access. If the API can't be reached, the session is made all the same, and the question is asked again on the next page.
+4. The session gets a new random ID of 256 bits. The browser is sent to `return_to`.
+
+`return_to` is a path of this site: it starts with one `/`, and not with `//` or `/\`, and is resolved against the public URL to prove that the origin stays the same. Anything else becomes `/`.
+
+After a restart in the middle of a sign-in, the callback finds nothing. It starts a new sign-in, once.
+
+### Renewing
+
+An access token with less than 60 seconds left is renewed before it is used. A session has at most one renewal under way, and everyone who needs a token waits for it.
+
+| Outcome | What happens to the session |
+|---|---|
+| New tokens | Both are replaced. The session's end moves to the new `refresh_expires_in`. |
+| `400 invalid_grant` | It ends. Keycloak has refused. |
+| No connection was made | It is kept, with its refresh token. The next request may try again, at most once in five seconds. |
+| The connection was lost or timed out after the request was sent, or a `5xx` | The refresh token may have been used, so it is never sent again. The session goes on until its access token expires, and then ends. |
+| Any other refusal, such as `invalid_client` | The same, with an error in the log for the operator. |
+
+While Keycloak can't be reached and the access token has expired, a page says that signing in isn't possible now. The session stays, because Keycloak may be back in a minute.
+
+**After a `401` from the API** the token is renewed once, whatever its age, and the request is repeated: the API refused it before it did anything. A second `401` ends the session.
+
+### Ending
+
+- **Expiry.** A session is dropped when its refresh token has expired. A sweep runs every minute.
+- **Signing out** is a `POST` to `/auth/sign-out`. It does three things, in this order:
+  1. It deletes the session here. That holds whatever follows.
+  2. The server revokes the refresh token, with `tokenRevocation` of `openid-client`. If a renewal is under way, it waits for it and revokes the new token. If no other application shares Keycloak's session, this ends it.
+  3. It sends the browser to the end-session endpoint with `client_id` and `post_logout_redirect_uri`, which leads back to `/signed-out`. It never sends an `id_token_hint`, because that would hand the ID token to the browser. Keycloak asks a question only if another application still shares the session of this browser. That is portled-api's documentation page after a sign-in there, or `portled-cli` after its device code was approved in this browser.
+- **Step 2 also shows whether Keycloak is there.** It gets two seconds in all. Any answer, a refusal too, leads on to step 3. Without one the browser isn't sent to a dead address but to `/signed-out`, which says that the person is signed out here, that Keycloak couldn't be told, and that this browser may get in again without a password until Keycloak's own session ends. It offers to try again. Without a refresh token to revoke, as in that second try, the server asks for the discovery document instead.
+- **All drafts are removed when the button is pressed**, before the request leaves. The other tabs of this browser hear it through a `BroadcastChannel`: they remove theirs, write no more, and go to `/signed-out`, so nothing stays on the screen either. `/signed-out` removes the drafts of its tab once more. A browser can bring a closed tab back together with its `sessionStorage`, and no message reaches a closed tab. So signing out also writes its time to `localStorage`, the time and nothing else, and a draft that is older is removed instead of restored.
+- **A restart** ends every session. The next request goes through Keycloak and comes back, usually without a question.
+
+### Cookies
+
+| Cookie | Holds | Lifetime |
+|---|---|---|
+| `portled_ui_session` | The session ID | The browser's session |
+| `portled_ui_signin` | A random value that ties a sign-in to the browser | Ten minutes |
+| `portled_ui_amounts` | `hidden`, while amounts are hidden | One year |
+
+All are `HttpOnly`, `SameSite=Lax`, `Path=/`, without `Domain`. They can't be `Secure` over plain HTTP: not every browser keeps such a cookie on loopback.
+
+## Calls to portled-api
+
+`app/.server/api/` has one transport over `undici`, with the timeouts of the [contracts](https://github.com/sokol88-dap/portled-platform/blob/main/docs/system/contracts.md#failures).
+
+| Kind | Connect | In all | Repeated |
+|---|---|---|---|
+| Read | 2 s | 15 s | Once, after a failed connection |
+| Change | 2 s | 30 s, a commit 120 s | Never |
+| Upload | 2 s | 120 s | Never |
+| Download | 2 s | 30 s to the first byte, then 30 s without progress | Never |
+
+What a call can end in:
+
+| Result | When | A screen says |
+|---|---|---|
+| The answer | `2xx` | |
+| `ApiRefused`, for both | `4xx`, or `503` with a reason. Carries the status, `reason`, `fields` and the reason's details. | [Refusals](#refusals) |
+| `ApiUnreachable`, for a read | No connection, a lost one, a time limit, or any other `5xx`. The API answers `500` while PostgreSQL is down. | The ledger can't be reached |
+| `ApiUnreachable`, for a change | No connection was made. **Nothing was sent.** | The ledger can't be reached. Nothing was saved. |
+| `OutcomeUnknown`, for a change only | The request was sent and no answer came, or any `5xx` but a `503` with a reason. The API's `internal_server_error` says nothing about what was saved, so it counts here. | It isn't known whether this was saved. |
+| `SessionEnded` | A second `401`, or no token can be had | To sign-in |
+
+- **A change doesn't get `request.signal`.** The browser aborts a request when a person moves on, and passing that on would turn a cancelled navigation into an unknown outcome. Reads and downloads do get it.
+- **An unknown field** in an answer is ignored, and an unknown value, such as a new `stage`, is shown in general words ([system ADR-0004](https://github.com/sokol88-dap/portled-platform/blob/main/docs/system/decisions/0004-public-api-contract-file.md)). So a type from an answer is always open, `"queued" | "review" | (string & {})`, and each `switch` over one has a `default`.
+
+### Files
+
+- **An upload is passed on as it arrives.** The browser's form holds exactly the fields that `POST /imports` takes, and leaves out an optional one that is empty, because the API refuses an empty `account_id` or `language` and nobody changes the body on the way. The action hands `request.body` and its `Content-Type` on. It never calls `request.formData()`, which would hold the file in memory. What the API doesn't take, the `Idempotency-Key`, travels in the query of our own URL.
+- It can't be repeated after a `401`, so it asks for a token with at least 150 seconds left.
+- **Two limits.** The API measures the file: more than 25 MB (26,214,400 bytes) gets its `413 file_too_large`. This server can't tell the file from the form around it, so it counts the whole body and stops at 25 MB plus 64 KB with a `413` of its own. A file that is a little too large is refused by the API at its very end. One that is much too large is stopped here, where a refusal in the middle of the body could break the connection before the API's answer arrives. Both read the same to a person. An operator who raises `PORTLED_MAX_UPLOAD_BYTES` in portled-api has to change this constant too.
+- **A download** is a resource route that passes the API's stream on, with `Content-Disposition: attachment`, `Cache-Control: private, no-store` and `nosniff`. The PDF page reads the same route.
+
+## The contract
+
+`docs/contracts/portled-api-v1.json` is an unchanged copy of portled-api's file, from step 1.1 on. The types in `app/contract/api.ts` are generated from it, and the stand-in for tests checks against it.
+
+A step that needs an addition of portled-api copies the newer file first:
+
+1. Take the file from a commit on portled-api's `main` that has the step it waits for, and replace the copy byte for byte.
+2. Write that commit and `info.version` into `docs/contracts/README.md`.
+3. Run `npm run contract:generate`.
+4. Set `tests/e2e/portled-api.ref` to the same commit, from step 1.3.1 on.
+5. Read the diff of the contract. Only what is in it exists. If a name or a shape differs from what a document here says, the contract is right: correct the document.
+6. Add the texts for new reason codes. `npm run test:unit` names the missing ones.
+
+## Refusals
+
+The API's `reason` becomes words from the catalog, never its `message`.
+
+- **Beside the field.** A form field's `name` is the path of the API's field, such as `debit.amount` or `fees.0.quantity`. So `fields[].path` finds its field without a table. A path that no field on the screen has is shown at the top of the form, with the label of what it names. Nothing is dropped.
+- **At the top.** A reason without a field, with its details in words: the shortfall with its day, the operations that a change would break, the newer revision.
+- **As a page.** `403` says who to ask and offers signing out. `404` says "not found" and nothing more.
+- **Unknown codes** get a general sentence with the time, which finds the line in the log.
+
+What an action answers, `FormAnswer` in `app/forms/answer.ts`, has one of four states: `saved`, `refused`, `unreachable`, `unknown`. `saved` carries the address to go to ([Forms](#forms)). After `unknown`, a change without an `Idempotency-Key` reads the current state in the same action, and the answer says what it found.
+
+## Amounts and dates
+
+[ADR-0005](decisions/0005-amounts-and-dates-are-strings.md) has the reasons.
+
+- **`Decimal`** is a string type of its own. Only the generated types and `parseTyped` make one. There is no function that adds, compares by size or converts to a number. `isZero` and `isNegative` look at the characters.
+- **Shown** with groups of three digits, a point, a true minus sign, at least the currency's minor units where they are known, and every further digit that isn't zero. Values and totals that the API rounded are shown as sent. Rounded values may not add up to their total, and the screen says so where both are shown.
+- **Typed** amounts take digits, one point, and spaces between digits. Commas are taken as groups only when a point follows them, as in `1,300.50`. `1,300` could mean two things, so it is refused with a question.
+- **Minor units** come from the API's list of currencies, from step 2.1 on, and from nowhere else. Where they aren't known, or ISO 4217 states none, nothing is padded: `700 GEL`. `Intl` isn't asked, for names of countries and currencies either: the API's list and another one could differ.
+- **`BusinessDate`** is a string `YYYY-MM-DD`. It is never turned into a `Date` in a time zone.
+
+### Today
+
+The API's today is the current date in UTC, and so is the interface's. East of Greenwich a person's day begins earlier.
+- Without a chosen date, the screens show today in UTC, and forms start with it.
+- After hydration the browser compares its own calendar day with it. If they differ, a line at the date control says, for example, "Where you are it is already 25 Dec. This shows 24 Dec, today in UTC", with a button that chooses the local day.
+- No date field has a maximum. An entry dated after the chosen date is saved, and the message says that it isn't counted there yet, with a link to its day.
+- A timestamp, such as when a file was uploaded, is a moment and not a business date. It is rendered in UTC and changes to the browser's zone after hydration.
+
+### The chosen date and currency
+
+They live in the address, as `on=2026-10-31` and `in=USD`, on every screen that shows amounts. Links between those screens keep them. Without `on` the date is today, and stays today tomorrow. Without `in` the currency is the saved display currency. A date that no calendar has is refused beside the control, and no amounts are shown.
+
+### Hidden amounts
+
+- The cookie `portled_ui_amounts` keeps the choice, so the server's first rendering already follows it, also after a restart and before a sign-in.
+- While amounts are hidden, `<Amount>` renders dots and the words "amount hidden" for assistive technology. The amount is in no attribute and no title. Excerpts and PDF pages are covered too, because they hold amounts.
+- Market prices and rates stay visible: they say nothing about the person.
+- Page titles never contain an amount, hidden or not.
+- A form that starts with recorded amounts asks to show them before it opens. What a person types is visible to them.
+- It protects against someone who looks at the screen. The data of the page still holds the amounts, so it doesn't protect against someone who uses the browser.
+
+## Forms
+
+[ADR-0008](decisions/0008-forms-keep-their-key-and-their-text.md) has the reasons and the cases.
+
+- **One key for each opened form**, for what takes an `Idempotency-Key`. It is made when the form opens, and changes only after a success. If an answer was lost and the content has changed since, the API's `idempotency_key_reused` means that an earlier version was saved. The action then sends the marked versions again with the same key. The API repeats its stored answer and records nothing, and so the form learns what was saved.
+- **One submission at a time** for every form. A second click while one is under way does nothing. For what takes no key, this is the only protection against a double click, so it holds from the first event on and not only once the button has changed.
+- **What is typed is kept** in the tab's `sessionStorage`, under the person and the form's address, with the key. It is removed when the form is saved or discarded, and when the button to sign out is pressed in any tab. It is restored after a reload, a sign-in and a restart of the server, and the form says so. A file can't be kept: it has to be chosen again.
+- **A version counts as sent before the request leaves.** The form marks it in the draft first, and only a definite answer about that version clears the mark. So a reload in the middle of a save, or a restart of this server, leaves a mark behind. A form that opens with a mark settles it before it offers anything else: with a key it sends the newest marked version again, without one it looks up the current state.
+- **A save ends in the browser.** The action answers `saved` with the address to go to, and not with a redirect, because only the form can clear its draft. The shared `Form` removes the draft with its marks, and then goes there and replaces the form's entry in the history. So a reload or the back button sends nothing again. Actions of forms without a draft, such as signing out and hiding amounts, redirect.
+- **If the session is gone when Save is pressed**, the browser is sent to sign in. That is no answer about the version, so its mark stays, and the form does after the sign-in what it does with every mark. With a key it finishes the save by itself, and says so. Without one it shows the text and the current state, and waits for the person.
+- **Each form names the person it was opened by.** If another person has signed in since, the action refuses it.
+
+## Response headers
+
+| Header | Value |
+|---|---|
+| `Content-Security-Policy` | `default-src 'none'; script-src 'self' 'nonce-<random>'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; form-action 'self' <origin of the issuer>; frame-ancestors 'none'; base-uri 'none'` |
+| `Referrer-Policy` | `same-origin` |
+| `X-Content-Type-Options` | `nosniff` |
+| `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy` | `same-origin` |
+| `Cache-Control` | `no-store`, except for `/assets/` |
+
+- **`Referrer-Policy: no-referrer` would break every form.** With it a browser sends `Origin: null` when a page posts a form ([Fetch](https://fetch.spec.whatwg.org/#origin-header)), and the gate refuses that.
+- **`form-action` names Keycloak's origin**, because signing out is a form post that is redirected there, and Chromium applies the directive to the redirect.
+- **No inline styles.** `style-src 'self'` blocks a `style` attribute in rendered HTML, so the linter forbids the `style` prop. Vite's `build.assetsInlineLimit` is `0`, so no asset becomes a `data:` URL.
+- **The worker of pdf.js** gets the policy from its own response, so assets carry it too.
+- The nonce is new for each response, and is given to `ServerRouter` and to `renderToPipeableStream`.
+
+**The development server** has a policy that differs in two directives, because Vite puts styles into the page by script and tells it about changes over a WebSocket:
+
+| Directive | In development |
+|---|---|
+| `style-src` | `'self' 'unsafe-inline'` |
+| `connect-src` | `'self' ws://<host of the public URL>`. Vite's `server.ws.server` is our own HTTP server, so no other port is needed. |
+
+`app/.server/http/headers.ts` chooses it by `import.meta.env.DEV`, which Vite replaces with `false` in a build. So the looser policy isn't in the build at all, whatever the environment says. A test searches the built server for `unsafe-inline`, and another starts it with `NODE_ENV=development`. Everything else, scripts included, is as strict as in the shipped server.
+
+## Loopback only
+
+This release runs on one PC and is opened on that PC. `PORTLED_UI_PUBLIC_URL` is an `http://` loopback URL (`localhost`, `127.0.0.1` or `[::1]`), and so is the issuer. **Anything else stops the start**, `https` included: a server that looks ready for the network and isn't would be worse than one that refuses. `PORTLED_UI_API_URL` and the back-channel address are `http://` with a loopback host or a name of one label without a dot, such as `portled-api`, so tokens never leave the machine.
+
+The health check in the container calls `127.0.0.1` at `PORTLED_UI_LISTEN__PORT`, and sends the public URL's host as `Host`, so it passes the gate when the published port is another one.
+
+**What the design for hosting has to add**, when Portled is opened from another device: a public URL with `https`, `Strict-Transport-Security`, cookies that are `Secure` and named with the `__Host-` prefix as [system ADR-0002](https://github.com/sokol88-dap/portled-platform/blob/main/docs/system/decisions/0002-portled-ui-is-a-backend-for-frontend.md) says, TLS to portled-api and to Keycloak without `allowInsecureRequests`, and what a TLS proxy in front needs: which forwarded headers are trusted, and `allowedActionOrigins` of React Router, which otherwise compares an `https` origin with an `http` address. None of it is built or prepared now.
+
+## Configuration
+
+Read once at the start, in `app/.server/config.ts`. A missing or wrong value stops the start, and the message names the variable and never quotes its value. An empty value counts as not given.
+
+| Variable | Default | From step |
+|---|---|---|
+| `PORTLED_UI_PUBLIC_URL` | `http://127.0.0.1:3000`. No path, query or trailing slash. | 0.3 |
+| `PORTLED_UI_LISTEN__HOST` / `__PORT` | `127.0.0.1` / `3000`. The image sets the host to `0.0.0.0`. | 0.3 |
+| `PORTLED_UI_LOG_LEVEL` | `info`. Also `debug`, `warn`, `error`. | 0.3 |
+| `PORTLED_UI_API_URL` | None. In Compose `http://portled-api:8000`. | 1.1.1 |
+| `PORTLED_UI_OIDC__ISSUER` | None. In Compose `http://localhost:8080/realms/portled`. | 1.2 |
+| `PORTLED_UI_OIDC__BACKCHANNEL_URL` | The issuer's origin. In Compose `http://portled-keycloak:8080`. | 1.2 |
+| `PORTLED_UI_OIDC__CLIENT_SECRET` | None. Secret. | 1.2 |
+
+Two or more settings of one concern share a prefix, `PORTLED_UI_<GROUP>__<FIELD>`, as in portled-api. The client ID, `portled-ui`, is a constant.
+
+## Logs
+
+JSON, one object a line, on standard output: `time`, `level`, `event`, `request_id`, and fields of the event.
+
+| Event | Fields |
+|---|---|
+| `http.request` | `method`, `path` without the query, `status`, `duration_ms` |
+| `api.request` | `method`, `route` as the contract writes it, `status` or the failure, `duration_ms`, `reason` |
+| `session.started`, `session.renewed`, `session.ended` | `why`, for an end or a failed renewal |
+| `error.unhandled` | The error's class and stack frames, without its message, which may quote data |
+
+Never logged: an amount, a name, a file name, text a person or a document wrote, a token, a cookie, a header, a query string, a body. `log.ts` takes only the events of one type, `LogEvent`, so a new field is a change that a reviewer sees. `console` is forbidden by the linter. React Router's own logging is replaced by `handleError` and `onError` in `entry.server.tsx`.
+
+## Failure behaviour
+
+| What fails | What a person sees | How |
+|---|---|---|
+| portled-api can't be reached | The frame, "The ledger can't be reached", and Try again. Never an old figure. | `ApiUnreachable`, thrown by a loader, caught by the error page of the signed-in layout |
+| PostgreSQL is down | The same as above. A change says that its outcome isn't known. | The API's `500`, which counts as unreachable for a read |
+| It goes away while a form is open | The form as typed, and whether anything was sent | [Refusals](#refusals) |
+| A double click | One request | One submission at a time, in every form |
+| The same form sent again, or changed after a lost answer, where the API takes a key | One record. If an earlier version was saved, it is shown beside what was typed. | The key, and the versions marked in the draft |
+| A reload, or a restart of portled-ui, while a save is under way | The form opens with "Finding out whether this was saved", and then shows the saved record, or the form as typed | The mark in the draft. With a key the version is sent again, without one the current state is read. |
+| The answer to a change is lost | "It isn't known whether this was saved." With a key: send again. Without: what the ledger holds now. | `OutcomeUnknown` |
+| Keycloak is down | An open session goes on, five minutes at most. Then "Signing in isn't possible now". | [Renewing](#renewing) |
+| Signing in while Keycloak is down, also after it has worked before | "Signing in isn't possible now", and Try again. Never the browser's own error page. | [Signing in](#signing-in) |
+| Signing out while Keycloak is down | "You are signed out here. Keycloak couldn't be told", what that means, and Try again. The session and all drafts are gone. | [Ending](#ending) |
+| Signing out while another application shares Keycloak's session | Keycloak's question. Whatever the answer, the session here is over. | [Ending](#ending) |
+| portled-ui restarts | One redirect through Keycloak. A half-filled form comes back as it was. | [Forms](#forms) |
+| The session is gone when Save is pressed | One redirect through Keycloak. Then a form with a key finishes the save by itself and says so, and one without a key shows the text and the current state. | [Forms](#forms) |
+| The object store is down | Uploading and opening files say so. Everything else works. | `503 object_store_unavailable` |
+| The extractor is off | "Waiting to be read since 22 Dec." The interface can't know whether it runs, and doesn't guess. | `queued_at` |
+| A page's own error | The error page with the time. Nothing else on the page is lost to it. | An `ErrorBoundary` in the layout and in `root.tsx` |
+
+## Waiting for an import
+
+A list or a review with an import that is still being read asks again by itself, only while the tab is visible: after 5, 10, 20 and 40 seconds, then every minute. Ten minutes after the last click or key press it stops, says when it last looked, and offers to check again. A question renews the session, so without that end an open tab would keep one alive for ten hours.

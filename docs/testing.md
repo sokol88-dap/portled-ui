@@ -1,0 +1,114 @@
+# Testing
+
+What is tested where, what is real in each layer, and how to run it. The reasons are in [ADR-0007](decisions/0007-test-layers-and-stand-ins-over-http.md).
+
+## Layers
+
+| Layer | Directory | Runs | Real | Replaced |
+|---|---|---|---|---|
+| Unit | `tests/unit/` | Vitest, project `unit` | The function | The clock, where one is needed |
+| Server | `tests/server/` | Vitest, project `server` | The built server as its own process, HTTP, time limits. The API client alone is imported by its own test, which sets shorter limits. | portled-api and Keycloak, by [stand-ins](#stand-ins) |
+| Browser | `tests/browser/` | Playwright in Chromium | The built server, hydration, the content security policy, focus, layout | The same |
+| End to end | `tests/e2e/` | Playwright in Chromium | Everything: the image, portled-api at a pinned commit, Keycloak, PostgreSQL, the object store | The extractor, by portled-api's controlled one |
+
+**Which layer.** The lowest one that can fail for the right reason:
+
+| What you test | Layer |
+|---|---|
+| Format, parsing, the text catalog, dates, what a form does with an answer, the rules of the source layout | Unit |
+| Headers, cookies, redirects, who may ask what, renewing, time limits, streams, logs | Server |
+| What a person sees and does: a screen, a form with its refusals, the keyboard, 360 px, a draft after a reload | Browser |
+| That portled-api and Keycloak behave as the stand-ins do, for each journey once | End to end |
+
+A step adds its layer's harness when it is the first to need it: 0.2 unit, 0.3 server, 0.5.1 browser, 1.3.1 end to end.
+
+The check of the skills, `scripts/check-skills.ts`, has tests of its own in `tests/skills/`. They run with Node.js alone, `node --test tests/skills/*.test.ts`, because they are older than the toolchain.
+
+## Stand-ins
+
+They live in `tests/support/`, serve HTTP on a free port, and run in the test's process, so that a test can change what they do in the middle of a request. Each worker of Vitest and Playwright has a pair, with a server of its own that is started once.
+
+### portled-api
+
+`StandInApi`, from step 1.1.
+
+- `api.for(person).answers("GET /portfolio/summary", body)` sets an answer for one person's token, or a function of the request. The person is the `sub` of the token, which the stand-in reads without checking it. Before step 1.2 a test makes up such a token itself. `refuses(call, status, reason, details)` makes an error envelope.
+- **A call that the test didn't prepare fails the test**, and names it. So does an answer that breaks the contract, and so does a request: an unknown path or query parameter, a body that the schema refuses, a missing token.
+- The contract is `docs/contracts/portled-api-v1.json`, read by Ajv in its 2020-12 form.
+- `api.requests(person)` lists what came in: call, query, headers without the token, body. A test counts requests with it, or checks an `Idempotency-Key`.
+- Failures: `refuseConnections()`, `hangAfterRequest()`, `closeAfterRequest()`, `holdBody()`.
+- **It doesn't calculate.** If a test needs a balance after an entry, the test says what the balance is.
+- `tests/support/portfolio.ts`, from step 1.3, has one made-up portfolio that fits together: Bank A, Broker C and Broker D, Pension fund P, a wallet, with the amounts of the approved screens. Tests start from it and change what they are about. A step that uses more of the contract adds it there.
+
+### Keycloak
+
+`StandInKeycloak`, from step 1.2.
+
+- It answers discovery, authorization, token, keys and end-session. The authorization endpoint signs in the person that the test named, without a page.
+- As the real one with a dynamic back channel: `issuer`, the authorization, the end-session **and the revocation** endpoint name the public address, the token endpoint and the keys the address that was asked. Both addresses are free ports of `127.0.0.1`. **The public one serves only what a browser opens.** A call to any other path there, such as a revocation that wasn't sent to the back channel, fails the test.
+- An ID token can be signed with a key that isn't among the published ones.
+- **Revoking the refresh token ends the session**, if a test hasn't said that another application shares it. Then the end-session endpoint leads straight back. If one shares it, that endpoint shows a page that asks, and only its button ends the session. As long as a session is there, the next sign-in goes through without a password.
+- Tokens are signed with an RSA key made for the run, with `node:crypto`. Lifetimes are set by the test, so nothing waits for five minutes.
+- Refresh tokens rotate. One used twice ends the session, as in the realm.
+- Failures: `refuseConnections()`, `answersLost()`, `refusesRefresh()`, `unavailable()` with `503`.
+
+## Rules
+
+- **Test first.** See the test fail for the reason you expect.
+- **Find things as a person does**, by role and name: `getByRole("button", {name: …})`. A test ID is a last resort and needs a reason. The texts come from the catalog, `text("…")`, so a new wording breaks no test.
+- **No waiting for time.** No `sleep`, no `waitForTimeout`. Wait for what is expected, or move the clock: Vitest's fake timers in unit tests, `page.clock` in the browser, short lifetimes at the stand-ins.
+- **Each screen's test ends with the shared checks** of `tests/browser/screen.ts`: axe without a violation in light and in dark, at 1280 px and at 360 px without sideways scrolling, every action reached by keyboard, no violation of the content security policy, nothing on the browser's console.
+- **Each screen with amounts** has a test with amounts hidden, which searches the page, its attributes and its title for the made-up amounts.
+- **A refusal is tested with the real path** of the API's field, and the test looks for the reason beside that field.
+- **Data is made up.** Institutions are named by a role and a letter, such as Bank A and Broker C. Real statements are never committed. `tests/fixtures/private/` is ignored by Git.
+- **Retries are off.** A test that fails now and then has a cause (`debugging-issues`).
+
+## End to end
+
+`scripts/e2e` runs the whole system beside a stack that is already running, under other names, ports and a network of its own.
+
+| Command | Does |
+|---|---|
+| `scripts/e2e up` | Fetches portled-api at the commit in `tests/e2e/portled-api.ref` into `.e2e/portled-api`, writes environments with random secrets, and starts both Compose projects, `portled-e2e` and `portled-ui-e2e` |
+| `scripts/e2e test [args]` | Runs `playwright test` for `tests/e2e/` |
+| `scripts/e2e read` | Has portled-api's controlled extractor read every statement that waits, from step 4.1.1 on |
+| `scripts/e2e down` | Stops both projects and removes their containers and volumes, and nothing else. It refuses any project name but these two. |
+
+- **Ports** are 13000 (portled-ui), 18000 (portled-api), 18080 (Keycloak) and 13900 (object store), set by override files in `tests/e2e/`.
+- **The network.** Both Compose files name the shared network `portled-link`, and two stacks on it would answer to the same names. So the override files rename it to `portled-e2e-link` for both projects, as portled-api's `docs/testing.md` describes for a throwaway stack. `up` reads the merged configuration of both projects first, and refuses to start if either still names `portled-link`. That is what makes it safe beside a stack of one's own.
+- **The pinned commit** is one of portled-api's `main`. A step that waits for a step of portled-api moves it. It is the commit that `docs/contracts/portled-api-v1.json` was copied from, or a later one with the same contract.
+- **People** are made through Keycloak's admin API, each test with one of its own, and the client's secret is read the same way. Both stay in `.e2e/`, which Git ignores.
+- **Statements** are read by `tests/support/controlled-extractor portled-e2e` of the pinned portled-api. It takes only the made-up statements of `tests/fixtures/statements/` there, and calls no model.
+  - `scripts/e2e read` passes on its exit status, and a test expects 0. 1 is an error, 2 a refusal before it began, and 3 means that a file had no recording and waits again.
+  - It refuses the project `portled`, and a stack whose first administrator was replaced. So the tests never replace it.
+  - It reads what is waiting for **all** people, so the tests that need it run one after the other, in a Playwright project with one worker.
+
+  | Statement | Afterwards | Used by |
+  |---|---|---|
+  | `bank_a_deposit_gel.xlsx` | In review. Nothing needs a decision, if it was uploaded for a deposit in GEL opened on 2026-10-01, or once its account is named. | 4.1.1, 4.3, 4.4, 5.2 |
+  | `ambiguous_currency.csv` | In review. Every item needs a decision. | 4.3.1 |
+  | `bank_c_card_eur.pdf` | In review, with pages and boxes | 4.5 |
+  | `password_protected.pdf` | Failed, `password_protected` | 4.1.1 |
+- The CI job `image` runs the same script. `scripts/checks` doesn't: a change to signing in, to the API client, to the image or to Compose runs it locally before it is published.
+
+## Running
+
+```bash
+npm run test:unit               # seconds, no build
+npm run build && npm run test:server
+npm run test:browser            # needs the build, and once: npx playwright install chromium
+scripts/checks                  # everything but end to end
+scripts/e2e up && scripts/e2e test; scripts/e2e down
+```
+
+After a failure in the browser, `npx playwright show-trace` opens the trace that Playwright kept. Traces hold made-up data only.
+
+## Where each measure of the vision is tested
+
+| Measure | Tests |
+|---|---|
+| A new person gets to a correct total without documentation | Browser: `first-day.spec.ts` (3.2.1). End to end: `first-day.spec.ts` (3.2.1, 5.2). |
+| Any holding leads to its operations and the excerpt in two clicks. A total leads to its holdings, and so does a group. | Browser: `assets.spec.ts` for totals and groups (2.1), `why.spec.ts` for holdings (2.3). End to end: `why.spec.ts`, both (5.2). |
+| Recording a statement never creates anything twice | Browser: `record-statement.spec.ts` (4.4). End to end: `record-statement.spec.ts` (4.4, 5.2). |
+| No partial, old or unknown amount looks complete and current | Browser: `assets.spec.ts` (2.1), `account.spec.ts` (2.2), `rates.spec.ts` (2.4). End to end: `honest-numbers.spec.ts` (5.2). |
+| Nobody reaches another person's data, and the browser never holds a token | Server: `signed-in-routes.test.ts`, `sign-in.test.ts` (1.2). Server: `browser-bundle.test.ts` (0.3). End to end: `isolation.spec.ts` (5.2). |

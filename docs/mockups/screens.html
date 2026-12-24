@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>portled-ui: agreed screens</title>
+<meta name="viewport" content="width=device-width">
+<style>
+:root{color-scheme:light dark;--background:#f6f6f6;--card:#fbfbfb;--foreground:#1c1c1c;--muted:#e8e8e8;--muted-foreground:#686868;--border:#dedede;--border-strong:#c9c9c9;--primary:#1c1c1c;--primary-foreground:#fafafa;--link:#2d4f8f;--success:#177a3c;--destructive:#c02626;--font-sans:system-ui,sans-serif;--font-mono:ui-monospace,monospace}
+@media(prefers-color-scheme:dark){:root{--background:#161616;--card:#1d1d1d;--foreground:#ececec;--muted:#2c2c2c;--muted-foreground:#a0a0a0;--border:#333;--border-strong:#474747;--primary:#ececec;--primary-foreground:#1c1c1c;--link:#9db8ee;--success:#63c987;--destructive:#f08080}}
+body{margin:24px auto;padding:0 16px;max-width:960px;background:var(--background)}
+</style>
+
+<style>
+*{box-sizing:border-box}
+body{font:14px/1.45 var(--font-sans);color:var(--foreground)}
+[role=tablist]{display:flex;flex-wrap:wrap;gap:4px 16px;border-bottom:1px solid var(--border);margin-bottom:14px}
+[role=tab]{font:inherit;background:none;border:0;border-bottom:2px solid transparent;color:var(--muted-foreground);padding:6px 0;cursor:pointer}
+[role=tab][aria-selected=true]{color:var(--foreground);border-color:var(--foreground);font-weight:600}
+.stack{display:grid}.stack>section{grid-area:1/1;visibility:hidden;min-width:0}.stack>section.on{visibility:visible}
+.frame{border:1px solid var(--border-strong,var(--border));border-radius:8px;background:var(--card);overflow:hidden;font-size:12.5px}
+.bar{display:flex;gap:14px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.bar .on{border-bottom:2px solid var(--foreground);padding-bottom:1px}.bar .r{margin-left:auto;display:flex;gap:8px}
+.ctl{border:1px solid var(--border);border-radius:5px;padding:2px 8px;background:var(--background);white-space:nowrap}
+.cols{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}.cols.even{grid-template-columns:1fr 1fr}
+.cols>div{padding:12px;min-width:0}.cols>div+div{border-left:1px solid var(--border)}
+.big{font-size:25px;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.2}
+.mut{color:var(--muted-foreground)}.ok{color:var(--success)}.bad{color:var(--destructive)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+td,th{padding:4px;text-align:left;vertical-align:top;font-weight:400}th{color:var(--muted-foreground);font-size:11.5px}
+td.n,th.n{text-align:right;white-space:nowrap}
+tr.g td{font-weight:650;border-top:1px solid var(--border);padding-top:7px}
+tr.l td{border-top:1px solid var(--border)}
+tr.sel td{background:var(--muted)}
+.box{border:1px solid var(--border-strong,var(--border));border-radius:6px;padding:8px 10px;margin-top:10px}
+ol.trace{list-style:none;margin:8px 0 0;padding:0}ol.trace li{padding:7px 0;border-top:1px solid var(--border);display:grid;grid-template-columns:1fr auto;gap:2px 8px}ol.trace li span:nth-child(3){grid-column:1/-1}
+.doc{font-family:var(--font-mono);font-size:11px;border:1px solid var(--border);border-radius:5px;padding:8px;background:var(--background);white-space:pre;overflow:hidden;margin-top:8px}
+mark{background:color-mix(in srgb,var(--link) 22%,transparent);color:inherit}
+.btn{display:inline-block;border:1px solid var(--border-strong,var(--border));border-radius:5px;padding:3px 9px;margin:8px 4px 0 0;white-space:nowrap}
+.btn.p{background:var(--primary);color:var(--primary-foreground);border-color:var(--primary)}
+.seg{display:flex;flex-wrap:wrap;gap:4px}.seg .btn{margin:0}
+.fld{border:1px solid var(--border);border-radius:6px;padding:5px 8px;margin-top:8px;background:var(--background);min-width:0}.fld small{display:block;color:var(--muted-foreground)}
+.fld.err{border-color:var(--destructive)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}
+.phones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.ph{border:1px solid var(--border-strong,var(--border));border-radius:20px;background:var(--card);padding:14px 13px;font-size:12.5px;min-height:470px;display:flex;flex-direction:column}
+.ph .row{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid var(--border)}
+.ph .foot{margin-top:auto;padding-top:10px;display:flex;justify-content:space-between;border-top:1px solid var(--border);font-size:11.5px}
+.note{margin:12px 0 0;color:var(--muted-foreground);max-width:66ch}
+b{font-weight:650}
+@media(max-width:560px){.cols,.cols.even,.phones{grid-template-columns:1fr}.cols>div+div{border-left:0;border-top:1px solid var(--border)}}
+</style></head><body>
+<!-- The agreed idea of the main screens, with made-up data. docs/vision.md decides over it, and colours and exact layout are not part of it. -->
+<div role="tablist" aria-label="Screens">
+<button role="tab">Assets</button><button role="tab">Account</button><button role="tab">Add</button><button role="tab">Statements</button><button role="tab">Review</button><button role="tab">Rates and first day</button><button role="tab">Phone</button>
+</div>
+<div class="stack">
+
+<section><div class="frame">
+<div class="bar"><b>Portled</b><span class="on">Assets</span><span>Operations</span><span>Statements</span><span>Rates</span><span class="r"><span class="ctl">31 Oct 2026</span><span class="ctl">USD</span><span class="ctl">Hide amounts</span></span></div>
+<div class="cols"><div>
+<div class="big">19,859.08 USD</div><div class="mut">15,244.26 available, the rest is blocked or restricted</div>
+<div class="seg" style="margin:10px 0 4px"><span class="btn p">Country</span><span class="btn">Institution</span><span class="btn">Kind</span><span class="btn">Currency</span></div>
+<table><tr><th></th><th class="n">Held</th><th class="n">USD</th></tr>
+<tr class="g"><td>Georgia</td><td></td><td class="n">1,007.41</td></tr>
+<tr><td>Bank A, Current<br><span class="ok">matches 31 Oct statement</span></td><td class="n">700.00 GEL</td><td class="n">259.26</td></tr>
+<tr><td><span class="bad">31 Oct statement says 5.00</span></td><td class="n">0.00 USD</td><td class="n">0.00</td></tr>
+<tr class="sel"><td>Bank A, Deposit 41<br><span class="mut">locked until 2 Oct 2027</span></td><td class="n">2,020.00 GEL</td><td class="n">748.15</td></tr>
+<tr class="g"><td>Russia</td><td></td><td class="n">15,866.67</td></tr>
+<tr><td>Broker C, Example Co<br><span class="mut">200 of 600 blocked</span></td><td class="n">600 shares</td><td class="n">9,000.00</td></tr>
+<tr><td>Broker D, Example Co</td><td class="n">400 shares</td><td class="n">6,000.00</td></tr>
+<tr><td>Pension fund P<br><span class="mut">as of 30 Sep statement</span></td><td class="n">78,000.00 RUB</td><td class="n">866.67</td></tr>
+<tr class="g"><td>Own wallets</td><td></td><td class="n">2,985.00</td></tr>
+<tr class="g"><td>Canada</td><td></td><td class="n mut">not valued</td></tr></table>
+<div class="box"><b>1 thing keeps this total partial.</b> Bank E holds 3,400.00 CAD and there is no CAD rate on or before 31 Oct.<br><span class="btn">Add rate</span></div>
+</div><div>
+<b>Why 2,020.00 GEL?</b><div class="mut">Bank A, Deposit 41</div>
+<ol class="trace"><li><span>31 Oct, interest</span><b>+20.00</b><span class="mut">Statement October, row 7</span></li><li><span>2 Oct, from Current</span><b>+2,000.00</b><span class="mut">Statement October, row 6</span></li><li><span>2 Oct, opened</span><b>0.00</b><span class="mut">Contract, 4.00% a year</span></li></ol>
+<div class="doc"> 6 02.10.2026 Paid in   2000.00
+<mark> 7 31.10.2026 Interest    20.00</mark>
+ 8 31.10.2026 Balance  2020.00</div>
+<span class="btn">Correct</span><span class="btn">Open file</span>
+</div></div></div>
+<p class="note">The date and currency at the top apply to every screen. Each line says how the number is known: matched by a statement, only calculated, or as of an older statement.</p></section>
+
+<section><div class="frame">
+<div class="bar"><b>Portled</b><span class="on">Assets</span><span>Operations</span><span>Statements</span><span>Rates</span><span class="r"><span class="ctl">31 Oct 2026</span></span></div>
+<div class="cols"><div>
+<div class="mut">Bank A, Georgia</div><div class="big">Current</div>
+<table style="margin-top:8px"><tr><th>Held on 31 Oct</th><th class="n">Ledger</th><th class="n">Statement</th><th class="n">Difference</th></tr>
+<tr class="l"><td>GEL</td><td class="n">700.00</td><td class="n">700.00</td><td class="n ok">none</td></tr>
+<tr class="l"><td>USD</td><td class="n">0.00</td><td class="n">5.00</td><td class="n bad">+5.00</td></tr></table>
+<div class="box"><b>The statement shows 5.00 USD more than the ledger.</b> Something between 30 Sep and 31 Oct isn't recorded, or the statement was typed in wrong.<br><span class="btn">Add the missing operation</span><span class="btn">Correct the balance</span></div>
+<p style="margin:16px 0 4px"><b>Operations</b></p>
+<table><tr class="l"><td>2 Oct</td><td>To Deposit 41</td><td class="mut">statement</td><td class="n">−2,000.00 GEL</td></tr>
+<tr class="l"><td>1 Oct</td><td>Exchange</td><td class="mut">by hand</td><td class="n">−1,000.00 USD<br>+2,700.00 GEL</td></tr>
+<tr class="l"><td>30 Sep</td><td>Opening balance</td><td class="mut">by hand</td><td class="n">1,000.00 USD<br>0.00 GEL</td></tr></table>
+</div><div>
+<b>Exchange, 1 Oct</b><div class="mut">Revision 2, entered by hand</div>
+<table style="margin-top:8px"><tr class="l"><td>Out</td><td class="n">1,000.00 USD</td></tr><tr class="l"><td>In</td><td class="n">2,700.00 GEL</td></tr><tr class="l"><td>Fee</td><td class="n">none</td></tr></table>
+<p style="margin:14px 0 4px"><b>History</b></p>
+<table><tr class="l"><td>Revision 2<br><span class="mut">"Typed 2,070 instead of 2,700"</span></td><td class="n">3 Oct</td></tr><tr class="l"><td>Original<br><span class="mut">In: 2,070.00 GEL</span></td><td class="n">1 Oct</td></tr></table>
+<span class="btn">Correct</span><span class="btn">Void</span>
+</div></div></div>
+<p class="note">Nothing is ever overwritten. A correction asks for a reason and keeps the earlier version in view.</p></section>
+
+<section><div class="frame">
+<div class="bar"><b>Add an operation</b></div>
+<div class="cols even"><div>
+<div class="seg"><span class="btn">In</span><span class="btn">Out</span><span class="btn">Move</span><span class="btn p">Exchange</span><span class="btn">Buy</span><span class="btn">Sell</span><span class="btn">Interest</span><span class="btn">More</span></div>
+<div class="fld"><small>Date</small>1 Oct 2026</div>
+<div class="two"><div class="fld"><small>From</small>Bank A, Current</div><div class="fld err"><small>Amount out</small>1,300.00 USD</div></div>
+<div class="bad" style="margin-top:4px">300.00 USD short on 1 Oct. The account held 1,000.00.</div>
+<div class="two"><div class="fld"><small>To</small>Bank A, Current</div><div class="fld"><small>Amount in</small>2,700.00 GEL</div></div>
+<div class="mut" style="margin-top:8px">Add a fee, or a separate date for the money coming in</div>
+<span class="btn p">Save</span><span class="btn">Save and add another</span>
+</div><div>
+<b>On the day before</b>
+<table style="margin-top:4px"><tr class="l"><td>Current</td><td class="n">1,000.00 USD</td></tr><tr class="l"><td>Current</td><td class="n">0.00 GEL</td></tr></table>
+<p style="margin:16px 0 4px"><b>Under More</b></p>
+<div class="mut">Dividend, fee, tax withheld, block units, release units, and a balance from a statement.</div>
+</div></div></div>
+<p class="note">The ledger checks each entry when you save it. If it refuses one, the form keeps what you typed and says what is wrong beside the field.</p></section>
+
+<section><div class="frame">
+<div class="bar"><b>Portled</b><span>Assets</span><span>Operations</span><span class="on">Statements</span><span>Rates</span><span class="r"><span class="btn p" style="margin:0">Upload</span></span></div>
+<div style="padding:12px">
+<div class="box" style="margin-top:0;border-style:dashed;text-align:center;padding:16px">Drop PDF, XLSX, XLS or CSV files here, up to 25 MB each</div>
+<table style="margin-top:12px"><tr><th>File</th><th>Account</th><th>Where it stands</th><th></th></tr>
+<tr class="l"><td>Broker C October.pdf</td><td>Broker C</td><td><b>3 of 14 items need you</b></td><td class="n">Review</td></tr>
+<tr class="l"><td>Pension P Q3.pdf</td><td class="mut">not known yet</td><td>Waiting to be read since 22 Dec.<br><span class="mut">Your file is stored. Nothing else has to wait for it.</span></td><td class="n">Open file</td></tr>
+<tr class="l"><td>Old card 2024.pdf</td><td class="mut">not known yet</td><td><span class="bad">Couldn't be read: it has a password.</span><br><span class="mut">Remove the password and upload it again.</span></td><td class="n">Upload again</td></tr>
+<tr class="l"><td>Bank A October.xlsx</td><td>Bank A</td><td>Recorded on 3 Nov: 4 created, 0 linked</td><td class="n">See items</td></tr></table>
+<div class="box"><b>Before your first upload: may parts of your statements go to an outside AI service?</b><br>Reading a statement sends the text it needs to a model provider. Without this, files are kept but can't be read. You can change it in Settings at any time.<br><span class="btn p">Allow</span><span class="btn">Not now</span></div>
+</div></div>
+<p class="note">This permission is off by default, and without it reading a file fails. So the question comes before the first upload, not as an error afterwards.</p></section>
+
+<section><div class="frame">
+<div class="bar"><b>Broker C October.pdf</b><span class="mut">14 items, 11 ready, 3 need you</span><span class="r"><span class="btn" style="margin:0;opacity:.5">Record 14 items</span></span></div>
+<div class="cols even"><div>
+<span class="mut">Page 2 of 3</span>
+<div class="doc" style="min-height:270px;line-height:1.75">BROKER C            October 2026
+
+Date   Operation        Amount RUB
+02.10  Opening            4 310.00
+14.10  Dividend EXCO
+<mark>       gross 1200.00  tax 156.00  </mark>
+<mark>       net                1 044.00  </mark>
+21.10  Custody fee         -90.00
+28.10  Sent to Broker D
+       EXCO        400 units
+31.10  Closing            5 264.00</div>
+<span class="btn">Previous</span><span class="btn">Next</span><span class="btn">Open file</span>
+</div><div>
+<table>
+<tr class="l"><td>1</td><td>Opening, 2 Oct</td><td class="n ok">ready</td></tr>
+<tr class="l sel"><td>2</td><td><b>Dividend, 14 Oct</b></td><td class="n"><b>needs you</b></td></tr>
+<tr class="l"><td>3</td><td>Fee, 21 Oct</td><td class="n ok">ready</td></tr>
+<tr class="l"><td>4</td><td>Sent to Broker D, 28 Oct</td><td class="n ok">ready, links</td></tr></table>
+<div class="box"><b>Already recorded?</b> You entered a dividend of 1,044.00 RUB by hand on 15 Oct.
+<table style="margin-top:6px"><tr class="l"><td class="mut">Net</td><td class="n">1,044.00 RUB</td></tr><tr class="l"><td class="mut">Gross</td><td class="n">1,200.00 RUB</td></tr><tr class="l"><td class="mut">Tax withheld</td><td class="n">156.00 RUB</td></tr></table>
+<span class="btn p">Same, link them</span><span class="btn">Separate, record it</span><span class="btn">Edit</span><span class="btn">Skip</span></div>
+</div></div></div>
+<p class="note">Only items that need a decision stop you. Nothing reaches the ledger until every item is decided and you record the whole file at once.</p></section>
+
+<section><div class="frame">
+<div class="cols even"><div>
+<b>Rates and prices</b><div class="mut">Missing for 31 Oct 2026, in USD</div>
+<table style="margin-top:8px"><tr class="l"><td><b>CAD</b><br><span class="mut">blocks 3,400.00 CAD</span></td><td class="n"><span class="ctl">USD for 1 CAD</span></td></tr></table>
+<p style="margin:14px 0 4px"><b>In use on this date</b></p>
+<table><tr class="l"><td>USD</td><td class="n">2.70 GEL</td><td class="n mut">31 Oct</td></tr><tr class="l"><td>USD</td><td class="n">90.00 RUB</td><td class="n mut">31 Oct</td></tr><tr class="l"><td>Example Co</td><td class="n">1,350.00 RUB</td><td class="n mut">30 Oct</td></tr><tr class="l"><td>ETH</td><td class="n">3,000.00 USD</td><td class="n mut">12 Sep, 49 days old</td></tr></table>
+<span class="btn">Update all</span>
+</div><div>
+<b>Your first day</b><div class="mut">Shown until your first account has a balance</div>
+<table style="margin-top:8px"><tr class="l"><td>1</td><td><b>Which currency do you think in?</b><br><span class="mut">Totals are shown in it</span></td><td class="n ok">USD</td></tr>
+<tr class="l"><td>2</td><td><b>Add a bank, broker or wallet</b></td><td class="n ok">Bank A</td></tr>
+<tr class="l"><td>3</td><td><b>Add an account and what it held on a day you're sure of</b><br><span class="mut">The ledger counts from that day on. You can go further back later.</span></td><td class="n">Start</td></tr>
+<tr class="l"><td>4</td><td><b>Add what happened since</b><br><span class="mut">By hand, or from a statement</span></td><td></td></tr></table>
+</div></div></div>
+<p class="note">Old prices are used but never hidden: the list says how old each one is.</p></section>
+
+<section><div class="phones">
+<div class="ph"><div style="display:flex;justify-content:space-between"><span class="ctl">31 Oct 2026</span><span class="ctl">USD</span></div>
+<div class="big" style="margin-top:10px">19,859.08</div><span class="mut">15,244.26 available<br>1 holding not valued</span>
+<div style="margin-top:10px"><div class="row"><b>Russia</b><b>15,866.67</b></div><div class="row"><span>Broker C</span><span>9,000.00</span></div><div class="row"><span>Broker D</span><span>6,000.00</span></div><div class="row"><span>Pension fund P<br><span class="mut">30 Sep statement</span></span><span>866.67</span></div><div class="row"><b>Own wallets</b><b>2,985.00</b></div><div class="row"><b>Georgia</b><b>1,007.41</b></div></div>
+<div class="foot"><b>Assets</b><span>Add</span><span>Statements</span><span>More</span></div></div>
+<div class="ph"><span class="mut">Bank A, Deposit 41</span><b style="font-size:16px">Why 2,020.00 GEL?</b>
+<ol class="trace"><li><span>31 Oct, interest</span><b>+20.00</b><span class="mut">Statement, row 7</span></li></ol>
+<div class="doc"><mark>31.10.2026 Interest  20.00</mark></div>
+<ol class="trace"><li><span>2 Oct, from Current</span><b>+2,000.00</b><span class="mut">Statement, row 6</span></li><li><span>2 Oct, opened</span><b>0.00</b><span class="mut">Contract, 4.00% a year</span></li></ol>
+<div class="foot"><b>Assets</b><span>Add</span><span>Statements</span><span>More</span></div></div>
+<div class="ph"><span class="mut">Item 2 of 14, needs you</span><b style="font-size:16px">Dividend, 14 Oct</b>
+<div class="doc"><mark>gross 1200.00  tax 156.00</mark>
+<mark>net            1 044.00</mark></div>
+<div style="margin-top:8px"><div class="row"><span>Net</span><span>1,044.00 RUB</span></div><div class="row"><span>Tax withheld</span><span>156.00 RUB</span></div></div>
+<p style="margin:8px 0 0">You entered the same dividend by hand on 15 Oct.</p>
+<span class="btn p" style="text-align:center;margin-right:0">Same, link them</span><span class="btn" style="text-align:center;margin-right:0">Separate, record it</span><span class="btn" style="text-align:center;margin-right:0">Skip</span>
+<div class="foot"><span>Assets</span><span>Add</span><b>Statements</b><span>More</span></div></div>
+</div><p class="note">Every screen works on a phone, one thing at a time. The document sits beside the items only where there is room for it.</p></section>
+</div>
+<script>
+const tabs=[...document.querySelectorAll('[role=tab]')],secs=[...document.querySelectorAll('.stack>section')];
+function show(i){tabs.forEach((t,j)=>t.setAttribute('aria-selected',j===i));secs.forEach((s,j)=>s.classList.toggle('on',j===i))}
+tabs.forEach((t,i)=>t.addEventListener('click',()=>show(i)));show(/*START*/0);
+</script>
+</body></html>

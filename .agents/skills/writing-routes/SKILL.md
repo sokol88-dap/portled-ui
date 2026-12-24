@@ -1,0 +1,52 @@
+---
+name: writing-routes
+description: How to write routes for React Router 8 in framework mode in portled-ui. Covers loaders, actions, middleware, revalidation, redirects, the chosen date and currency in the address, resource routes, and keeping server code and data out of the browser. Use when adding or changing a file in app/routes, app/routes.ts, app/root.tsx, an entry file or server/app.ts.
+---
+
+# Writing routes
+
+How a request travels is in [architecture.md](../../../docs/architecture.md#the-path-of-a-request). Look an API up in the documentation of version 8: much of what is written about Remix and version 6 or 7 no longer holds.
+
+## Where a route goes
+
+- Add it to `app/routes.ts` by hand, **under the `signed-in` layout**. Only signing in, the callback, signing out and the signed-out page are outside, and a server test names them one by one.
+- Take the person from `context.get(callerContext)`. Never read a cookie or a session in a route.
+- **`root.tsx` and its error page show nothing about a person.** Middleware doesn't run for a `404` or a `405`, but the root is rendered.
+- Protection comes from the middleware of the layout, not from a parent's loader: loaders run in parallel, and a browser can ask for a child's alone. The layout keeps a loader so that its middleware runs on every navigation.
+
+## Loaders
+
+- **Fetch only in loaders**, never in `useEffect`. The exceptions are the PDF page and nothing else.
+- Return what the screen shows, field by field. Everything returned is written into the page and can be read there.
+- Use the `url` argument. `request.url` contains `.data` and React Router's own parameters.
+- Pass `request.signal` to reads and downloads.
+- Ask in parallel with `Promise.all`. **What has to fit together comes from one answer.** Figures that have to agree, such as a holding, its value and its statement, never come from two answers: a change may lie between them. If no call gives them together, report that portled-api lacks it. Allowed are names from the catalog, and opening balances set among an account's operations, because each of those rows is right by itself.
+- Throw to leave: `ApiUnreachable` and `ApiRefused` reach the error page of the layout, which turns them into words. Don't catch them to return half a screen.
+
+## Actions
+
+- One action does one thing. Read the form with the shared form helpers, call the API once, answer with a `FormAnswer` (`building-forms`).
+- **Never pass `request.signal` to a change.** The browser aborts requests when a person moves on, and the change would have an unknown outcome.
+- **After a success an action of a form with a draft returns `saved` with the address to go to.** It never redirects: the shared `Form` has to clear the draft first, and then goes there and replaces the history entry, so that a reload sends nothing. Only an action without a draft, such as signing out or hiding amounts, answers with `redirect`.
+- **An answer with a `4xx` or `5xx` status doesn't make the loaders run again.** That keeps the form as it is. If the screen has to show new facts, such as a newer revision, the action reads them and returns them.
+- An action of an upload never calls `request.formData()`: that holds the file in memory (`calling-the-api`).
+
+## Links and the address
+
+- What a person would expect to find again after a reload is in the address: date, currency, grouping, filters, the open item. Not in state.
+- **Links between screens with amounts use `ViewLink`, and the address in `saved` or in a redirect comes from `viewPath`**. Both keep `on` and `in`. A plain `Link` loses the chosen date.
+- Change a search parameter without dropping the others.
+- Build paths with `href("/accounts/:accountId", {accountId})`. The compiler then knows them.
+- `return_to`, and every other target that comes from outside, goes through `safeReturnTo`.
+- To another origin, or to a path that answers with a redirect to one, use `redirectDocument`. A download is a plain `<a>`, not a `Link`.
+
+## Revalidation
+
+- After each navigation all loaders on the page run again. If a parent's data doesn't depend on what changed, say so with `shouldRevalidate`, and return `defaultShouldRevalidate` for every other case. Never a bare `false`: the screen would stay old after a change.
+- Asking again on a timer is `useWaiting` of `app/components/`, with its pauses and its end. No `setInterval`.
+
+## Keep off
+
+- `clientLoader` and `clientAction`, server components, and options that start with `unstable_`.
+- A route that forwards a path or a query to portled-api.
+- `dangerouslySetInnerHTML`, inline scripts and `style` attributes: the policy blocks them.
