@@ -97,7 +97,13 @@ function ownRulesExcept(...allowed) {
 }
 
 export default defineConfig(
-  globalIgnores(["build/", "build-specimen/", ".react-router/"]),
+  // The types of the contract are generated, and the compiler checks them.
+  globalIgnores([
+    "build/",
+    "build-specimen/",
+    ".react-router/",
+    "app/contract/api.ts",
+  ]),
   { linterOptions: { noInlineConfig: true } },
   tseslint.configs.strictTypeChecked,
   tseslint.configs.stylisticTypeChecked,

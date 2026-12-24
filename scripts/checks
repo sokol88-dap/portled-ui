@@ -29,5 +29,6 @@ run docker run --rm --platform linux/amd64 --volume "$PWD:/repo:ro" --workdir /r
 # npm ci doesn't fetch the browser, because install scripts are off. A fresh runner lacks its system libraries too.
 run npx playwright install ${CI:+--with-deps} chromium
 run npm run test:browser
+run npm run contract:check
 
 echo "checks: all passed"

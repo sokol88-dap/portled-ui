@@ -17,6 +17,8 @@
     "lint": "react-router typegen && eslint --max-warnings=0 .",
     "typecheck": "react-router typegen && tsc",
     "unused": "react-router typegen && knip",
+    "contract:generate": "node scripts/generate-api-types.ts",
+    "contract:check": "node scripts/generate-api-types.ts --check",
     "test:unit": "vitest run --project 'unit*'",
     "test:server": "vitest run --project server",
     "test:browser": "npm run build:specimen && playwright test"
@@ -37,6 +39,7 @@
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "ajv": "8.20.0",
     "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "knip": "6.56.2",

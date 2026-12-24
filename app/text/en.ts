@@ -33,4 +33,164 @@ export const en = {
     "It happened on {moment}. The time helps to find the cause in the log.",
   "error.not_found": "Not found",
   "error.start": "Go to the start page",
+
+  // What codes.ts says for a code of the API.
+  "reason.not_understood":
+    "The ledger couldn't read this request. The fault is Portled's, not yours.",
+  "reason.sign_in": "The ledger doesn't accept this sign-in. Sign in again.",
+  "reason.access_denied":
+    "You don't have access to Portled. Ask the person who runs it.",
+  "reason.account_disabled":
+    "Your access to Portled is switched off. Ask the person who runs it.",
+  "reason.idempotency_key_reused":
+    "This form was already sent with other content.",
+  "reason.stale_revision":
+    "This was changed in the meantime, so you are looking at an older version.",
+  "reason.insufficient_quantity":
+    "This would leave less than nothing at the end of a day.",
+  "reason.lot_not_available": "A chosen lot doesn't have that many units left.",
+  "reason.lot_allocation_conflict":
+    "Later operations take units from lots that this would change.",
+  "reason.opening_exists":
+    "There is already a starting point for this asset in this account.",
+  "reason.asset_identifier_exists":
+    "Another of your assets already has this identifier.",
+  "reason.import_not_in_review":
+    "This statement isn't in review now, so it can't be changed.",
+  "reason.unresolved_items":
+    "Some items of this statement still need a decision.",
+  "reason.import_already_committed": "This statement is already recorded.",
+  "reason.candidate_already_linked":
+    "Another item is already linked to this record.",
+  "reason.original_unavailable": "The original file is missing or damaged.",
+  "reason.file_too_large": "This file is too large.",
+  "reason.validation_error":
+    "Some of this can't be taken as it is. The reasons stand with what they are about.",
+  "reason.internal_server_error": "Something went wrong in the ledger.",
+  "reason.object_store_unavailable":
+    "Files can't be uploaded or opened at the moment. Everything else works.",
+  "reason.identity_provider_unavailable":
+    "The ledger can't check who you are at the moment. Try again soon.",
+  "reason.missing": "This is needed.",
+  "reason.empty": "This can't be empty.",
+  "reason.too_long": "This is too long.",
+  "reason.pattern": "This isn't written the way the ledger needs it.",
+  "reason.too_small": "This is less than the ledger takes.",
+  "reason.too_large": "This is more than the ledger takes.",
+  "reason.invalid_decimal": "This isn't a number that the ledger can read.",
+  "reason.scale_exceeded": "This has more digits than the ledger keeps.",
+  "reason.invalid_date": "The calendar doesn't have this day.",
+  "reason.unknown_currency": "The ledger doesn't know this currency.",
+  "reason.unknown_country": "The ledger doesn't know this country.",
+  "reason.invalid_isin": "This isn't a valid ISIN.",
+  "reason.closed_before_opened":
+    "The account would be closed before it was opened.",
+  "reason.institution_change_forbidden":
+    "An account can't move to another institution.",
+  "reason.not_a_term_deposit": "Only a term deposit has such terms.",
+  "reason.received_before_sent": "This is before the day it was sent.",
+  "reason.settled_before_traded": "This is before the day of the trade.",
+  "reason.not_positive": "This has to be more than zero.",
+  "reason.below_zero": "This can't be less than zero.",
+  "reason.duplicate_lot": "This lot is chosen twice.",
+  "reason.lots_exceed_quantity":
+    "The chosen lots come to more than the whole quantity.",
+  "reason.not_before_opening":
+    "This has to be before the present starting point.",
+  "reason.ambiguous_asset":
+    "This names both an asset and a currency. Only one of them can be meant.",
+  "reason.account_not_opened": "The account wasn't open yet on this day.",
+  "reason.account_closed": "The account was closed by this day.",
+  "reason.legs_before_opening": "The account has operations before this day.",
+  "reason.legs_after_closing": "The account has operations after this day.",
+  "reason.snapshots_before_opening":
+    "The account has a balance that is too early for this day.",
+  "reason.snapshots_after_closing": "The account has a balance after this day.",
+  "reason.same_account": "This is the account it is sent from.",
+  "reason.fiat_asset":
+    "Currencies aren't bought or sold here. Enter an exchange.",
+  "reason.same_currency": "A currency has no rate to itself.",
+  "reason.already_superseded":
+    "This balance was already corrected. Correct the newer one.",
+  "reason.breakdown_mismatch": "The parts don't fit the whole balance.",
+  "reason.in_transit_at_account":
+    "What is on its way belongs to its transfer, and not to an account.",
+  "reason.empty_file": "This file is empty.",
+  "reason.not_applicable": "This doesn't apply to such an item.",
+  "reason.not_classified": "First say what kind of item this is.",
+  "reason.not_joinable":
+    "These two items can't be the two sides of one transfer or exchange.",
+  "reason.not_active":
+    "This record was voided or replaced, so nothing can be linked to it.",
+  "reason.unknown_account_ref": "The statement doesn't name such an account.",
+  "reason.unknown_asset": "This doesn't lead to exactly one of your assets.",
+  "reason.duplicate_terms":
+    "Several items give terms for this account and this day. Only one can be recorded.",
+  "reason.not_taken": "The ledger doesn't take this value.",
+  "reason.unknown":
+    "The ledger refused this, for a reason that Portled doesn't know yet.",
+
+  "failure.unsupported_format":
+    "This kind of file can't be read. Upload a PDF, CSV, XLS or XLSX file.",
+  "failure.xls_is_html":
+    "This file is named .xls and holds a web page. Save it as XLSX or CSV, and upload that.",
+  "failure.password_protected":
+    "This file has a password. Remove the password, and upload the file again.",
+  "failure.corrupt_file":
+    "This file is damaged. Get it from the institution again, and upload that.",
+  "failure.empty_document": "This file has no pages, sheets or rows.",
+  "failure.no_text_after_ocr":
+    "No text was found in this file. A clearer scan may help.",
+  "failure.document_too_large":
+    "This file has too many pages or rows. Split it, and upload the parts.",
+  "failure.model_refused":
+    "The service that reads statements declined this file.",
+  "failure.cloud_processing_disabled":
+    "Only a service outside can read this file, and you haven't allowed that.",
+  "failure.original_unavailable":
+    "The uploaded file is missing or damaged. Upload it again.",
+  "failure.extraction_retries_exhausted":
+    "Reading this file failed several times, for technical reasons. Upload it again later.",
+  "failure.unknown":
+    "This file couldn't be read, for a reason that Portled doesn't know yet.",
+
+  "issue.invalid_value": "A value here can't be recorded as it was read.",
+  "issue.currency_ambiguous": "The currency isn't clear.",
+  "issue.sign_mismatch":
+    "The direction doesn't fit the amount, or the kind of item.",
+  "issue.reconciliation_discrepancy":
+    "The balances of the statement and its items don't add up.",
+  "issue.reconciliation_insufficient_data":
+    "This can't be checked against the balances of the statement.",
+  "issue.evidence_missing":
+    "Not every value here has a place in the statement that shows it.",
+  "issue.account_unmapped":
+    "It isn't known yet which of your accounts this belongs to.",
+  "issue.ocr_correction_unconfirmed":
+    "A value differs from the text of the scan, and a second look didn't confirm it.",
+  "issue.model_retry_exhausted":
+    "A value is still in doubt after a second reading.",
+  "issue.ambiguous_layout":
+    "It isn't clear what a column of the statement means.",
+  "issue.unknown":
+    "Something here isn't certain. Compare it with the statement.",
+  "issue.value.scale_exceeded": "It has more digits than the ledger keeps.",
+  "issue.value.invalid_date": "The calendar doesn't have this day.",
+  "issue.uncounted.account": "This item doesn't name its account.",
+  "issue.uncounted.amount": "This item has no amount that can be counted.",
+  "issue.uncounted.currency": "The currency of this item isn't clear.",
+  "issue.uncounted.sign": "This item doesn't say whether it goes in or out.",
+  "issue.uncounted.components":
+    "It isn't clear how the parts of this item make up its amount.",
+  "issue.uncounted.unclassified": "It isn't known what kind of item this is.",
+  "issue.uncounted.section":
+    "It isn't known to which part of the statement this item belongs.",
+  "issue.unstated.opening": "No opening balance is stated.",
+  "issue.unstated.closing": "No closing balance is stated.",
+  "issue.unstated.opening_and_closing":
+    "Neither an opening nor a closing balance is stated.",
+  "issue.conflicting.opening": "Two different opening balances are stated.",
+  "issue.conflicting.closing": "Two different closing balances are stated.",
+  "issue.conflicting.opening_and_closing":
+    "Different opening balances are stated, and different closing balances too.",
 } as const;
