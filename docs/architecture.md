@@ -46,7 +46,7 @@ A directory exists only once a step puts code in it.
 | `app/styles/` | `tokens.css`, every colour, size and space, and `base.css`, the look of native elements ([ADR-0004](decisions/0004-native-elements-and-css-modules.md)). Only `app/root.tsx` imports them. | nothing of the app |
 | `app/text/` | `en.ts`, the catalog of all text, and `text.ts`, which reads it: `text()` and `<Text>`. `codes.ts` has the sentence for each code of the API: `reasonText`, `failureText` and `issueText`. `specimen.ts` is the catalog of the specimen, because `en.ts` ships. | nothing of the app |
 | `app/amounts/`, `app/dates/` | Decimal strings, business dates and moments: their types and format, and `AmountsHidden`, the context that says whether amounts are hidden ([ADR-0005](decisions/0005-amounts-and-dates-are-strings.md)). | `text` |
-| `app/view/` | The chosen date and currency: `readView` reads them from the address, `shownDay` says which day is shown, `ViewLink` and `viewPath` keep them on the way to another screen, and `changedView` changes them on this one. | `dates`, `text` |
+| `app/view/` | The chosen date and currency: `readView` reads them from the address, `shownDay` says which day is shown, `ViewLink` and `viewPath` keep them on the way to another screen, and `changedView` changes them on this one. `withKnownCurrency` refuses a currency that the API's list lacks. `grouping.ts` has [the list in the address](#the-list-in-the-address). | `dates`, `text` |
 | `app/forms/` | What every form shares: fields, refusals, drafts, the key ([ADR-0008](decisions/0008-forms-keep-their-key-and-their-text.md)). Also the forms of one kind of operation, and the button to sign out, because it clears the drafts. | `text`, `amounts`, `dates`, `view`, `components` |
 | `app/pdf/` | The PDF page ([ADR-0009](decisions/0009-pdf-pages-on-a-canvas.md)). The only place that turns a string into a number to draw with. | `components` |
 | `app/contract/api.ts` | Types generated from the contract file ([ADR-0002](decisions/0002-types-from-the-contract-by-our-own-script.md)). Never edited. | The types of `amounts` and `dates`, and nothing else |
@@ -55,7 +55,7 @@ A directory exists only once a step puts code in it.
 | `app/.server/http/` | The parts of the gate. | |
 | `app/.server/identity/` | Keycloak, the sessions, the sign-ins under way, the cookies. The only code that sees a token. | `openid-client` |
 | `app/.server/api/` | The API client: one transport in `client.ts`, the ways in which a call can fail in `results.ts`, and typed functions per resource. It asks a `TokenSource` for tokens, an interface that the session implements without importing it. | `undici`, `identity` |
-| `app/.server/screens/` | What one screen needs when that takes several calls, put together. | `api` |
+| `app/.server/screens/` | What one screen needs when that takes several calls, put together. | `api`, `amounts` |
 | `scripts/` | `checks`, the type generator, `check-skills.ts`, `e2e`, the demo portfolio. TypeScript files are run by Node.js directly. | |
 | `tests/` | [testing.md](testing.md) | |
 | `deploy/docker/` | Dockerfile, Compose project, health check. | |
@@ -259,6 +259,15 @@ What a call can end in:
 - **A change doesn't get `request.signal`.** The browser aborts a request when a person moves on, and passing that on would turn a cancelled navigation into an unknown outcome. Reads and downloads do get it. A read that ends this way ends with the signal's own reason and with none of the results above.
 - **An unknown field** in an answer is ignored, and an unknown value, such as a new `stage`, is shown in general words ([system ADR-0004](https://github.com/sokol88-dap/portled-platform/blob/main/docs/system/decisions/0004-public-api-contract-file.md)). So a type from an answer is always open, `"queued" | "review" | (string & {})`, and each `switch` over one has a `default`.
 
+### Lists that are kept
+
+`app/.server/api/reference.ts` keeps the API's currencies and countries, one list of each for the whole server. They are the only answers that outlive a request.
+
+- **A list is kept for 24 hours from the moment of its question**, as the API allows. Then the next person who needs it asks again.
+- **One question at a time.** It carries the token of whoever needs the list first, and everyone else waits for its answer. It doesn't get that person's `request.signal`, or somebody who leaves would break it for all who wait.
+- **A failure is never kept, and only the ledger's own is shared.** `ApiUnreachable` holds for all who wait. Any other failure, such as a session that has ended, `NoTokenNow` or a `403`, is about the person whose token was used. They alone get it, and the others ask with their own, again one at a time.
+- If the list of currencies gives no answer, the frame stands without currencies to choose from, and a screen with amounts fails as with any other call.
+
 ### Files
 
 - **An upload is passed on as it arrives.** The browser's form holds exactly the fields that `POST /imports` takes, and leaves out an optional one that is empty, because the API refuses an empty `account_id` or `language` and nobody changes the body on the way. The action hands `request.body` and its `Content-Type` on. It never calls `request.formData()`, which would hold the file in memory. What the API doesn't take, the `Idempotency-Key`, travels in the query of our own URL.
@@ -331,9 +340,24 @@ They live in the address, as `on=2026-10-31` and `in=USD`, on every screen that 
 - **The middleware of the layout reads the address**, once for each request, into `viewContext`. A loader takes the day from there.
 - **Both are chosen in one form of the frame** and take effect with its button or with Enter. A date field reports a change for each part that is typed, and on the way to 2026 the year 0002 is a date too, so nothing happens at a change. The form works before the page is hydrated as well. What is chosen is in its controls alone: a choice from before the hydration, or one that the browser brings back with the page, counts, and React knows of neither.
 - Today and the saved display currency aren't written into the address when they are chosen, so that they are still that tomorrow. If midnight in UTC has passed since the page was loaded, a day that is picked is written down, also the one that was today then. A choice of the currency alone still writes no day. An empty `on` or `in` counts as none.
-- **The currencies to choose from** are the person's own, by code: the three of their settings, and each that an account has ever listed, for which the API has a fiat asset. Step 2.1 adds the others.
-- An `in` that isn't three capital letters is refused beside the control. No quantity depends on the currency, so holdings are shown all the same. Another code that isn't the person's own counts as chosen: only the API's list knows which codes exist.
-- If the ledger doesn't give the settings, the frame stands without the currencies to choose from.
+- **The currencies to choose from** are all that the API's list has, each with its code and its name. The person's own come first: the three of their settings, and each that an account has ever listed, for which the API has a fiat asset. Both parts are by code.
+- An `in` that isn't three capital letters is refused beside the control, and so is a code that the list doesn't have. `withKnownCurrency` decides that for the frame and for the screen in it, so the two agree. No quantity depends on the currency, so holdings are shown all the same, and values in the saved display currency, which the total and the column name.
+- If the ledger doesn't give the settings, the frame stands without the currencies to choose from. A currency in the address is checked all the same.
+- The form keeps everything else that the address names, also before the page is hydrated.
+
+### The list in the address
+
+How the assets screen shows its holdings is in the address too, so a reload, a link and the back button find it again. `app/view/grouping.ts` reads and changes it.
+
+| Parameter | Means | Without it |
+|---|---|---|
+| `group=institution`, `kind` or `currency` | What the holdings are grouped by. Any other value counts as none. | By country |
+| `closed=<key>`, once for each | A group whose holdings are folded away, by the API's key. `none` is the group without a key. | Every group is open |
+| `empty=shown` | Holdings of nothing are in the list | They are folded away |
+
+- Groups are open unless the address closes them, so that every holding is seen at once.
+- Another grouping has other keys, so choosing one drops `closed`.
+- Opening and closing a group is a navigation that replaces the entry in the history. It works without a script, and the back button leaves the screen.
 
 ### Hidden amounts
 

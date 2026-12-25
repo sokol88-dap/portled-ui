@@ -13,7 +13,7 @@ Look into `app/components/` first, and at all of it with `npm run specimen` ([th
 
 - Take the native element: `<button>` for what acts, a link for what leads somewhere, `<select>`, `<input type="date">`, `<dialog>` with `showModal()`, `<details>`. Never a `<div>` with `onClick`, and no ARIA role that an element already has.
 - If HTML has no element for it, stop: a widget from a library needs an ADR.
-- Tables are `<table>` with `<th scope>` and a caption. At 360 px a table becomes a list by CSS, or loses columns that the row's own page shows. Never sideways scrolling.
+- Tables are `<table>` with `<th scope>` and a caption. `<Table>` takes `rows`, or `groups` of rows with a name and totals of their own. An empty cell is `null`, and has no line on a phone. At 360 px a table becomes a list by CSS, or loses columns that the row's own page shows. Never sideways scrolling.
 - A screen is one `<Page>`. It has the `<main>` and the `<h1>`, and takes the focus to the `<h1>` after a navigation. The headings below it are in order.
 - What changes without a navigation, such as a saved message or a new state of an import, is in a live region that was on the page before. So `<Message>` always stands there, and only its children come and go: `<Message tone="note">{saved && …}</Message>`, never `{saved && <Message>…}`.
 - A native `<dialog>` closes on Escape by itself, before React hears of it. `<Dialog>` keeps `open` and the element together, so don't call `showModal()` elsewhere.
@@ -35,10 +35,11 @@ Look into `app/components/` first, and at all of it with `npm run specimen` ([th
 - A date field reports a change for each part that is typed. Act on a button or on Enter, never on its change.
 - Every amount is an `<Amount>`, every date a `<BusinessDate>`, every moment a `<Timestamp>`. Never a bare `{position.quantity}`. Otherwise it isn't formatted, and stays visible while amounts are hidden. Only market prices and rates [stay visible](../../../docs/architecture.md#hidden-amounts) then: they say nothing about the person.
 - The API states no unit. For a currency it is `fiat_code`, and for any other asset its name: `600 Example Co`. Never "shares", which the ledger doesn't say.
-- Minor units and the names of currencies and countries come from the API's lists. Never from `Intl` or a table of our own. Without minor units nothing is padded.
+- Minor units and the names of currencies and countries come from the API's lists. Never from `Intl` or a table of our own. `minorUnits` is `null` for a currency that has none stated, such as gold, and for what is no currency. Then nothing is padded. It never becomes `0`, which is what the yen has. The loader gives them with each unit.
 - Never put an amount into a page title, an `aria-label`, a `title` attribute or a `data-` attribute.
-- **Say how well a number is known**, with `<HowKnown>`, wherever a holding is shown: matched by the statement of a day, only calculated, from an older statement, starting balance not known, or not known. An unknown quantity is words, never `0` or a dash.
+- **Say how well a number is known**, with `<HowKnown>`, wherever a holding is shown: matched by the statement of a day, only calculated, from an older statement, starting balance not known, or not known. It takes the holding's `statement` as the API gives it, the day that is shown and the minor units. A comparison belongs to the statement's own day, so the words name it. An unknown quantity is words, never `0` or a dash.
 - A total with `coverage: "partial"` says so beside the number, in the same size of attention, with how many holdings are missing.
+- The API counts a holding of nothing as zero without a price. So if a total or a group is partial and nothing else in it has a value, its `0.00` is no figure: say that it isn't known.
 - What a rounded list adds up to isn't the total. The total is the API's.
 - Restricted, blocked and old amounts are facts: quiet text, no warning colour. Only what needs a decision gets attention.
 

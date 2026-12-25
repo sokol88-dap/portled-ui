@@ -24,9 +24,19 @@ interface FrameData {
   /** `null` if Keycloak's profile has none. */
   name: string | null;
   view: View;
-  /** By code, and the one that is taken without a choice. `null` if the ledger couldn't say. */
-  currencies: { display: string; own: readonly string[] } | null;
+  /** The person's own and all others, and the one that is taken without a choice. `null` if the ledger couldn't say. */
+  currencies: {
+    display: string;
+    own: readonly Choice[];
+    others: readonly Choice[];
+  } | null;
   amountsHidden: boolean;
+}
+
+interface Choice {
+  code: string;
+  /** `null` if the ledger has none for it. */
+  name: string | null;
 }
 
 interface FrameProps {
@@ -97,12 +107,8 @@ function ViewForm({
     set(form.current, "on", day ?? "");
     set(form.current, "in", currency);
   }, [day, currency]);
-  const codes = [
-    ...new Set([
-      ...(currencies?.own ?? []),
-      ...(view.in === null ? [] : [view.in]),
-    ]),
-  ].sort();
+  // Of what the address names besides, such as the grouping of a list, the form changes nothing.
+  const others = [...search].filter(([name]) => name !== "on" && name !== "in");
 
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -137,6 +143,14 @@ function ViewForm({
       onSubmit={submit}
       className={styles.form}
     >
+      {others.map(([name, value], index) => (
+        <input
+          key={`${index} ${name}`}
+          type="hidden"
+          name={name}
+          value={value}
+        />
+      ))}
       <div className={styles.date}>
         <DateField
           label={text("view.date")}
@@ -145,7 +159,7 @@ function ViewForm({
           refusal={view.refused.on && reasonText("invalid_date")}
         />
       </div>
-      {(codes.length > 0 || view.refused.in) && (
+      {(currencies !== null || view.in !== null || view.refused.in) && (
         <div className={styles.currency}>
           <SelectField
             label={text("view.currency")}
@@ -156,11 +170,19 @@ function ViewForm({
             {view.refused.in && (
               <option value="">{text("view.no_currency")}</option>
             )}
-            {codes.map((code) => (
-              <option key={code} value={code}>
-                {code}
-              </option>
-            ))}
+            {currencies === null ? (
+              // Nobody can say which there are, but this one is chosen.
+              view.in !== null && <option value={view.in}>{view.in}</option>
+            ) : (
+              <>
+                <optgroup label={text("view.own_currencies")}>
+                  <Options of={currencies.own} />
+                </optgroup>
+                <optgroup label={text("view.other_currencies")}>
+                  <Options of={currencies.others} />
+                </optgroup>
+              </>
+            )}
           </SelectField>
         </div>
       )}
@@ -169,6 +191,14 @@ function ViewForm({
       </div>
     </form>
   );
+}
+
+function Options({ of }: { of: readonly Choice[] }) {
+  return of.map(({ code, name }) => (
+    <option key={code} value={code}>
+      {name === null ? code : text("currency.named", { code, name })}
+    </option>
+  ));
 }
 
 function set(form: HTMLFormElement | null, name: string, value: string): void {

@@ -1,32 +1,134 @@
 import type { ReactNode } from "react";
+import {
+  Link,
+  useLocation,
+  useNavigation,
+  useSearchParams,
+} from "react-router";
 
 import { pageFailure } from "../.server/api/page-failure";
+import { currencies } from "../.server/api/reference";
 import {
+  type Assets,
+  assetsOn,
+  type Group,
   type Holding,
-  holdingsOn,
   type Place,
 } from "../.server/screens/assets";
-import { type Decimal, isZero } from "../amounts/amount";
+import { type Decimal, isZero, same } from "../amounts/amount";
 import { Amount } from "../components/amount";
 import { BusinessDate } from "../components/business-date";
+import { LinkButton } from "../components/button";
 import { HowKnown } from "../components/how-known";
 import { Page } from "../components/page";
 import { Table } from "../components/table";
 import { callerContext, viewContext } from "../context";
-import type { BusinessDate as Day } from "../dates/business-date";
+import {
+  type BusinessDate as Day,
+  daysBetween,
+  formatDate,
+} from "../dates/business-date";
 import { Text, text } from "../text/text";
-import { shownDay } from "../view/view";
+import {
+  folded,
+  type Grouping,
+  readList,
+  regrouped,
+  unfolded,
+  withEmpties,
+} from "../view/grouping";
+import { shownDay, withKnownCurrency } from "../view/view";
 import type { Route } from "./+types/home";
 import styles from "./home.module.css";
 
 /** `null` if the address names a day that no calendar has. Then the ledger isn't asked for anything. */
-export async function loader({ request, context }: Route.LoaderArgs) {
-  const day = shownDay(context.get(viewContext));
+export async function loader({ request, url, context }: Route.LoaderArgs) {
+  const view = context.get(viewContext);
+  const day = shownDay(view);
   if (day === null) return null;
   const { api } = context.get(callerContext);
-  return holdingsOn(api, day, request.signal).catch((error: unknown) => {
+  const { by } = readList(url.searchParams);
+  try {
+    // Only this list knows whether the currency of the address exists, so it comes first. It is there but once a day.
+    const listed = await currencies(api);
+    const { in: currency } = withKnownCurrency(view, listed);
+    const groupBy = by === "kind" ? "account_kind" : by;
+    return ordered(
+      await assetsOn(api, { day, groupBy, currency }, listed, request.signal),
+      by,
+    );
+  } catch (error) {
     throw pageFailure(error);
-  });
+  }
+}
+
+/**
+ * Groups and holdings by the names that are shown, and the group without a key last. Never by value. It happens here,
+ * because a browser may have other rules for the order of letters than the server.
+ */
+function ordered(assets: Assets, by: Grouping) {
+  const { compare } = new Intl.Collator("en", { numeric: true });
+  const groups = assets.groups
+    .map((group) => ({ ...group, name: nameOfGroup(group, by) }))
+    .sort((one, other) => {
+      if (one.key === null) return 1;
+      if (other.key === null) return -1;
+      return compare(one.name, other.name);
+    })
+    .map((group) => ({
+      ...group,
+      holdings: group.holdings
+        .map((holding) => ({
+          ...holding,
+          // One that is over by the day that is shown says nothing about it.
+          maturityOn:
+            holding.maturityOn !== null &&
+            daysBetween(assets.day, holding.maturityOn) > 0
+              ? holding.maturityOn
+              : null,
+        }))
+        .sort(
+          (one, other) =>
+            compare(wordsOf(one.place), wordsOf(other.place)) ||
+            compare(nameOfUnit(one.unit), nameOfUnit(other.unit)),
+        ),
+    }));
+  return { ...assets, groups };
+}
+
+function nameOfGroup({ key, name, holdings }: Group, by: Grouping): string {
+  if (key === null) {
+    // Units on their way have a currency too.
+    if (by === "currency") return text("group.no_price");
+    if (holdings.every(({ place }) => "from" in place))
+      return text("group.on_the_way");
+    return text(
+      by === "institution" ? "group.no_institution" : "group.no_country",
+    );
+  }
+  if (by === "kind") return nameOfKind(key);
+  if (name === null) return text("group.no_name");
+  return by === "currency" ? text("currency.named", { code: key, name }) : name;
+}
+
+function nameOfKind(kind: string): string {
+  switch (kind) {
+    case "bank":
+      return text("kind.bank");
+    case "term_deposit":
+      return text("kind.term_deposit");
+    case "wallet":
+      return text("kind.wallet");
+    case "exchange":
+      return text("kind.exchange");
+    case "brokerage":
+      return text("kind.brokerage");
+    case "pension":
+      return text("kind.pension");
+    // The ledger may know another one some day.
+    default:
+      return text("kind.unknown");
+  }
 }
 
 export const meta: Route.MetaFunction = () => [
@@ -39,17 +141,18 @@ export default function Home({ loaderData }: Route.ComponentProps) {
       {loaderData === null ? (
         <p>{text("assets.no_day")}</p>
       ) : (
-        <Holdings {...loaderData} />
+        <Screen {...loaderData} />
       )}
     </Page>
   );
 }
 
-function Holdings({
-  day,
-  holdings,
-  recorded,
-}: NonNullable<Route.ComponentProps["loaderData"]>) {
+type Shown = NonNullable<Route.ComponentProps["loaderData"]>;
+type ShownGroup = Shown["groups"][number];
+
+function Screen(assets: Shown) {
+  const { day, recorded, groups } = assets;
+  const holdings = groups.flatMap((group) => group.holdings);
   if (holdings.length === 0)
     return (
       <p>
@@ -65,50 +168,298 @@ function Holdings({
     );
   return (
     <>
-      <p className={styles.quiet}>{text("assets.no_value")}</p>
-      <Table
-        caption={
-          <Text
-            id="assets.caption"
-            values={{ day: <BusinessDate date={day} /> }}
-          />
-        }
-        columns={[
-          { label: text("assets.place") },
-          { label: text("assets.quantity"), number: true },
-          { label: text("assets.tied_up") },
-          { label: text("assets.known") },
-        ]}
-        rows={holdings.map((holding) => ({
-          id: holding.id,
-          cells: cellsOf(holding, day),
-        }))}
-      />
+      <Total {...assets} holdings={holdings} />
+      <Groupings />
+      <List {...assets} />
+      <Missing {...assets} holdings={holdings} />
     </>
   );
 }
 
+/**
+ * What a link of this screen changes one thing of: the query that the page is on its way to, and otherwise its own. A
+ * navigation waits for the ledger, and one that begins meanwhile takes its place. Without this it would undo it.
+ */
+function useNextSearch(): URLSearchParams {
+  const here = useLocation();
+  const { location: next } = useNavigation();
+  return new URLSearchParams(
+    next?.pathname === here.pathname ? next.search : here.search,
+  );
+}
+
+/** Where the total leads to. */
+const LIST = "holdings";
+
+/** What everything is worth, and right beside it whatever keeps that from being the whole truth. */
+function Total({
+  day,
+  currency: { code, minorUnits },
+  total,
+  available,
+  partial,
+  oldestQuote,
+  holdings,
+}: Shown & { holdings: readonly Holding[] }) {
+  const next = useNextSearch();
+  const isKnown = !hasNoValue({ partial, holdings });
+  const values = {
+    amount: <Amount amount={total} minorUnits={minorUnits} />,
+    currency: code,
+  };
+  const unvalued = withoutValue(holdings);
+  return (
+    <div className={styles.summary}>
+      <p className={styles.quiet}>{text("assets.worth")}</p>
+      <p className={styles.total}>
+        {/* The browser itself goes there, and takes the focus with it. */}
+        <Link to={{ search: unfolded(next), hash: LIST }} reloadDocument>
+          {/* The link is a flex box, which would drop the spaces around the amount. */}
+          <span>
+            {isKnown ? (
+              <Text
+                id={partial ? "assets.total_partial" : "assets.total"}
+                values={values}
+              />
+            ) : (
+              text("assets.total_unknown")
+            )}
+          </span>
+        </Link>
+      </p>
+      <div className={styles.quiet}>
+        {isKnown && (
+          <p>
+            {!partial && same(total, available) ? (
+              text("assets.all_available")
+            ) : (
+              <Text
+                id={partial ? "assets.available_partial" : "assets.available"}
+                values={{
+                  amount: <Amount amount={available} minorUnits={minorUnits} />,
+                  currency: code,
+                }}
+              />
+            )}
+          </p>
+        )}
+        {unvalued > 0 && (
+          <p>{text("assets.without_value", { count: unvalued })}</p>
+        )}
+        {holdings.some(({ history }) => history === "unanchored") && (
+          <p>{text("assets.unanchored")}</p>
+        )}
+        {oldestQuote !== null && (
+          <p>
+            <Text
+              id="assets.oldest_quote"
+              values={{
+                day: <BusinessDate date={oldestQuote} />,
+                count: daysBetween(oldestQuote, day),
+              }}
+            />
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const GROUPINGS = [
+  ["country", "assets.by_country"],
+  ["institution", "assets.by_institution"],
+  ["kind", "assets.by_kind"],
+  ["currency", "assets.by_currency"],
+] as const;
+
+function Groupings() {
+  const [search] = useSearchParams();
+  const next = useNextSearch();
+  const { by } = readList(search);
+  return (
+    <nav className={styles.groupings} aria-label={text("assets.group_by")}>
+      <span className={styles.quiet} aria-hidden="true">
+        {text("assets.group_by")}
+      </span>
+      {GROUPINGS.map(([grouping, name]) => (
+        <Link
+          key={grouping}
+          to={{ search: regrouped(next, grouping) }}
+          className={styles.grouping}
+          aria-current={grouping === by ? "true" : undefined}
+        >
+          {text(name)}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+function List({ day, currency, groups }: Shown) {
+  const [search] = useSearchParams();
+  const next = useNextSearch();
+  const { closed, empties } = readList(search);
+  const shown = groups
+    .map((group) => ({
+      group,
+      rows: group.holdings.filter(
+        (holding) => empties || !isFoldedAway(holding),
+      ),
+    }))
+    .filter(({ rows }) => rows.length > 0);
+  return (
+    <div className={styles.list}>
+      {/* It takes the focus only from the total. */}
+      <div id={LIST} tabIndex={-1}>
+        {shown.length === 0 ? (
+          <p>
+            <Text
+              id="assets.only_empty"
+              values={{ day: <BusinessDate date={day} /> }}
+            />
+          </p>
+        ) : (
+          <Table
+            caption={
+              <Text
+                id="assets.caption"
+                values={{ day: <BusinessDate date={day} /> }}
+              />
+            }
+            columns={[
+              { label: text("assets.place") },
+              { label: text("assets.quantity"), number: true },
+              {
+                label: text("assets.value", { currency: currency.code }),
+                number: true,
+              },
+              { label: text("assets.notes") },
+            ]}
+            groups={shown.map(({ group, rows }) => {
+              const isOpen = !closed.includes(group.key);
+              return {
+                id: group.key ?? "",
+                name: <GroupLink group={group} isOpen={isOpen} />,
+                cells: [
+                  null,
+                  <GroupTotal key="total" group={group} currency={currency} />,
+                  noteOf(group),
+                ],
+                rows: isOpen
+                  ? rows.map((holding) => ({
+                      id: holding.id,
+                      cells: cellsOf(holding, day, currency),
+                    }))
+                  : [],
+              };
+            })}
+          />
+        )}
+      </div>
+      {groups.some(({ holdings }) => holdings.some(isFoldedAway)) && (
+        <div>
+          <LinkButton to={{ search: withEmpties(next, !empties) }}>
+            {text(empties ? "assets.hide_empty" : "assets.show_empty")}
+          </LinkButton>
+        </div>
+      )}
+      {shown.length > 0 && (
+        <p className={styles.quiet}>{text("assets.rounded")}</p>
+      )}
+    </div>
+  );
+}
+
+function GroupLink({ group, isOpen }: { group: ShownGroup; isOpen: boolean }) {
+  const next = useNextSearch();
+  return (
+    <Link
+      to={{ search: (isOpen ? folded : unfolded)(next, group.key) }}
+      // The back button leaves the screen, and doesn't open the groups one by one.
+      replace
+      className={styles.group}
+      aria-expanded={isOpen}
+    >
+      <span className={styles.unit}>{group.name}</span>
+    </Link>
+  );
+}
+
+function GroupTotal({
+  group,
+  currency,
+}: {
+  group: ShownGroup;
+  currency: Shown["currency"];
+}) {
+  if (group.total === null) return text("assets.no_total");
+  if (hasNoValue(group)) return text("assets.not_valued");
+  return <Amount amount={group.total} minorUnits={currency.minorUnits} />;
+}
+
+/** What the total of a group lacks. */
+function noteOf(group: ShownGroup): ReactNode {
+  if (!group.partial) return null;
+  const count = withoutValue(group.holdings);
+  return text(
+    hasNoValue(group) ? "assets.without_value" : "assets.group_partial",
+    { count },
+  );
+}
+
+/** The ledger counts nothing as zero, without a price. So a total can be zero while nothing in it has a value. */
+function hasNoValue({
+  partial,
+  holdings,
+}: {
+  partial: boolean;
+  holdings: readonly Holding[];
+}): boolean {
+  return partial && holdings.every((it) => it.value === null || isNothing(it));
+}
+
+const withoutValue = (holdings: readonly Holding[]) =>
+  holdings.filter(({ value }) => value === null).length;
+
+/** As the ledger defines it. */
+function isNothing({ quantity, availability }: Holding): boolean {
+  return (
+    quantity !== null &&
+    isZero(quantity) &&
+    availability !== null &&
+    isZero(availability.available)
+  );
+}
+
+/** A holding of nothing is in the list for ever. It is worth a look only if a statement says that it is something. */
+const isFoldedAway = (holding: Holding) =>
+  isNothing(holding) &&
+  (holding.statement === null || isZero(holding.statement.stated));
+
 function cellsOf(
-  { place, unit, quantity, tiedUp, history, observedOn }: Holding,
+  holding: Holding,
   day: Day,
+  currency: Shown["currency"],
 ): ReactNode[] {
+  const { value, history, observedOn, statement, unit } = holding;
   return [
-    placeOf(place),
-    quantity === null ? (
-      <Text
-        key="quantity"
-        id="holding.unknown"
-        values={{ unit: <Unit unit={unit} /> }}
+    placeOf(holding.place),
+    <Held key="held" {...holding} />,
+    value === null ? (
+      text("assets.not_valued")
+    ) : (
+      <Amount key="value" amount={value} minorUnits={currency.minorUnits} />
+    ),
+    <div key="notes">
+      <TiedUp {...holding} />
+      <HowKnown
+        history={history}
+        observedOn={observedOn}
+        statement={statement}
+        on={day}
+        minorUnits={unit.minorUnits}
       />
-    ) : (
-      <Quantity key="quantity" quantity={quantity} unit={unit} />
-    ),
-    tiedUp === null ? (
-      text("holding.parts_unknown")
-    ) : (
-      <TiedUp key="tied up" parts={tiedUp} />
-    ),
-    <HowKnown key="known" history={history} observedOn={observedOn} on={day} />,
+    </div>,
   ];
 }
 
@@ -126,6 +477,16 @@ function placeOf(place: Holding["place"]): ReactNode {
   );
 }
 
+/** The same without a component, to put it in order. */
+function wordsOf(place: Holding["place"]): string {
+  if (!("from" in place)) return nameOf(place);
+  return text("holding.transit", {
+    from: nameOf(place.from),
+    to: nameOf(place.to),
+    day: formatDate(place.sentOn),
+  });
+}
+
 function nameOf({ account, institution }: Place): string {
   if (account === null) return text("holding.account_unnamed");
   if (institution === undefined) return account;
@@ -135,45 +496,108 @@ function nameOf({ account, institution }: Place): string {
   });
 }
 
-function Quantity({
-  quantity,
-  unit,
-}: {
-  quantity: Decimal;
-  unit: string | null;
-}) {
+const nameOfUnit = ({ name }: Holding["unit"]) =>
+  name ?? text("holding.asset_unnamed");
+
+function Held({ quantity, unit }: Pick<Holding, "quantity" | "unit">) {
+  // It wraps, also where a number keeps its column wide: the name of an asset can be one long word.
+  const name = <span className={styles.unit}>{nameOfUnit(unit)}</span>;
+  if (quantity === null)
+    return <Text id="holding.unknown" values={{ unit: name }} />;
   return (
     <>
-      <Amount amount={quantity} /> <Unit unit={unit} />
+      <Amount amount={quantity} minorUnits={unit.minorUnits} /> {name}
     </>
   );
 }
 
-/** It wraps, also where a number keeps its column wide: the name of an asset can be one long word. */
-function Unit({ unit }: Pick<Holding, "unit">) {
+/** What of a holding can't be used now. Each part has its reason, and one of zero isn't there. */
+function TiedUp({
+  availability,
+  maturityOn,
+  unit: { minorUnits },
+}: Pick<Holding, "availability" | "maturityOn" | "unit">) {
+  if (availability === null) return null;
+  const sentences = [
+    ["holding.blocked", availability.blocked],
+    ["holding.restricted", availability.contractually_restricted],
+    ["holding.pension", availability.pension_restricted],
+    ["holding.in_transit", availability.in_transit],
+  ] as const;
+  const shown = (amount: Decimal) => (
+    <Amount amount={amount} minorUnits={minorUnits} />
+  );
+  return sentences
+    .filter(([, amount]) => !isZero(amount))
+    .map(([id, amount]) => (
+      <p key={id} className={styles.quiet}>
+        {id === "holding.restricted" && maturityOn !== null ? (
+          <Text
+            id="holding.locked"
+            values={{
+              amount: shown(amount),
+              day: <BusinessDate date={maturityOn} />,
+            }}
+          />
+        ) : (
+          <Text id={id} values={{ amount: shown(amount) }} />
+        )}
+      </p>
+    ));
+}
+
+/** Each holding without a value, and why it has none. */
+function Missing({
+  day,
+  currency,
+  holdings,
+}: Shown & { holdings: readonly Holding[] }) {
+  const missing = holdings.filter(({ value }) => value === null);
+  if (missing.length === 0) return null;
   return (
-    <span className={styles.unit}>{unit ?? text("holding.asset_unnamed")}</span>
+    <section className={styles.missing}>
+      <h2>{text("assets.missing")}</h2>
+      <ul>
+        {missing.map((holding) => (
+          <li key={holding.id}>
+            <p>{placeOf(holding.place)}</p>
+            <p>
+              <Held {...holding} />
+            </p>
+            <p className={styles.quiet}>
+              <Reason {...holding} day={day} into={currency.code} />
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
-/** What of a holding can't be used now. Each part has its reason, and one of zero isn't there. */
-function TiedUp({ parts }: { parts: NonNullable<Holding["tiedUp"]> }) {
-  const sentences = [
-    ["holding.blocked", parts.blocked],
-    ["holding.restricted", parts.contractually_restricted],
-    ["holding.pension", parts.pension_restricted],
-    ["holding.in_transit", parts.in_transit],
-  ] as const;
-  const shown = sentences.filter(([, amount]) => !isZero(amount));
-  return (
-    <div className={styles.quiet}>
-      {shown.length === 0
-        ? text("holding.free")
-        : shown.map(([id, amount]) => (
-            <p key={id}>
-              <Text id={id} values={{ amount: <Amount amount={amount} /> }} />
-            </p>
-          ))}
-    </div>
-  );
+function Reason({
+  reason,
+  unit,
+  day,
+  into,
+}: Pick<Holding, "reason" | "unit"> & { day: Day; into: string }) {
+  const date = <BusinessDate date={day} />;
+  switch (reason) {
+    case "unknown_quantity":
+      return text("unvalued.quantity");
+    case "missing_price":
+      return <Text id="unvalued.price" values={{ day: date }} />;
+    case "missing_fx_rate":
+      // The ledger doesn't say here which currency the price of a security is in.
+      if (!unit.isCurrency || unit.name === null)
+        return <Text id="unvalued.price_rate" values={{ into, day: date }} />;
+      return (
+        <Text
+          id="unvalued.rate"
+          values={{ from: unit.name, into, day: date }}
+        />
+      );
+    // A newer ledger may have another one.
+    default:
+      return text("unvalued.unclear");
+  }
 }

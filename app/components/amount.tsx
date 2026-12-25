@@ -8,16 +8,19 @@ import styles from "./amount.module.css";
 /** So many characters stay on one line in a table: "0.500000000000000001", with the 18 decimals of the API. */
 const LONGEST_LINE = 20;
 
-/** An amount without its unit. `minorUnits` come from the API's list of currencies, and are left out if it has none. */
+/**
+ * An amount without its unit. `minorUnits` come from the API's list of currencies. Without them nothing is padded: they
+ * are `null` for a currency that has none stated, such as gold, and for what is no currency.
+ */
 export function Amount({
   amount,
   minorUnits,
 }: {
   amount: Decimal;
-  minorUnits?: number | undefined;
+  minorUnits?: number | null;
 }) {
   if (!useContext(AmountsHidden)) {
-    const shown = format(amount, minorUnits);
+    const shown = format(amount, minorUnits ?? undefined);
     const className = shown.length > LONGEST_LINE ? styles.long : styles.amount;
     return <span className={className}>{shown}</span>;
   }

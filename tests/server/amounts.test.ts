@@ -100,7 +100,7 @@ describe("the choice", () => {
   test("is in the first rendering, also for the next session and after a restart", async () => {
     const { visitor } = await someone();
     const before = await visitor.open(ON_A_DAY);
-    expect(shownIn(before.body)).toContain(">78,000<");
+    expect(shownIn(before.body)).toContain(">78,000.00<");
     expect(shownIn(before.body)).toContain(text("amounts.hide"));
 
     await choose(visitor, "hidden");
@@ -137,7 +137,7 @@ describe("the choice", () => {
         headers: { Cookie: `${session}; ${COOKIE}=${value}` },
       });
       expect(status, value).toBe(200);
-      expect(shownIn(body), value).toContain(">78,000<");
+      expect(shownIn(body), value).toContain(">78,000.00<");
     }
   });
 
@@ -262,7 +262,9 @@ describe("a page whose call the ledger answers with 401", () => {
     keycloak.signsIn(person);
     const visitor = new Visitor(own);
     await visitor.signIn(ON_A_DAY);
-    api.for(person.subject).refuses("GET /positions", 401, "invalid_token");
+    api
+      .for(person.subject)
+      .refuses("GET /portfolio/summary", 401, "invalid_token");
 
     const page = await visitor.open(ON_A_DAY);
     expect(page.status).toBe(302);
@@ -289,9 +291,16 @@ test("a date that no calendar has asks the ledger for no holdings", async () => 
   const asked = () =>
     api
       .requests(person.subject)
-      .filter(({ call }) => call === "GET /positions")
+      .filter(({ call }) => call === "GET /portfolio/summary")
       .map(({ query }) => query);
-  expect(asked()).toEqual([{ as_of: "2026-10-31" }]);
+  expect(asked()).toEqual([
+    {
+      as_of: "2026-10-31",
+      holdings: "true",
+      group_by: "country",
+      currency: "GEL",
+    },
+  ]);
 
   const page = await visitor.open("/?on=2026-02-30");
 

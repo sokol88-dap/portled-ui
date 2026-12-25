@@ -61,7 +61,14 @@ const FRAME = {
     in: "GEL",
     refused: { on: false, in: false },
   },
-  currencies: { display: "USD", own: ["GEL", "USD"] },
+  currencies: {
+    display: "USD",
+    own: [
+      { code: "GEL", name: LONG_NAME },
+      { code: "USD", name: null },
+    ],
+    others: [{ code: "XAU", name: caption("specimen.gold") }],
+  },
 };
 
 /** Has nothing to say. With it a navigation asks the server, and fails if there is no answer. */
@@ -92,6 +99,7 @@ export default function Specimen() {
           <Fields />
           <Messages />
           <Holdings />
+          <Groups />
           <Amounts />
           <Known />
           <Section title={caption("document.heading")}>
@@ -357,6 +365,52 @@ function Holdings() {
   );
 }
 
+function Groups() {
+  return (
+    <Table
+      caption={caption("table.grouped")}
+      columns={[
+        { label: caption("table.holding") },
+        { label: caption("table.held"), number: true },
+        { label: caption("table.value"), number: true },
+        { label: caption("table.note") },
+      ]}
+      groups={[
+        {
+          id: "georgia",
+          name: caption("fields.group_georgia"),
+          cells: [
+            null,
+            <Amount key="total" amount={amount("748.15")} minorUnits={2} />,
+            null,
+          ],
+          rows: [
+            {
+              id: "deposit",
+              cells: [
+                caption("fields.account_deposit"),
+                <Amount
+                  key="held"
+                  amount={amount("2020.000")}
+                  minorUnits={2}
+                />,
+                <Amount key="value" amount={amount("748.15")} minorUnits={2} />,
+                caption("table.none"),
+              ],
+            },
+          ],
+        },
+        {
+          id: "closed",
+          name: LONG_NAME,
+          cells: [null, caption("table.none"), LONG_NAME],
+          rows: [],
+        },
+      ]}
+    />
+  );
+}
+
 function Amounts() {
   return (
     <Section title={caption("amounts.heading")}>
@@ -366,7 +420,7 @@ function Amounts() {
       </p>
       <p>
         {caption("amounts.unknown_units")}{" "}
-        <Amount amount={amount("0.500000000000000001")} />
+        <Amount amount={amount("0.500000000000000001")} minorUnits={null} />
       </p>
       <p>
         {caption("amounts.negative")}{" "}
@@ -389,22 +443,48 @@ function Amounts() {
   );
 }
 
+/** What a statement says, and how the ledger compares with it on the day of the statement. */
+const statement = (
+  observedOn: Day,
+  stated: string,
+  calculated: string | null,
+  difference: string | null,
+) => ({
+  observedOn,
+  stated: amount(stated),
+  calculated: calculated === null ? null : amount(calculated),
+  difference: difference === null ? null : amount(difference),
+});
+
 function Known() {
   const states = [
-    ["anchored", CHOSEN],
-    ["anchored", null],
-    ["anchored", EARLIER],
-    ["unanchored", null],
-    ["before_first_anchor", null],
+    ["anchored", CHOSEN, null],
+    ["anchored", null, null],
+    ["anchored", EARLIER, null],
+    ["anchored", null, statement(CHOSEN, "5", "5", "0")],
+    ["anchored", null, statement(EARLIER, "5", "5", "0")],
+    ["anchored", null, statement(CHOSEN, "5", "0", "5")],
+    ["anchored", null, statement(EARLIER, "5", "0", "5")],
+    ["anchored", null, statement(EARLIER, "5", null, null)],
+    ["unanchored", null, null],
+    ["unanchored", null, statement(CHOSEN, "5", "5", "0")],
+    ["before_first_anchor", null, null],
+    ["before_first_anchor", null, statement(EARLIER, "5", null, null)],
     // What a newer ledger may say.
-    ["estimated", null],
+    ["estimated", null, null],
   ] as const;
   return (
     <Section title={caption("known.heading")}>
       <ul>
-        {states.map(([history, observedOn]) => (
-          <li key={`${history} ${observedOn ?? ""}`}>
-            <HowKnown history={history} observedOn={observedOn} on={CHOSEN} />
+        {states.map(([history, observedOn, compared], index) => (
+          <li key={`${index} ${history}`}>
+            <HowKnown
+              history={history}
+              observedOn={observedOn}
+              statement={compared}
+              on={CHOSEN}
+              minorUnits={2}
+            />
           </li>
         ))}
       </ul>

@@ -240,13 +240,20 @@ test("a token that the ledger refuses is renewed once, and the request succeeds"
   greets(await visitor.open("/"), person);
   const asked = api.requests(person.subject).map(({ call }) => call);
   expect(asked.slice(0, 2)).toEqual(["GET /auth/me", "GET /auth/me"]);
+  // The server may have these from somebody else.
+  const kept = ["GET /countries", "GET /currencies"];
   // The page has the new token from the start, so each of its calls was made once.
-  expect(asked.slice(2).sort()).toEqual([
+  expect(
+    asked
+      .slice(2)
+      .filter((call) => !kept.includes(call))
+      .sort(),
+  ).toEqual([
     "GET /accounts",
     "GET /assets",
     "GET /assets",
     "GET /institutions",
-    "GET /positions",
+    "GET /portfolio/summary",
     "GET /settings",
   ]);
   expect(keycloak.renewals(person)).toBe(1);
@@ -378,10 +385,17 @@ describe("a refresh token isn't sent again", () => {
       expect(
         lines.filter(({ event }) => event === "error.unhandled"),
       ).toHaveLength(errors);
-      // The first three are those of the sign-in: the callback, the page, and the calls of the page.
+      // The first four are those of the sign-in: the callback, the page, and the calls of the page. This server is new,
+      // so the lists that it keeps come first, and every token of the sign-in is due as soon as it is there.
       expect(
         lines.filter(({ event }) => event === "session.renewed"),
-      ).toMatchObject([{ why: null }, { why: null }, { why: null }, { why }]);
+      ).toMatchObject([
+        { why: null },
+        { why: null },
+        { why: null },
+        { why: null },
+        { why },
+      ]);
     });
 });
 

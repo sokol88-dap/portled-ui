@@ -30,12 +30,29 @@ test.describe("the chosen date and currency", () => {
     // Without a choice it is today, and the saved display currency.
     await expect(date(page)).toHaveValue(todayInUtc());
     await expect(currency(page)).toHaveValue("USD");
-    await expect(currency(page).getByRole("option")).toHaveText([
-      "CAD",
-      "GEL",
-      "RUB",
-      "USD",
-    ]);
+    // Every one that there is. The person's own come first, and each part is by code.
+    const parts = currency(page).locator("optgroup");
+    await expect(parts).toHaveCount(2);
+    for (const [index, name, options] of [
+      [
+        0,
+        text("view.own_currencies"),
+        [
+          "CAD, Canadian Dollar",
+          "GEL, Lari",
+          "RUB, Russian Ruble",
+          "USD, US Dollar",
+        ],
+      ],
+      [
+        1,
+        text("view.other_currencies"),
+        ["CHF, Swiss Franc", "JPY, Yen", "KWD, Kuwaiti Dinar", "XAU, Gold"],
+      ],
+    ] as const) {
+      await expect(parts.nth(index)).toHaveAttribute("label", name);
+      await expect(parts.nth(index).getByRole("option")).toHaveText(options);
+    }
 
     await date(page).fill("2026-10-31");
     await currency(page).selectOption("GEL");
@@ -96,7 +113,7 @@ test.describe("the chosen date and currency", () => {
     const asked = () =>
       api
         .requests(person.subject)
-        .filter(({ call }) => call === "GET /positions")
+        .filter(({ call }) => call === "GET /portfolio/summary")
         .map(({ query }) => query.as_of);
     // Month, day and year one after the other, as the browser's language has them. Each year on the way is a date too.
     await date(page).focus();
@@ -115,12 +132,18 @@ test.describe("the chosen date and currency", () => {
       baseURL: server.publicUrl,
     });
     const page = await context.newPage();
-    await page.goto("/");
+    // How the list stands is kept.
+    await page.goto("/?group=kind&closed=bank&closed=wallet");
     await date(page).fill("2026-10-31");
     await currency(page).selectOption("RUB");
     await button(page, text("view.apply")).click();
-    await expect(page).toHaveURL("/?on=2026-10-31&in=RUB");
+    await expect(page).toHaveURL(
+      "/?group=kind&closed=bank&closed=wallet&on=2026-10-31&in=RUB",
+    );
     await expect(listOf(page, "31 Oct 2026")).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: text("kind.wallet") }),
+    ).toHaveAttribute("aria-expanded", "false");
     await context.close();
   });
 
@@ -188,7 +211,7 @@ test.describe("the chosen date and currency", () => {
     await expect(page.getByRole("table")).toHaveCount(0);
     expect(await page.content()).not.toMatch(/78,?000/);
     const calls = api.requests(person.subject).map(({ call }) => call);
-    expect(calls).not.toContain("GET /positions");
+    expect(calls).not.toContain("GET /portfolio/summary");
     await checkScreen(page);
 
     await date(page).fill("2026-10-31");
@@ -213,6 +236,40 @@ test.describe("the chosen date and currency", () => {
     await currency(page).selectOption("RUB");
     await button(page, text("view.apply")).click();
     await expect(page).toHaveURL("/?on=2026-10-31&in=RUB");
+  });
+
+  test("a code that the ledger's list doesn't have is refused beside the control, and values are in the display currency", async ({
+    page,
+    api,
+    person,
+  }) => {
+    const refused = async () => {
+      await open(page, "/?on=2026-10-31&in=ZZZ");
+      await expect(currency(page)).toHaveAccessibleDescription(
+        reasonText("unknown_currency"),
+      );
+      await expect(currency(page)).toHaveValue("");
+      await expect(
+        listOf(page, "31 Oct 2026").getByRole("columnheader", {
+          name: text("assets.value", { currency: "USD" }),
+        }),
+      ).toBeVisible();
+      // The ledger would refuse it, so it isn't asked.
+      const asked = api
+        .requests(person.subject)
+        .filter(({ call }) => call === "GET /portfolio/summary");
+      expect(asked.at(-1)?.query).not.toHaveProperty("currency");
+    };
+    await refused();
+    await checkScreen(page);
+    await currency(page).selectOption("JPY");
+    await button(page, text("view.apply")).click();
+    await expect(page).toHaveURL("/?on=2026-10-31&in=JPY");
+
+    // Also if there is nothing to choose from.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    api.for(person.subject).sends("GET /settings", 500, "");
+    await refused();
   });
 
   test("a currency of nobody's own is chosen as the address says", async ({
@@ -513,20 +570,23 @@ test("on a phone the navigation lies at the bottom, and hides nothing of the pag
   page,
 }) => {
   await open(page, "/?on=2026-10-31");
-  const link = page.getByRole("navigation").getByRole("link");
+  const navigation = page.getByRole("navigation", {
+    name: text("frame.screens"),
+  });
+  const link = navigation.getByRole("link");
   // It lists what there is.
   await expect(link).toHaveText([text("assets.title")]);
   const wide = await link.boundingBox();
   expect(wide?.y).toBeLessThan(100);
 
   await page.setViewportSize({ width: 360, height: 640 });
-  const bar = await page.getByRole("navigation").boundingBox();
+  const bar = await navigation.boundingBox();
   expect(bar).toMatchObject({ x: 0, width: 360 });
   expect((bar?.y ?? 0) + (bar?.height ?? 0)).toBe(640);
   await page.evaluate(() => {
     scrollTo(0, document.documentElement.scrollHeight);
   });
-  const last = await page.getByText(text("assets.no_value")).boundingBox();
+  const last = await page.getByRole("listitem").last().boundingBox();
   const row = await page.getByRole("row").last().boundingBox();
   for (const box of [last, row])
     expect((box?.y ?? 640) + (box?.height ?? 0)).toBeLessThanOrEqual(

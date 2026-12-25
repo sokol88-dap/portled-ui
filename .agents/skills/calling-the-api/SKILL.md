@@ -13,6 +13,7 @@ The behaviour is defined in [architecture.md](../../../docs/architecture.md#sess
 2. Add one function to the API client's module of its resource, such as `portfolio.ts` ([source layout](../../../docs/architecture.md#source-layout)), that takes a `CallerApi` first and names its kind: `read`, `change`, `upload` or `download`. The kind decides time limits and repeats. Never set them in the call. The one exception is in the [table](../../../docs/architecture.md#calls-to-portled-api): a commit is a change that may take longer. The compiler refuses files and a commit as a `read` or a `change`: the step that needs one adds it to `client.ts`.
 3. Take and return the generated types. A list with `next_cursor` returns the page. Never fetch "all" in a loop without a limit.
 4. Test it in the server layer against `StandInApi`.
+5. A question that several people share, as for the [lists that are kept](../../../docs/architecture.md#lists-that-are-kept), takes no `request.signal`, and shares only `ApiUnreachable`. Any other failure is about the person whose token was used, so whoever waits asks again. Nothing about a person is ever shared or kept.
 
 There is no function that takes a path, and nothing in this repository names `/internal/v1`.
 
