@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 
 import type { Decimal } from "../../app/amounts/amount";
 import type {
+  PortfolioSummary,
   Position,
   Positions,
   QuoteRequest,
@@ -43,6 +44,15 @@ const POSITION: Position = {
 const POSITIONS: Positions = {
   as_of: day("2026-10-31"),
   positions: [POSITION],
+};
+const SUMMARY: PortfolioSummary = {
+  as_of: day("2026-10-31"),
+  currency: "USD",
+  known_total: amount("0.00"),
+  available_known_total: amount("0.00"),
+  coverage: "complete",
+  unvalued: [],
+  quotes_used: [],
 };
 const QUOTE: QuoteRequest = {
   asset_id: ASSET,
@@ -399,6 +409,12 @@ describe("a request that breaks the contract is refused and noted", () => {
       "GET /operations: the query parameter limit ",
     ],
     [
+      "a word that is neither true nor false",
+      "GET /portfolio/summary?as_of=2026-10-31&holdings=1",
+      {},
+      "GET /portfolio/summary: the query parameter holdings ",
+    ],
+    [
       "a header that its schema refuses",
       "POST /operations",
       { headers: { "Idempotency-Key": "k".repeat(256) }, body: {} },
@@ -464,6 +480,18 @@ describe("a request that breaks the contract is refused and noted", () => {
       next_cursor: null,
     });
     expect((await ask("GET /operations?limit=20")).status).toBe(200);
+  });
+
+  test.each(["true", "false"])("so is %s", async (holdings) => {
+    api.for("person-a").answers("GET /portfolio/summary", SUMMARY);
+    const { status } = await ask(
+      `GET /portfolio/summary?as_of=2026-10-31&holdings=${holdings}`,
+    );
+    expect(status).toBe(200);
+    expect(api.requests("person-a").at(-1)?.query).toEqual({
+      as_of: "2026-10-31",
+      holdings,
+    });
   });
 
   test("readiness isn't a call of the API client", async () => {

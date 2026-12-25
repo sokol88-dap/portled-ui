@@ -191,7 +191,7 @@ test("loads the portfolio that the other layers have", async () => {
   expect({ code, output }).toMatchObject({ code: 0 });
   expect(output).toContain(ADDRESS);
 
-  const { institutions, accounts, assets, positions } = portfolio();
+  const { institutions, accounts, assets, holdings } = portfolio();
   expect(bodies(person, "POST /institutions")).toEqual(
     institutions.map(({ name, type, country }) => ({ name, type, country })),
   );
@@ -240,7 +240,7 @@ test("loads the portfolio that the other layers have", async () => {
       ])
       .sort(),
   ).toEqual(
-    positions
+    holdings
       .flatMap(({ holder, asset_id, quantity, availability }) =>
         holder.kind === "account" && untouched(holder.account_id)
           ? [

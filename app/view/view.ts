@@ -32,6 +32,19 @@ export function readView(search: URLSearchParams, today: BusinessDate): View {
   };
 }
 
+/**
+ * The view with a currency that exists. A code of the right form that the API's list doesn't have is refused as one that
+ * can't be a currency is. So the control and the figures agree.
+ */
+export function withKnownCurrency(
+  view: View,
+  listed: readonly { code: string }[],
+): View {
+  if (view.in === null || listed.some(({ code }) => code === view.in))
+    return view;
+  return { ...view, in: null, refused: { ...view.refused, in: true } };
+}
+
 /** The day at whose end everything is shown, or `null` if the address names one that no calendar has. */
 export function shownDay({ on, today, refused }: View): BusinessDate | null {
   return refused.on ? null : (on ?? today);
@@ -78,6 +91,7 @@ export function changedView(
   return queryOf(next);
 }
 
-function queryOf(search: URLSearchParams): string {
+/** With its question mark, or nothing for none. */
+export function queryOf(search: URLSearchParams): string {
   return search.size === 0 ? "" : `?${search}`;
 }

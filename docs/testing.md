@@ -85,6 +85,9 @@ They live in `tests/support/`, serve HTTP on a free port, and run in the test's 
 - **It speaks JSON only.** Preparing a download throws, and an upload counts as broken, until steps 2.3.1 and 4.1.1 need them.
 - **It doesn't calculate.** If a test needs a balance after an entry, the test says what the balance is.
 - `tests/support/portfolio.ts` has one made-up portfolio that fits together: Bank A, Broker C and Broker D, Pension fund P, a wallet, and Bank E in Canada, with the amounts of the approved screens. `portfolio()` gives a new one each time. A test changes what it is about, and `holds(api, person, …)` has the stand-in answer with it. `nothing()` is what somebody has who has just come. The holdings are the same for whichever day is asked for. A step that uses more of the contract adds it there.
+  - Each holding has its value and its key in each grouping, and the totals, the groups and the quotes stand beside them. All are written down: a test that changes the holdings also says what they come to, as far as it looks at it. The values are the same in whichever currency they are asked for.
+  - **The total is 19,859.07**, and not the 19,859.08 of the approved screens. That is the sum of three rounded groups. The API rounds the exact sum once: 1,007.4074 + 15,866.6667 + 2,985 = 19,859.0741.
+  - **The currencies and countries are the same for every test.** The server under test keeps the first answer for a day and gives it to everyone, so a test with a list of its own would change others or see nothing of it. A test about the lists starts a server of its own, as `tests/server/reference-lists.test.ts` does.
 
 ### Keycloak
 

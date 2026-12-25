@@ -69,7 +69,7 @@ export interface CallerApi {
 /** What the types above say of a call, for the code that is the same for all. */
 interface AnyCall {
   path?: Readonly<Record<string, string>>;
-  query?: Readonly<Record<string, string | number>>;
+  query?: Readonly<Record<string, string | number | boolean>>;
   headers?: Readonly<Record<string, string>>;
   body?: unknown;
 }
@@ -298,7 +298,7 @@ function requestOf(
     origin,
   );
   for (const [name, value] of Object.entries(query))
-    url.searchParams.set(name, `${value}`);
+    url.searchParams.set(name, String(value));
   return {
     method,
     route,

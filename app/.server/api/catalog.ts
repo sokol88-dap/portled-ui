@@ -5,6 +5,7 @@ import type {
   Asset,
   AssetClassInput,
   Institution,
+  PortfolioSummary,
   Settings,
 } from "../../contract/api";
 import type { CallerApi } from "./client";
@@ -14,6 +15,20 @@ export function accounts(
   signal: AbortSignal,
 ): Promise<Account[]> {
   return api.read("GET /accounts", { query: {}, signal });
+}
+
+/** With the terms of a term deposit as they are in effect on the day. The list has those of today. */
+export function accountOn(
+  api: CallerApi,
+  account_id: string,
+  as_of: PortfolioSummary["as_of"],
+  signal: AbortSignal,
+): Promise<Account> {
+  return api.read("GET /accounts/{account_id}", {
+    path: { account_id },
+    query: { as_of },
+    signal,
+  });
 }
 
 export function institutions(

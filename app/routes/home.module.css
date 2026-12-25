@@ -1,9 +1,98 @@
+.summary {
+  display: grid;
+  gap: var(--space-1);
+}
+
 /* A fact, and no warning. */
 .quiet {
   color: var(--text-quiet);
 }
 
+.total {
+  font-size: var(--size-title);
+  font-weight: var(--bold);
+  line-height: 1.2;
+}
+
+.total a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+}
+
+.groupings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.grouping {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+}
+
+.grouping[aria-current] {
+  border-color: var(--strong);
+  background: var(--strong);
+  color: var(--text-on-strong);
+  /* Where the system replaces the colours, the line stays. */
+  text-decoration: underline;
+}
+
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+/* The whole height of the row is pressed. */
+.group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target);
+  color: inherit;
+  text-decoration: none;
+}
+
+.group:hover {
+  text-decoration: underline;
+}
+
+.group::before {
+  flex: none;
+  width: 0.75em;
+  content: "▸" / "";
+}
+
+.group[aria-expanded="true"]::before {
+  content: "▾" / "";
+}
+
 /* The name of an asset can be long. A number beside it keeps its digits together. */
 .unit {
   overflow-wrap: anywhere;
+}
+
+.missing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.missing ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }

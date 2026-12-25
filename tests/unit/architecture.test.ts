@@ -124,7 +124,7 @@ const ROWS: readonly Row[] = [
   },
   {
     path: "app/.server/screens/",
-    imports: ["app/.server/", "app/.server/api/", CONTRACT],
+    imports: ["app/.server/", "app/.server/api/", "app/amounts/", CONTRACT],
     node: true,
   },
   { path: "app/.server/", imports: [CONTRACT], node: true },
@@ -424,6 +424,16 @@ const BROKEN: readonly Case[] = [
     'import type { Dispatcher } from "undici";',
     "undici",
   ],
+  [
+    "app/.server/screens/a.ts",
+    'import { daysBetween } from "../../dates/business-date";',
+    "../../dates/business-date",
+  ],
+  [
+    "app/.server/api/a.ts",
+    'import { isZero } from "../../amounts/amount";',
+    "../../amounts/amount",
+  ],
   ["scripts/a.ts", 'import { request } from "undici";', "undici"],
   [
     "tests/server/a.test.ts",
@@ -505,7 +515,10 @@ const ALLOWED: readonly [file: string, code: string][] = [
     "app/.server/api/a.ts",
     'import "undici"; import "../identity/a"; import "../config"; import "../../contract/api";',
   ],
-  ["app/.server/screens/a.ts", 'import "../api/a";'],
+  [
+    "app/.server/screens/a.ts",
+    'import "../api/a"; import { isZero } from "../../amounts/amount";',
+  ],
   [
     "scripts/load-demo.ts",
     'import "openid-client"; import "undici"; import "node:fs";',

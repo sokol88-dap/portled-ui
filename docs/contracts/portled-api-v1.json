@@ -1107,12 +1107,62 @@
         "title": "CorrectionRequest",
         "type": "object"
       },
+      "Country": {
+        "description": "A country, by its ISO 3166-1 alpha-2 code.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "Country",
+        "type": "object"
+      },
       "Coverage": {
         "enum": [
           "complete",
           "partial"
         ],
         "type": "string"
+      },
+      "Currency": {
+        "description": "An ISO 4217 currency. ``minor_units`` is how many decimal places the list\nstates for it: ``0`` is a known zero, as for the yen, and ``null`` means that it\nstates none, as for gold.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "minor_units": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minor Units"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "minor_units"
+        ],
+        "title": "Currency",
+        "type": "object"
       },
       "DepositTerms": {
         "description": "A version of a deposit's terms, in effect from ``effective_on`` until the\nnext version. A term left out or ``null`` is one the contract doesn't\nstate.",
@@ -2355,6 +2405,49 @@
           "before_first_anchor"
         ],
         "type": "string"
+      },
+      "HoldingStatement": {
+        "description": "A holding's latest active statement dated on or before ``as_of``. Its\n``reconciliation`` compares it with the ledger on ``observed_on``, not on\n``as_of``.",
+        "properties": {
+          "document_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Date"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "observed_on": {
+            "format": "date",
+            "title": "Observed On",
+            "type": "string"
+          },
+          "reconciliation": {
+            "$ref": "#/components/schemas/Reconciliation"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "observed_on",
+          "document_date",
+          "source",
+          "reconciliation"
+        ],
+        "title": "HoldingStatement",
+        "type": "object"
       },
       "Import": {
         "properties": {
@@ -4452,7 +4545,7 @@
         "type": "string"
       },
       "PortfolioSummary": {
-        "description": "The value of every holding at the end of ``as_of`` in ``currency``,\nrounded to its minor units. ``known_total`` counts blocked, restricted and\nin-transit units once each; ``available_known_total`` only what is available.\nCoverage is ``partial`` while anything is ``unvalued``. ``groups`` come only\nwith ``group_by``.",
+        "description": "The value of every holding at the end of ``as_of`` in ``currency``,\nrounded to its minor units. ``known_total`` counts blocked, restricted and\nin-transit units once each; ``available_known_total`` only what is available.\nCoverage is ``partial`` while anything is ``unvalued``. ``groups`` come only\nwith ``group_by``, and ``holdings`` only when asked for: every position, in the\norder of the position list. Their rounded values may not add up to a total.",
         "properties": {
           "as_of": {
             "format": "date",
@@ -4485,6 +4578,20 @@
               }
             ],
             "title": "Groups"
+          },
+          "holdings": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SummaryHolding"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holdings"
           },
           "known_total": {
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
@@ -5561,6 +5668,13 @@
         "title": "SnapshotRequest",
         "type": "object"
       },
+      "SortOrder": {
+        "enum": [
+          "asc",
+          "desc"
+        ],
+        "type": "string"
+      },
       "StatedBalances": {
         "description": "The opening balance of a section, its closing balance, or both.",
         "enum": [
@@ -5606,6 +5720,139 @@
           "coverage"
         ],
         "title": "SummaryGroup",
+        "type": "object"
+      },
+      "SummaryHolding": {
+        "description": "A position with its ``value`` and that of its available part in the report\ncurrency, each rounded on its own, or the ``reason`` it has none.\n``group_key`` is its key in ``group_by``, and ``null`` without one. A holding\nof nothing has a key too, but joins no group. ``statement`` is ``null``\nwithout one, in transit, and at a snapshot-mode account, whose balance is its\n``observation``.",
+        "properties": {
+          "asset_id": {
+            "format": "uuid",
+            "title": "Asset Id",
+            "type": "string"
+          },
+          "availability": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Availability"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "available_value": {
+            "anyOf": [
+              {
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available Value"
+          },
+          "group_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Key"
+          },
+          "history_status": {
+            "$ref": "#/components/schemas/HistoryStatus"
+          },
+          "holder": {
+            "discriminator": {
+              "mapping": {
+                "account": "#/components/schemas/AccountHolder",
+                "transit": "#/components/schemas/TransitTransfer"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccountHolder"
+              },
+              {
+                "$ref": "#/components/schemas/TransitTransfer"
+              }
+            ],
+            "title": "Holder"
+          },
+          "observation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Observation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnvaluedReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "statement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HoldingStatement"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value": {
+            "anyOf": [
+              {
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "holder",
+          "asset_id",
+          "quantity",
+          "availability",
+          "history_status",
+          "observation",
+          "value",
+          "available_value",
+          "reason",
+          "group_key",
+          "statement"
+        ],
+        "title": "SummaryHolding",
         "type": "object"
       },
       "TargetKind": {
@@ -5925,7 +6172,7 @@
   },
   "info": {
     "title": "Portfolio Ledger",
-    "version": "1.1.0"
+    "version": "1.4.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -7077,9 +7324,167 @@
         ]
       }
     },
+    "/api/v1/countries": {
+      "get": {
+        "description": "The countries that every field for one accepts, in order of code.",
+        "operationId": "list_countries_api_v1_countries_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Country"
+                  },
+                  "title": "Response List Countries Api V1 Countries Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "Cache-Control": {
+                "description": "How long a client may keep the list: private, max-age=86400, which is one day.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The access token is missing or invalid: not_authenticated or invalid_token."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "access_denied: the identity may not use Portled. It lacks the role Portled requires, or its token wasn't issued to a client that acts for a person. account_disabled: the local account is disabled."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "validation_error: fields lists each invalid field and its reason."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "identity_provider_unavailable: the access token can't be checked now. Retry-After says when to retry."
+          }
+        },
+        "security": [
+          {
+            "bearerToken": []
+          }
+        ],
+        "summary": "List Countries",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/currencies": {
+      "get": {
+        "description": "The currencies that every field for one accepts, in order of code.",
+        "operationId": "list_currencies_api_v1_currencies_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Currency"
+                  },
+                  "title": "Response List Currencies Api V1 Currencies Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "Cache-Control": {
+                "description": "How long a client may keep the list: private, max-age=86400, which is one day.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The access token is missing or invalid: not_authenticated or invalid_token."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "access_denied: the identity may not use Portled. It lacks the role Portled requires, or its token wasn't issued to a client that acts for a person. account_disabled: the local account is disabled."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "validation_error: fields lists each invalid field and its reason."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "identity_provider_unavailable: the access token can't be checked now. Retry-After says when to retry."
+          }
+        },
+        "security": [
+          {
+            "bearerToken": []
+          }
+        ],
+        "summary": "List Currencies",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
     "/api/v1/imports": {
       "get": {
-        "description": "The caller's imports that match every filter sent, oldest first.",
+        "description": "The caller's imports that match every filter sent, by ``queued_at``, then\nID, in ``order``: oldest first, or newest first.",
         "operationId": "list_imports_api_v1_imports_get",
         "parameters": [
           {
@@ -7113,6 +7518,17 @@
                 }
               ],
               "title": "Stage"
+            }
+          },
+          {
+            "description": "By queued_at, then ID, both ascending or both descending. A cursor goes on only in the order it was given in.",
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SortOrder",
+              "default": "asc",
+              "description": "By queued_at, then ID, both ascending or both descending. A cursor goes on only in the order it was given in."
             }
           },
           {
@@ -8608,7 +9024,7 @@
     },
     "/api/v1/operations": {
       "get": {
-        "description": "The caller's operations that match every filter sent, in order of\n``occurred_on``, then ID.",
+        "description": "The caller's operations that match every filter sent, by ``occurred_on``,\nthen ID, in ``order``: chronological, or from the newest on.",
         "operationId": "list_operations_api_v1_operations_get",
         "parameters": [
           {
@@ -8710,6 +9126,29 @@
                 }
               ],
               "title": "To Date"
+            }
+          },
+          {
+            "description": "With true, account_id, asset_id and lot_id also match a voided operation, by the legs it had before it was voided. Without one of the three it changes nothing: the list then has the voided operations anyway.",
+            "in": "query",
+            "name": "include_voided",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "With true, account_id, asset_id and lot_id also match a voided operation, by the legs it had before it was voided. Without one of the three it changes nothing: the list then has the voided operations anyway.",
+              "title": "Include Voided",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "By occurred_on, then ID, both ascending or both descending. A cursor goes on only in the order it was given in.",
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SortOrder",
+              "default": "asc",
+              "description": "By occurred_on, then ID, both ascending or both descending. A cursor goes on only in the order it was given in."
             }
           },
           {
@@ -9218,7 +9657,7 @@
     },
     "/api/v1/portfolio/summary": {
       "get": {
-        "description": "The value of every holding at the end of ``as_of`` in ``currency``, by\ndefault the saved display currency, from the latest quotes on or before\nthat day, with at most one FX step. Holdings with no value are listed with\nthe reason, and make the coverage partial. ``group_by`` adds the totals of\neach account kind, institution, country or currency.",
+        "description": "The value of every holding at the end of ``as_of`` in ``currency``, by\ndefault the saved display currency, from the latest quotes on or before\nthat day, with at most one FX step. Holdings with no value are listed with\nthe reason, and make the coverage partial. ``group_by`` adds the totals of\neach account kind, institution, country or currency. ``holdings`` adds\nevery holding with its value, its group and its latest statement.",
         "operationId": "portfolio_summary_api_v1_portfolio_summary_get",
         "parameters": [
           {
@@ -9262,6 +9701,16 @@
                 }
               ],
               "title": "Group By"
+            }
+          },
+          {
+            "in": "query",
+            "name": "holdings",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Holdings",
+              "type": "boolean"
             }
           }
         ],

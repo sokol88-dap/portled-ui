@@ -34,6 +34,12 @@
   border-top: 1px solid var(--line);
 }
 
+.table .group > * {
+  font-weight: var(--bold);
+  /* Its name may be a link, which is higher than a line. */
+  vertical-align: baseline;
+}
+
 .table .number {
   padding-right: 0;
   padding-left: var(--space-2);
@@ -82,6 +88,15 @@
 
   .table td > * {
     min-width: 0;
+  }
+
+  .table td:empty {
+    display: none;
+  }
+
+  /* So that it can be told from the holdings below it, whose names are bold here too. */
+  .table .group > th {
+    font-size: var(--size-heading);
   }
 
   .table td::before {

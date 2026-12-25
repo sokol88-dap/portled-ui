@@ -133,6 +133,7 @@ const SHOWN = [
   "0.500000000000000001",
   "12,345,678,901,234,567,890.123456789012345678",
   "0.00",
+  "5.00",
   // In the excerpt.
   "1200.00",
   "156.00",
@@ -172,14 +173,45 @@ test("each state of how well a number is known has words, also one that a newer 
 }) => {
   await open(page, "/specimen");
   const states = page.getByRole("main").getByRole("listitem");
-  await expect(states).toHaveText([
-    text("known.statement", { day: "31 Oct 2026" }),
-    text("known.calculated"),
-    text("known.older_statement", { day: "30 Sep 2026" }),
-    text("known.unanchored"),
-    text("known.not_yet"),
-    text("known.unclear"),
+  const chosen = "31 Oct 2026";
+  const older = "30 Sep 2026";
+  const stated = "5.00";
+  expect(
+    await states.evaluateAll((items) =>
+      items.map((item) =>
+        [...item.children].map(({ textContent }) => textContent),
+      ),
+    ),
+  ).toEqual([
+    [text("known.statement", { day: chosen })],
+    [text("known.calculated")],
+    [text("known.older_statement", { day: older })],
+    [text("known.matches", { day: chosen })],
+    [text("known.matched", { day: older })],
+    [text("known.differs", { day: chosen, stated })],
+    [text("known.differed", { day: older, stated, calculated: "0.00" })],
+    [
+      text("known.calculated"),
+      text("known.before_start", { day: older, stated }),
+    ],
+    [text("known.unanchored")],
+    [text("known.unanchored"), text("known.matches", { day: chosen })],
+    [text("known.not_yet")],
+    [text("known.not_yet"), text("known.differs", { day: older, stated })],
+    [text("known.unclear")],
   ]);
+  // A difference alone asks for attention.
+  const colours = await states.evaluateAll((items) =>
+    items.map((item) =>
+      [...item.children].map((child) => getComputedStyle(child).color),
+    ),
+  );
+  const [quiet] = colours[0] ?? [];
+  expect(
+    colours.flatMap((some, index) =>
+      some.some((colour) => colour !== quiet) ? [index] : [],
+    ),
+  ).toEqual([5, 6]);
 });
 
 test("a word of 4,000 letters and an empty text have their place", async ({
@@ -277,7 +309,7 @@ test("on a narrow screen each cell of a table has its label", async ({
   page,
 }) => {
   await open(page, "/specimen");
-  const table = page.getByRole("table");
+  const table = page.getByRole("table").first();
   const label = () =>
     table
       .getByRole("cell")
@@ -288,6 +320,31 @@ test("on a narrow screen each cell of a table has its label", async ({
   await page.setViewportSize({ width: 360, height: 800 });
   expect(await label()).toContain(caption("table.statement"));
   await expect(table.getByRole("rowheader")).not.toHaveCount(0);
+});
+
+test("the rows of a table stand in groups, each with a name and cells of its own", async ({
+  page,
+}) => {
+  await open(page, "/specimen");
+  const table = page.getByRole("table", { name: caption("table.grouped") });
+  // The head, and the two groups.
+  await expect(table.getByRole("rowgroup")).toHaveCount(3);
+  const group = table.getByRole("rowgroup").nth(1).getByRole("row");
+  await expect(group).toHaveCount(2);
+  await expect(group.first().getByRole("rowheader")).toHaveText(
+    caption("fields.group_georgia"),
+  );
+  await expect(group.first().getByRole("rowheader")).toHaveAttribute(
+    "scope",
+    "rowgroup",
+  );
+  await expect(group.first().getByRole("cell")).toHaveText(["", "748.15", ""]);
+
+  // As a list it has no line for an empty cell, and the browser no roles for it.
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(
+    table.locator("tbody").first().locator("tr").first().locator("td:visible"),
+  ).toHaveText(["748.15"]);
 });
 
 test.describe("in another time zone", () => {

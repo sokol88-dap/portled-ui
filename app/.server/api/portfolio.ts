@@ -1,11 +1,11 @@
-import type { Positions } from "../../contract/api";
+import type { Calls, PortfolioSummary } from "../../contract/api";
 import type { CallerApi } from "./client";
 
-/** What is held at the end of the day, at each account and on its way between two. */
-export function positions(
+/** What everything is worth at the end of a day: the totals, and what they are made of as far as it is asked for. */
+export function portfolioSummary(
   api: CallerApi,
-  as_of: Positions["as_of"],
+  query: Calls["GET /portfolio/summary"]["query"],
   signal: AbortSignal,
-): Promise<Positions> {
-  return api.read("GET /positions", { query: { as_of }, signal });
+): Promise<PortfolioSummary> {
+  return api.read("GET /portfolio/summary", { query, signal });
 }

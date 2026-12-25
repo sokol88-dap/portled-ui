@@ -1,7 +1,13 @@
 import { describe, expect, test } from "vitest";
 
-import { changedView, readView, searchOf, viewPath } from "../../app/view/view";
-import { day } from "../support/portfolio";
+import {
+  changedView,
+  readView,
+  searchOf,
+  viewPath,
+  withKnownCurrency,
+} from "../../app/view/view";
+import { CURRENCIES, day } from "../support/portfolio";
 
 const TODAY = day("2026-12-24");
 const read = (query: string) => readView(new URLSearchParams(query), TODAY);
@@ -49,6 +55,26 @@ describe("the address", () => {
       expect(refused).toEqual({ on: false, in: true });
     },
   );
+});
+
+describe("withKnownCurrency", () => {
+  test.each(["on=2026-10-31&in=JPY", "on=2026-02-30", "in=dollars"])(
+    "leaves a view alone whose currency is listed, or that has none: %j",
+    (query) => {
+      expect(withKnownCurrency(read(query), CURRENCIES)).toEqual(read(query));
+    },
+  );
+
+  test("refuses a code that the list doesn't have", () => {
+    expect(withKnownCurrency(read("on=2026-02-30&in=ZZZ"), CURRENCIES)).toEqual(
+      {
+        today: TODAY,
+        on: null,
+        in: null,
+        refused: { on: true, in: true },
+      },
+    );
+  });
 });
 
 describe("viewPath", () => {

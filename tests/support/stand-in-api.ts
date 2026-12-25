@@ -500,14 +500,19 @@ function checkParameters(
       if (it.required) throw new Error(`${what} is missing`);
       continue;
     }
-    // An address holds text only. What isn't written as a whole number stays one, and is refused.
-    const isNumber = it.schema.type === "integer" && /^-?\d+$/.test(value);
     check(
       what,
       `request#${call}${pointer("parameters", `${index}`, "schema")}`,
-      isNumber ? Number(value) : value,
+      valueIn(it.schema, value),
     );
   }
+}
+
+/** An address holds text only. What isn't written as the schema's type stays text, and is refused. */
+function valueIn({ type }: Schema, text: string): string | number | boolean {
+  if (type === "integer" && /^-?\d+$/.test(text)) return Number(text);
+  if (type === "boolean" && /^(true|false)$/.test(text)) return text === "true";
+  return text;
 }
 
 function checkedBody(

@@ -15,7 +15,7 @@ import { SessionEnded } from "../.server/api/results";
 import { amountsAreHidden } from "../.server/identity/cookies";
 import { signInPath } from "../.server/identity/return-to";
 import { endSession, sessionOf } from "../.server/identity/sessions";
-import { currenciesOf } from "../.server/screens/frame";
+import { currenciesOf, listedCurrencies } from "../.server/screens/frame";
 import { AmountsHidden } from "../amounts/hidden";
 import { LinkButton } from "../components/button";
 import { ErrorPage, errorTitle, FailurePage } from "../components/error-page";
@@ -26,7 +26,7 @@ import { useSigningOutElsewhere } from "../forms/drafts";
 import { SignOutButton } from "../forms/sign-out-button";
 import { reasonText } from "../text/codes";
 import { text } from "../text/text";
-import { readView } from "../view/view";
+import { readView, withKnownCurrency } from "../view/view";
 import type { Route } from "./+types/signed-in";
 
 export const middleware: Route.MiddlewareFunction[] = [
@@ -79,13 +79,16 @@ function leaving(api: CallerApi, leave: () => Response): CallerApi {
 /** What the frame shows. With a loader the middleware also runs on each navigation in the browser. */
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { api, person } = context.get(callerContext);
-  const [currencies, amountsHidden] = await Promise.all([
+  const view = context.get(viewContext);
+  const [currencies, listed, amountsHidden] = await Promise.all([
     currenciesOf(api, request.signal),
+    // It may answer when the settings don't, and the currency of the address is refused or not all the same.
+    listedCurrencies(api),
     amountsAreHidden(request),
   ]);
   return {
     name: person.name,
-    view: context.get(viewContext),
+    view: listed === null ? view : withKnownCurrency(view, listed),
     currencies,
     amountsHidden,
   };

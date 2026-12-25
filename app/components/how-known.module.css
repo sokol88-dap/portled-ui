@@ -2,3 +2,8 @@
 .known {
   color: var(--text-quiet);
 }
+
+/* Only this needs a look. Its words say so too. */
+.differs {
+  color: var(--text-refused);
+}

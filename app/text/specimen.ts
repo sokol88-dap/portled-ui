@@ -9,6 +9,7 @@ export const specimen = {
   // One word of 100 letters, as a person or a document may name something.
   "specimen.long_name":
     "Example_Example_Example_Example_Example_Example_Example_Example_Example_Example_Example_Example_Fund",
+  "specimen.gold": "Gold",
 
   "buttons.heading": "Buttons and links",
   "buttons.primary": "Save",
@@ -65,6 +66,7 @@ export const specimen = {
   "dialog.cancel": "Keep it",
 
   "table.caption": "Holdings on {day}",
+  "table.grouped": "Holdings in groups",
   "table.holding": "Holding",
   "table.held": "Held",
   "table.value": "Value in USD",

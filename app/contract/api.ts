@@ -1,4 +1,4 @@
-// Written by scripts/generate-api-types.ts from docs/contracts/portled-api-v1.json, version 1.1.0. Never edit it:
+// Written by scripts/generate-api-types.ts from docs/contracts/portled-api-v1.json, version 1.4.0. Never edit it:
 // npm run contract:generate writes it anew, and npm run contract:check fails when it differs.
 
 import type { Decimal } from "../amounts/amount";
@@ -188,7 +188,18 @@ export interface CorrectionRequest {
   void?: true | null;
 }
 
+export interface Country {
+  code: string;
+  name: string;
+}
+
 export type Coverage = "complete" | "partial" | (string & {});
+
+export interface Currency {
+  code: string;
+  minor_units: number | null;
+  name: string;
+}
 
 export interface DepositTerms {
   compounding?: Compounding | null;
@@ -364,6 +375,14 @@ export interface FxRequest {
 export type GroupBy = "account_kind" | "institution" | "country" | "currency";
 
 export type HistoryStatus = "anchored" | "unanchored" | "before_first_anchor" | (string & {});
+
+export interface HoldingStatement {
+  document_date: BusinessDate | null;
+  id: string;
+  observed_on: BusinessDate;
+  reconciliation: Reconciliation;
+  source: string;
+}
 
 export interface Import {
   account_id: string | null;
@@ -688,6 +707,7 @@ export interface PortfolioSummary {
   coverage: Coverage;
   currency: string;
   groups?: SummaryGroup[] | null;
+  holdings?: SummaryHolding[] | null;
   known_total: Decimal;
   quotes_used: QuoteUsed[];
   unvalued: Unvalued[];
@@ -876,6 +896,8 @@ export interface SnapshotRequest {
   supersedes_id?: string | null;
 }
 
+export type SortOrder = "asc" | "desc";
+
 export type StatedBalances = "opening" | "closing" | "opening_and_closing" | (string & {});
 
 export interface SummaryGroup {
@@ -883,6 +905,20 @@ export interface SummaryGroup {
   coverage: Coverage;
   key: string | null;
   known_total: Decimal;
+}
+
+export interface SummaryHolding {
+  asset_id: string;
+  availability: Availability | null;
+  available_value: Decimal | null;
+  group_key: string | null;
+  history_status: HistoryStatus;
+  holder: AccountHolder | TransitTransfer;
+  observation: Observation | null;
+  quantity: Decimal | null;
+  reason: UnvaluedReason | null;
+  statement: HoldingStatement | null;
+  value: Decimal | null;
 }
 
 export type TargetKind = "operation" | "balance_snapshot" | "deposit_terms" | (string & {});
@@ -1066,8 +1102,26 @@ export interface Calls {
       503: ErrorEnvelope;
     };
   };
+  "GET /countries": {
+    answers: {
+      200: Country[];
+      401: ErrorEnvelope;
+      403: ErrorEnvelope;
+      422: ErrorEnvelope;
+      503: ErrorEnvelope;
+    };
+  };
+  "GET /currencies": {
+    answers: {
+      200: Currency[];
+      401: ErrorEnvelope;
+      403: ErrorEnvelope;
+      422: ErrorEnvelope;
+      503: ErrorEnvelope;
+    };
+  };
   "GET /imports": {
-    query: { account_id?: string; stage?: ImportStageInput; limit?: number; cursor?: string };
+    query: { account_id?: string; stage?: ImportStageInput; order?: SortOrder; limit?: number; cursor?: string };
     answers: {
       200: Page_Import_;
       401: ErrorEnvelope;
@@ -1220,7 +1274,7 @@ export interface Calls {
     };
   };
   "GET /operations": {
-    query: { account_id?: string; asset_id?: string; lot_id?: string; type?: OperationTypeInput; from_date?: BusinessDate; to_date?: BusinessDate; limit?: number; cursor?: string };
+    query: { account_id?: string; asset_id?: string; lot_id?: string; type?: OperationTypeInput; from_date?: BusinessDate; to_date?: BusinessDate; include_voided?: boolean; order?: SortOrder; limit?: number; cursor?: string };
     answers: {
       200: Page_Operation_;
       401: ErrorEnvelope;
@@ -1268,7 +1322,7 @@ export interface Calls {
     };
   };
   "GET /portfolio/summary": {
-    query: { as_of: BusinessDate; currency?: string; group_by?: GroupBy };
+    query: { as_of: BusinessDate; currency?: string; group_by?: GroupBy; holdings?: boolean };
     answers: {
       200: PortfolioSummary;
       401: ErrorEnvelope;
