@@ -24,7 +24,7 @@ How a request travels is in [architecture.md](../../../docs/architecture.md#the-
 - Use the `url` argument. `request.url` contains `.data` and React Router's own parameters.
 - Pass `request.signal` to reads and downloads.
 - Ask in parallel with `Promise.all`. **What has to fit together comes from one answer.** Figures that have to agree, such as a holding, its value and its statement, never come from two answers: a change may lie between them. If no call gives them together, report that portled-api lacks it. Allowed are names from the catalog, and opening balances set among an account's operations, because each of those rows is right by itself.
-- Throw to leave, with `throw pageFailure(error)` for `ApiUnreachable`, `ApiRefused` and `NoTokenNow` ([what a route throws](../../../docs/architecture.md#what-a-route-throws)). In production an `Error` reaches the layout without its class, and would get the general page. `pageFailure` gives every other error back as it is. `SessionEnded` never comes to a route: the caller's `api` leads to sign in instead. Don't catch one to return half a screen.
+- Throw to leave, with `throw pageFailure(error)` for `ApiUnreachable`, `ApiRefused` and `NoTokenNow` ([what a route throws](../../../docs/architecture.md#what-a-route-throws)). In production an `Error` reaches the layout without its class, and would get the general page. `pageFailure` gives every other error back as it is. `SessionEnded` never comes to a route: the caller's `api` leads to sign in instead. Don't catch one to return half a screen. A `404` of the API becomes the plain page "Not found". For an ID in the address that can't be one throw `notFound()` of the same module, before anything is asked.
 
 ## Actions
 
@@ -41,6 +41,7 @@ How a request travels is in [architecture.md](../../../docs/architecture.md#the-
 - Change a search parameter without dropping the others: `changedView` does it for the date and the currency.
 - Build paths with `href("/accounts/:accountId", {accountId})`. The compiler then knows them.
 - `return_to`, and every other target that comes from outside, goes through `safeReturnTo`.
+- A link that changes one thing of the query starts from `useNextSearch()` of `app/view/next-search.ts`. The query of the page alone undoes a choice that is still being asked for.
 - To another origin, or to a path that answers with a redirect to one, use `redirectDocument`. A download is a plain `<a>`, not a `Link`.
 
 ## Revalidation

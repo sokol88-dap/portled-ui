@@ -23,15 +23,20 @@ type Typed =
 
 /**
  * "2,000.00": with at least the currency's minor units, if they are known, and every further digit that isn't zero.
- * Only the API's list of currencies knows them.
+ * Only the API's list of currencies knows them. `signed` is for what goes in or out: it gives "+2,000.00" a sign too.
  */
-export function format(amount: Decimal, minorUnits = 0): string {
+export function format(
+  amount: Decimal,
+  minorUnits = 0,
+  signed = false,
+): string {
   const [whole = "", decimals = ""] = amount
     .replace(/^-?0*(?=\d)/, "")
     .split(".");
   const grouped = whole.replace(/\B(?=(\d{3})+$)/g, ",");
   const shown = decimals.replace(/0+$/, "").padEnd(minorUnits, "0");
-  return `${isNegative(amount) ? "−" : ""}${grouped}${shown && `.${shown}`}`;
+  const sign = isNegative(amount) ? "−" : signed && !isZero(amount) ? "+" : "";
+  return `${sign}${grouped}${shown && `.${shown}`}`;
 }
 
 export function isZero(amount: Decimal): boolean {

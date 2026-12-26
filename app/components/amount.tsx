@@ -15,12 +15,15 @@ const LONGEST_LINE = 20;
 export function Amount({
   amount,
   minorUnits,
+  signed = false,
 }: {
   amount: Decimal;
   minorUnits?: number | null;
+  /** For what goes in or out, and for a difference: a plus sign above zero too. */
+  signed?: boolean;
 }) {
   if (!useContext(AmountsHidden)) {
-    const shown = format(amount, minorUnits ?? undefined);
+    const shown = format(amount, minorUnits ?? undefined, signed);
     const className = shown.length > LONGEST_LINE ? styles.long : styles.amount;
     return <span className={className}>{shown}</span>;
   }

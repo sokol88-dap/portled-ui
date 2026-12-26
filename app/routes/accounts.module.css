@@ -1,0 +1,10 @@
+/* The whole height of the row is pressed. */
+.account {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+}
+
+.label {
+  overflow-wrap: anywhere;
+}

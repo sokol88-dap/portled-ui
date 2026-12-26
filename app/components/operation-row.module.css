@@ -1,0 +1,42 @@
+/* Every text here can be one long word: the name of an account or an asset, or a source. */
+.row {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.day,
+.what,
+.note {
+  color: var(--text-quiet);
+}
+
+.type {
+  color: var(--text);
+}
+
+.what,
+.legs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-1);
+}
+
+.legs {
+  text-align: right;
+}
+
+.note {
+  font-size: var(--size-small);
+}
+
+/* An amount of 20 digits needs the whole width. */
+@media (max-width: 40rem) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

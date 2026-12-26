@@ -16,6 +16,11 @@ export type PageProblem =
       retryAfter: string | null;
     };
 
+/** What a route throws for an address that leads to nothing of this person. It says no more, also not whose it may be. */
+export function notFound() {
+  return data(null, { status: 404 });
+}
+
 /**
  * What a route throws for a failed read. In production React Router hides the class of an error from the page, and only
  * what is made with `data` arrives whole. Everything but these three stays what it is, and gets the general page.
@@ -30,6 +35,7 @@ export function pageFailure(error: unknown): unknown {
     );
   if (error instanceof ApiRefused) {
     const { status, reason, retryAfter } = error;
+    if (status === 404) return notFound();
     // The header may be a date too.
     const seconds = /^\d+$/.test(retryAfter ?? "") ? retryAfter : null;
     return data<PageProblem>(

@@ -1,0 +1,77 @@
+.about {
+  color: var(--text-quiet);
+}
+
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+/* A fact, and no warning. */
+.quiet {
+  color: var(--text-quiet);
+}
+
+/* Only this needs a look. Its sign and the sentence below say so too. */
+.differs {
+  color: var(--text-refused);
+}
+
+.cell {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.terms {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+}
+
+.terms > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+  border-top: 1px solid var(--line);
+}
+
+.terms dt {
+  color: var(--text-quiet);
+}
+
+.terms dd {
+  margin: 0;
+}
+
+.differences,
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.differences {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.differences > li {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+}
+
+.pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.pages a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+}

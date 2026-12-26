@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { pageFailure } from "../../app/.server/api/page-failure";
+import { notFound, pageFailure } from "../../app/.server/api/page-failure";
 import {
   ApiRefused,
   ApiUnreachable,
@@ -49,6 +49,16 @@ describe("a refusal", () => {
       data: { problem: "refused", reason: null, retryAfter: null },
       init: { status: 403 },
     });
+  });
+
+  test("that finds nothing is a page that isn't there, and says nothing more", () => {
+    const refusal = { ...REFUSAL, reason: "not_found" as const };
+    for (const failure of [
+      pageFailure(new ApiRefused(404, refusal, "30")),
+      pageFailure(new ApiRefused(404, null, null)),
+      notFound(),
+    ])
+      expect(failure).toMatchObject({ data: null, init: { status: 404 } });
   });
 
   test.each([

@@ -17,26 +17,23 @@ import { accountOn, accounts, assets, institutions } from "../api/catalog";
 import type { CallerApi } from "../api/client";
 import { portfolioSummary } from "../api/portfolio";
 import { countries } from "../api/reference";
+import { byKey, namesOf, type Place, type Unit } from "./names";
 
 type Day = PortfolioSummary["as_of"];
 
-/** A name is `null` if the catalog didn't have it: its answer is another reading than that of the holdings. */
-export interface Place {
-  account: string | null;
-  /** `undefined` for an account that no institution keeps, such as a wallet. */
-  institution?: string | null;
+/** The latest one of a holding, compared with the ledger on its own day. */
+export interface Statement extends Pick<
+  Reconciliation,
+  "stated" | "calculated" | "difference"
+> {
+  observedOn: Day;
 }
 
 export interface Holding {
   id: string;
   /** An account, or the two that it is on its way between. */
   place: Place | { from: Place; to: Place; sentOn: Day };
-  unit: {
-    /** The code of a currency, and otherwise the name of the asset. */
-    name: string | null;
-    isCurrency: boolean;
-    minorUnits: number | null;
-  };
+  unit: Unit;
   /** `null` if the history of the holding begins later. That isn't zero. */
   quantity: SummaryHolding["quantity"];
   availability: Availability | null;
@@ -46,13 +43,7 @@ export interface Holding {
   history: HistoryStatus;
   /** The day of the statement that the quantity was taken from. */
   observedOn: Day | null;
-  /** The latest one, compared with the ledger on its own day. */
-  statement:
-    | ({ observedOn: Day } & Pick<
-        Reconciliation,
-        "stated" | "calculated" | "difference"
-      >)
-    | null;
+  statement: Statement | null;
   /** The day a term deposit matures, if nothing can be withdrawn before. */
   maturityOn: Day | null;
 }
@@ -109,18 +100,22 @@ export async function assetsOn(
       groupBy === "country" ? countries(api) : [],
     ]);
   const held = summary.holdings ?? [];
-  const accountsById = byKey(accountList, ({ id }) => id);
-  const institutionsById = byKey(institutionList, ({ id }) => id);
-  const assetsById = byKey(assetList, ({ id }) => id);
-  const currencies = byKey(listed, ({ code }) => code);
-  const maturities = await maturitiesOf(held, accountsById, (id) =>
-    accountOn(api, id, day, signal),
+  const { minorUnitsOf, placeOf, unitOf } = namesOf({
+    accounts: accountList,
+    institutions: institutionList,
+    assets: assetList,
+    currencies: listed,
+  });
+  const maturities = await maturitiesOf(
+    held,
+    byKey(accountList, ({ id }) => id),
+    (id) => accountOn(api, id, day, signal),
   );
 
   const names: Record<GroupBy, ReadonlyMap<string, { name: string }>> = {
     country: byKey(countryList, ({ code }) => code),
-    institution: institutionsById,
-    currency: currencies,
+    institution: byKey(institutionList, ({ id }) => id),
+    currency: byKey(listed, ({ code }) => code),
     // The API has none for them.
     account_kind: new Map(),
   };
@@ -132,20 +127,8 @@ export async function assetsOn(
     holdings: [],
   });
 
-  const placeOf = (accountId: string): Place => {
-    const account = accountsById.get(accountId);
-    if (account === undefined) return { account: null };
-    const { label, institution_id: id } = account;
-    if (id === null) return { account: label };
-    return {
-      account: label,
-      institution: institutionsById.get(id)?.name ?? null,
-    };
-  };
   const holdingOf = (one: SummaryHolding): Holding => {
-    const { holder, asset_id, statement } = one;
-    const asset = assetsById.get(asset_id);
-    const code = asset?.fiat_code ?? null;
+    const { holder, asset_id } = one;
     return {
       id: `${holder.kind === "transit" ? holder.operation_id : holder.account_id} ${asset_id}`,
       place:
@@ -156,23 +139,14 @@ export async function assetsOn(
               sentOn: holder.sent_on,
             }
           : placeOf(holder.account_id),
-      unit: {
-        name: code ?? asset?.name ?? null,
-        isCurrency: code !== null,
-        minorUnits: currencies.get(code ?? "")?.minor_units ?? null,
-      },
+      unit: unitOf(asset_id),
       quantity: one.quantity,
       availability: one.availability,
       value: one.value,
       reason: one.reason,
       history: one.history_status,
       observedOn: one.observation?.observed_on ?? null,
-      statement: statement && {
-        observedOn: statement.observed_on,
-        stated: statement.reconciliation.stated,
-        calculated: statement.reconciliation.calculated,
-        difference: statement.reconciliation.difference,
-      },
+      statement: statementOf(one),
       maturityOn:
         holder.kind === "account"
           ? (maturities.get(holder.account_id) ?? null)
@@ -195,7 +169,7 @@ export async function assetsOn(
     day: summary.as_of,
     currency: {
       code: summary.currency,
-      minorUnits: currencies.get(summary.currency)?.minor_units ?? null,
+      minorUnits: minorUnitsOf(summary.currency),
     },
     recorded: accountList.length > 0,
     total: summary.known_total,
@@ -204,6 +178,13 @@ export async function assetsOn(
     oldestQuote: oldest === day ? null : oldest,
     groups: [...groups.values()],
   };
+}
+
+/** The figures of its reconciliation, as the ledger gives them. */
+export function statementOf({ statement }: SummaryHolding): Statement | null {
+  if (statement === null) return null;
+  const { stated, calculated, difference } = statement.reconciliation;
+  return { observedOn: statement.observed_on, stated, calculated, difference };
 }
 
 /**
@@ -235,11 +216,4 @@ async function maturitiesOf(
       }),
     ),
   );
-}
-
-function byKey<Record>(
-  records: readonly Record[],
-  keyOf: (record: Record) => string,
-): Map<string, Record> {
-  return new Map(records.map((record) => [keyOf(record), record]));
 }

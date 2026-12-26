@@ -14,7 +14,7 @@ import type {
 } from "../../app/contract/api";
 import type { BusinessDate } from "../../app/dates/business-date";
 import type { Timestamp } from "../../app/dates/timestamp";
-import { StandInApi } from "../support/stand-in-api";
+import { Refusal, StandInApi } from "../support/stand-in-api";
 
 // They stand in for the API's answer, so the casts are right here.
 const amount = (digits: string) => digits as Decimal;
@@ -199,6 +199,26 @@ describe("an answer", () => {
       await askJson("PATCH /settings", { body: { goal_currency: "GEL" } }),
     ).toMatchObject({ goal_currency: "GEL" });
     expect((await ask(`GET /accounts/${ACCOUNT}`)).status).toBe(404);
+  });
+
+  test("a function of the request can refuse it", async () => {
+    api.for("person-a").answers("GET /operations", ({ query: { cursor } }) => {
+      if (cursor !== undefined)
+        throw new Refusal(422, "validation_error", {
+          fields: [{ path: "cursor", reason: "invalid_cursor" }],
+        });
+      return { items: [], next_cursor: null };
+    });
+
+    expect((await ask("GET /operations")).status).toBe(200);
+    const { status, body } = await ask("GET /operations?cursor=x");
+    expect(status).toBe(422);
+    expect(JSON.parse(body)).toMatchObject({
+      error: {
+        reason: "validation_error",
+        fields: [{ path: "cursor", reason: "invalid_cursor" }],
+      },
+    });
   });
 
   test("can be a refusal with its details", async () => {
@@ -553,6 +573,14 @@ describe("an answer that breaks the contract", () => {
     });
     expect((await ask("GET /settings")).status).toBe(501);
     expect(complaint()).toContain("GET /settings: no settings for this one");
+  });
+
+  test("a function's refusal is checked too", async () => {
+    api.for("person-a").answers("GET /settings", () => {
+      throw new Refusal(404, "not_found");
+    });
+    expect((await ask("GET /settings")).status).toBe(501);
+    expect(complaint()).toContain("GET /settings: ");
   });
 
   test("a refusal is refused where it is given", () => {

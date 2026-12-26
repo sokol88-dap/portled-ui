@@ -1,10 +1,5 @@
 import type { ReactNode } from "react";
-import {
-  Link,
-  useLocation,
-  useNavigation,
-  useSearchParams,
-} from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import { pageFailure } from "../.server/api/page-failure";
 import { currencies } from "../.server/api/reference";
@@ -13,13 +8,13 @@ import {
   assetsOn,
   type Group,
   type Holding,
-  type Place,
 } from "../.server/screens/assets";
 import { type Decimal, isZero, same } from "../amounts/amount";
 import { Amount } from "../components/amount";
 import { BusinessDate } from "../components/business-date";
 import { LinkButton } from "../components/button";
 import { HowKnown } from "../components/how-known";
+import { nameOfPlace, nameOfUnit } from "../components/names";
 import { Page } from "../components/page";
 import { Table } from "../components/table";
 import { callerContext, viewContext } from "../context";
@@ -37,6 +32,7 @@ import {
   unfolded,
   withEmpties,
 } from "../view/grouping";
+import { useNextSearch } from "../view/next-search";
 import { shownDay, withKnownCurrency } from "../view/view";
 import type { Route } from "./+types/home";
 import styles from "./home.module.css";
@@ -173,18 +169,6 @@ function Screen(assets: Shown) {
       <List {...assets} />
       <Missing {...assets} holdings={holdings} />
     </>
-  );
-}
-
-/**
- * What a link of this screen changes one thing of: the query that the page is on its way to, and otherwise its own. A
- * navigation waits for the ledger, and one that begins meanwhile takes its place. Without this it would undo it.
- */
-function useNextSearch(): URLSearchParams {
-  const here = useLocation();
-  const { location: next } = useNavigation();
-  return new URLSearchParams(
-    next?.pathname === here.pathname ? next.search : here.search,
   );
 }
 
@@ -464,13 +448,13 @@ function cellsOf(
 }
 
 function placeOf(place: Holding["place"]): ReactNode {
-  if (!("from" in place)) return nameOf(place);
+  if (!("from" in place)) return nameOfPlace(place);
   return (
     <Text
       id="holding.transit"
       values={{
-        from: nameOf(place.from),
-        to: nameOf(place.to),
+        from: nameOfPlace(place.from),
+        to: nameOfPlace(place.to),
         day: <BusinessDate date={place.sentOn} />,
       }}
     />
@@ -479,25 +463,13 @@ function placeOf(place: Holding["place"]): ReactNode {
 
 /** The same without a component, to put it in order. */
 function wordsOf(place: Holding["place"]): string {
-  if (!("from" in place)) return nameOf(place);
+  if (!("from" in place)) return nameOfPlace(place);
   return text("holding.transit", {
-    from: nameOf(place.from),
-    to: nameOf(place.to),
+    from: nameOfPlace(place.from),
+    to: nameOfPlace(place.to),
     day: formatDate(place.sentOn),
   });
 }
-
-function nameOf({ account, institution }: Place): string {
-  if (account === null) return text("holding.account_unnamed");
-  if (institution === undefined) return account;
-  return text("holding.account", {
-    institution: institution ?? text("holding.institution_unnamed"),
-    account,
-  });
-}
-
-const nameOfUnit = ({ name }: Holding["unit"]) =>
-  name ?? text("holding.asset_unnamed");
 
 function Held({ quantity, unit }: Pick<Holding, "quantity" | "unit">) {
   // It wraps, also where a number keeps its column wide: the name of an asset can be one long word.
