@@ -9,6 +9,8 @@ export default [
   // Whatever needs a person is in here. The four below need nobody, and a test names them.
   layout("routes/signed-in.tsx", [
     index("routes/home.tsx"),
+    route("accounts", "routes/accounts.tsx"),
+    route("accounts/:accountId", "routes/account.tsx"),
     route("preferences/amounts", "routes/preferences.amounts.tsx"),
   ]),
   route("auth/sign-in", "routes/auth.sign-in.tsx"),

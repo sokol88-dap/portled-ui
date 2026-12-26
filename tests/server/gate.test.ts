@@ -55,7 +55,7 @@ const YEAR = "public, max-age=31536000, immutable";
 describe.each([
   { what: "a page", path: () => "/signed-out", get: 200, post: 405 },
   { what: "an asset", path: () => asset, get: 200, post: 405, cache: YEAR },
-  { what: "an unknown path", path: () => "/accounts", get: 404, post: 404 },
+  { what: "an unknown path", path: () => "/nowhere", get: 404, post: 404 },
   {
     what: "a data path",
     path: () => "/signed-out.data",
@@ -224,7 +224,7 @@ test("the public URL may have another port than the one listened on", async () =
 
 test.each([
   ["page", "/signed-out"],
-  ["404 page", "/accounts"],
+  ["404 page", "/nowhere"],
 ])(
   "each inline script of the %s has the nonce of its answer",
   async (_, path) => {
@@ -245,7 +245,7 @@ test.each([
 );
 
 test("the 404 page says so, and the 405 page doesn't", async () => {
-  const missing = await ask({ path: "/accounts" });
+  const missing = await ask({ path: "/nowhere" });
   const refused = await ask({
     method: "POST",
     path: "/signed-out",

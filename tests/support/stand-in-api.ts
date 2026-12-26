@@ -62,7 +62,10 @@ interface Held {
 }
 
 interface Person {
-  /** The body of the call's one 2xx status, or a function that gives it for a request. The last one counts. */
+  /**
+   * The body of the call's one 2xx status, or a function that gives it for a request, or throws a `Refusal`. The last
+   * one counts.
+   */
   answers<C extends Call>(
     call: C,
     body: Success<C> | ((request: ReceivedRequest) => Success<C>),
@@ -72,7 +75,7 @@ interface Person {
     call: C,
     status: RefusalStatus<C>,
     reason: ErrorReason,
-    details?: Partial<Omit<ErrorDetail, "reason" | "message">>,
+    details?: Details,
     headers?: Headers,
   ): void;
   /** An answer outside the contract, such as a proxy's 502. It is sent as it is, and nothing checks it. */
@@ -89,9 +92,24 @@ interface Obstacle {
 
 /** What a person gets for a call. */
 interface Prepared {
-  status: number;
   headers?: Headers;
-  body: (request: ReceivedRequest) => string;
+  give: (request: ReceivedRequest) => { status: number; body: string };
+}
+
+type Details = Partial<Omit<ErrorDetail, "reason" | "message">>;
+
+/** What a function that answers throws to refuse this one request. */
+export class Refusal extends Error {
+  readonly status: number;
+  readonly reason: ErrorReason;
+  readonly details: Details;
+
+  constructor(status: number, reason: ErrorReason, details: Details = {}) {
+    super(`refuses with ${status} ${reason}`);
+    this.status = status;
+    this.reason = reason;
+    this.details = details;
+  }
 }
 
 interface Schema {
@@ -214,7 +232,7 @@ export class StandInApi {
         prepare(call, { ...refusal, headers });
       },
       sends: (call, status, body, headers = {}) => {
-        prepare(call, { status, headers, body: () => body });
+        prepare(call, { headers, give: () => ({ status, body }) });
       },
     };
   }
@@ -346,8 +364,9 @@ export class StandInApi {
         : this.#prepared.get(person)?.get(route.call);
       if (answer === undefined)
         throw new Error(`the test prepared no answer for ${person}`);
-      let body = Buffer.from(answer.body(received));
-      response.writeHead(answer.status, {
+      const given = answer.give(received);
+      let body = Buffer.from(given.body);
+      response.writeHead(given.status, {
         "content-type": JSON_TYPE,
         ...answer.headers,
         "content-length": body.length,
@@ -378,10 +397,7 @@ export class StandInApi {
   }
 }
 
-function envelopeOf(
-  reason: ErrorReason,
-  details: Partial<Omit<ErrorDetail, "reason" | "message">> = {},
-): ErrorEnvelope {
+function envelopeOf(reason: ErrorReason, details: Details = {}): ErrorEnvelope {
   return {
     error: {
       reason,
@@ -397,11 +413,22 @@ function prepared(route: Route, status: number, body: unknown): Prepared {
   if (typeof body === "function") {
     // `answers` takes no other function.
     const give = body as (request: ReceivedRequest) => unknown;
-    return { status, body: (request) => jsonOf(route, status, give(request)) };
+    return {
+      give: (request) => {
+        try {
+          return { status, body: jsonOf(route, status, give(request)) };
+        } catch (error) {
+          if (!(error instanceof Refusal)) throw error;
+          const envelope = envelopeOf(error.reason, error.details);
+          const { status: refused } = error;
+          return { status: refused, body: jsonOf(route, refused, envelope) };
+        }
+      },
+    };
   }
   try {
     const json = jsonOf(route, status, body);
-    return { status, body: () => json };
+    return { give: () => ({ status, body: json }) };
   } catch (error) {
     throw new Error(`${route.call}: ${messageOf(error)}`, { cause: error });
   }

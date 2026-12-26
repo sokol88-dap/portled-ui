@@ -134,8 +134,9 @@ const SHOWN = [
   "12,345,678,901,234,567,890.123456789012345678",
   "0.00",
   "5.00",
-  // In the excerpt.
+  // In the excerpt, and in the source of an opening.
   "1200.00",
+  "1250.50",
   "156.00",
   "1 044.00",
 ];
@@ -172,7 +173,10 @@ test("each state of how well a number is known has words, also one that a newer 
   page,
 }) => {
   await open(page, "/specimen");
-  const states = page.getByRole("main").getByRole("listitem");
+  const states = page
+    .getByRole("heading", { name: caption("known.heading") })
+    .locator("..")
+    .getByRole("listitem");
   const chosen = "31 Oct 2026";
   const older = "30 Sep 2026";
   const stated = "5.00";
@@ -212,6 +216,36 @@ test("each state of how well a number is known has words, also one that a newer 
       some.some((colour) => colour !== quiet) ? [index] : [],
     ),
   ).toEqual([5, 6]);
+});
+
+test("an operation says in words what it is, who takes part, and what moves where", async ({
+  page,
+}) => {
+  await open(page, "/specimen");
+  const rows = page
+    .getByRole("heading", { name: caption("operations.heading") })
+    .locator("..")
+    .getByRole("listitem");
+  const said = (await rows.allInnerTexts())
+    // Those with a long name are below.
+    .filter((words) => !words.includes("_"))
+    .map((words) => words.replaceAll(/\n+/g, "; "));
+  const account = "Bank A, Pension fund P";
+  const transfer = text("operation.transfer");
+  const later = text("operation.leg_on", { day: "2 Oct 2026" });
+  expect(said).toEqual([
+    `31 Oct 2026; ${text("operation.opening")}; ${caption("operations.source")}; 2,020.00 GEL`,
+    `31 Oct 2026; ${text("operation.buy")}; ${text("operation.with", { account })}; −1,000.00 GEL; ${later}; −5.00 GEL; ${text("operation.leg_fee")}; ${later}`,
+    `2 Oct 2026; ${transfer}; ${text("operation.to", { account })}; −2,000.00 GEL`,
+    `2 Oct 2026; ${transfer}; ${text("operation.on_its_way_to", { account })}; −2,000.00 GEL`,
+    `2 Oct 2026; ${transfer}; ${text("operation.on_its_way")}; −2,000.00 GEL`,
+    `2 Oct 2026; ${text("operation.restrict")}; −5.00 GEL; ${text("operation.leg_available")}; +5.00 GEL; ${text("operation.leg_blocked")}`,
+    `1 Oct 2026; ${text("operation.cash_in")}; ${text("operation.voided")}`,
+    `1 Oct 2026; ${text("operation.unknown")}; +5.00 GEL; ${text("operation.leg_other")}`,
+  ]);
+  await expect(
+    page.getByText(`${caption("amounts.signed")} +2,020.00`),
+  ).toBeVisible();
 });
 
 test("a word of 4,000 letters and an empty text have their place", async ({

@@ -34,6 +34,7 @@ Look into `app/components/` first, and at all of it with `npm run specimen` ([th
 
 - A date field reports a change for each part that is typed. Act on a button or on Enter, never on its change.
 - Every amount is an `<Amount>`, every date a `<BusinessDate>`, every moment a `<Timestamp>`. Never a bare `{position.quantity}`. Otherwise it isn't formatted, and stays visible while amounts are hidden. Only market prices and rates [stay visible](../../../docs/architecture.md#hidden-amounts) then: they say nothing about the person.
+- What goes in or out, and a difference, is an `<Amount signed>`: it has a plus sign too. Which way a difference goes is in its sign, `isNegative`. Never take the sign off for a sentence: show the amount as the API gives it.
 - The API states no unit. For a currency it is `fiat_code`, and for any other asset its name: `600 Example Co`. Never "shares", which the ledger doesn't say.
 - Minor units and the names of currencies and countries come from the API's lists. Never from `Intl` or a table of our own. `minorUnits` is `null` for a currency that has none stated, such as gold, and for what is no currency. Then nothing is padded. It never becomes `0`, which is what the yen has. The loader gives them with each unit.
 - Never put an amount into a page title, an `aria-label`, a `title` attribute or a `data-` attribute.
@@ -49,12 +50,12 @@ Look into `app/components/` first, and at all of it with `npm run specimen` ([th
 - The linter finds letters in JSX, and in `aria-label`, `title`, `alt` and `placeholder`. It doesn't find a word in another prop, such as `label`, in a variable, or in what `meta` returns. Nor does it find a sentence put together from pieces: write whole sentences with placeholders.
 - A count has two entries, `items.one` and `items.other`. The call names `items` and gives `count`, a number. No other key ends in `.one` or `.other`.
 - A key has a dot, and stands whole where it is used. A key put together, such as `` `month.${number}` ``, counts as unused in `tests/unit/text.test.ts`: write a table from the code to its key.
-- A code of the API goes through `reasonText`, `failureText` or `issueText`, which have a general sentence for a code they don't know.
+- A code of the API goes through `reasonText`, `failureText` or `issueText`, and a value of an enumeration through `wordFor("OperationType", type)`. Each has general words for one that it doesn't know. A new enumeration gets a table in `WORDS` of `app/text/codes.ts`, which a test compares with the contract.
 - Write as the vision does: plain, exact, no blame, no exclamation marks. Say what happened, what it means for the person's data, and what they can do.
 
 ## Text from a document or a person
 
-- Render it as a child, `{excerpt}`, inside `<DocumentText>`, which keeps line breaks, wraps a long word, has words for an empty text, and is covered while amounts are hidden.
+- Render it as a child, `{excerpt}`, inside `<DocumentText>`, which keeps line breaks, wraps a long word, has words for an empty text, and is covered while amounts are hidden. The `source` of a balance and the notes of a deposit's terms are such texts too.
 - Never make a link, an attribute that is an address, a CSS value or a class name from it.
 - It can be long, empty, or one word of 4,000 letters. It must wrap. The `break-word` of `base.css` is enough in a plain block. It makes no box narrower whose width comes from its text: a column of a grid needs `minmax(0, 1fr)`, and a cell of a table, a flex item, a `<legend>` and a button need `overflow-wrap: anywhere`. `<Table>` gives it to its cells of text and not to a column with `number: true`, so a name in such a column, also in words that stand there instead of a number, needs an element of its own with it. So show `specimen.long_name` in each text of a new component. `checkScreen` looks at 1280 px and 360 px only, so try the widths between.
 

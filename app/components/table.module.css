@@ -14,7 +14,8 @@
   padding: var(--space-1) var(--space-2) var(--space-1) 0;
   font-weight: inherit;
   text-align: left;
-  vertical-align: top;
+  /* By their first lines. The name of a row or a group may be a link, which is higher than a line. */
+  vertical-align: baseline;
 }
 
 /* A long word would widen its column, and with it the page. `break-word` doesn't count for the width of a column.
@@ -36,8 +37,6 @@
 
 .table .group > * {
   font-weight: var(--bold);
-  /* Its name may be a link, which is higher than a line. */
-  vertical-align: baseline;
 }
 
 .table .number {

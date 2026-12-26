@@ -60,6 +60,9 @@ export function Frame({ data, signOut, children }: FrameProps) {
             <ViewLink to={href("/")} end className={styles.screen}>
               {text("assets.title")}
             </ViewLink>
+            <ViewLink to={href("/accounts")} end className={styles.screen}>
+              {text("accounts.title")}
+            </ViewLink>
           </nav>
           {data && data.name !== null && (
             <p className={styles.person}>

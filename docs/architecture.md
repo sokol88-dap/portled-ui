@@ -42,11 +42,11 @@ A directory exists only once a step puts code in it.
 | `app/entry.server.tsx`, `app/entry.client.tsx` | Rendering with the nonce, and hydration. The second also listens for a [signing out](#ending) in another tab. | What a route may, but `app/entry.client.tsx` nothing of `app/.server` |
 | `app/context.ts` | The React Router contexts: the nonce, the request ID, the [caller](#the-caller), the [chosen date and currency](#the-chosen-date-and-currency). | types |
 | `app/routes/` | Route modules: `loader`, `action`, `middleware`, `meta` and the screen. Thin. | `app/context.ts`, everything below |
-| `app/components/` | Components that several screens use, each with its CSS Module, `<Amount>`, `<BusinessDate>` and `<HowKnown>` among them, and `<Frame>`, what stands around every screen of a signed-in person. | `text`, `amounts`, `dates`, `view` |
+| `app/components/` | Components that several screens use, each with its CSS Module, `<Amount>`, `<BusinessDate>`, `<HowKnown>` and `<OperationRow>` among them, and `<Frame>`, what stands around every screen of a signed-in person. | `text`, `amounts`, `dates`, `view` |
 | `app/styles/` | `tokens.css`, every colour, size and space, and `base.css`, the look of native elements ([ADR-0004](decisions/0004-native-elements-and-css-modules.md)). Only `app/root.tsx` imports them. | nothing of the app |
-| `app/text/` | `en.ts`, the catalog of all text, and `text.ts`, which reads it: `text()` and `<Text>`. `codes.ts` has the sentence for each code of the API: `reasonText`, `failureText` and `issueText`. `specimen.ts` is the catalog of the specimen, because `en.ts` ships. | nothing of the app |
+| `app/text/` | `en.ts`, the catalog of all text, and `text.ts`, which reads it: `text()` and `<Text>`. `codes.ts` has the sentence for each code of the API, `reasonText`, `failureText` and `issueText`, and `wordFor` the words for a value of its enumerations, such as a type of operation. `specimen.ts` is the catalog of the specimen, because `en.ts` ships. | nothing of the app |
 | `app/amounts/`, `app/dates/` | Decimal strings, business dates and moments: their types and format, and `AmountsHidden`, the context that says whether amounts are hidden ([ADR-0005](decisions/0005-amounts-and-dates-are-strings.md)). | `text` |
-| `app/view/` | The chosen date and currency: `readView` reads them from the address, `shownDay` says which day is shown, `ViewLink` and `viewPath` keep them on the way to another screen, and `changedView` changes them on this one. `withKnownCurrency` refuses a currency that the API's list lacks. `grouping.ts` has [the list in the address](#the-list-in-the-address). | `dates`, `text` |
+| `app/view/` | The chosen date and currency: `readView` reads them from the address, `shownDay` says which day is shown, `ViewLink` and `viewPath` keep them on the way to another screen, and `changedView` changes them on this one. `withKnownCurrency` refuses a currency that the API's list lacks. `grouping.ts` has [the list in the address](#the-list-in-the-address), and `paging.ts` [the page in the address](#the-page-in-the-address). `useNextSearch` gives the query that a link changes one thing of, also while a navigation is under way. | `dates`, `text` |
 | `app/forms/` | What every form shares: fields, refusals, drafts, the key ([ADR-0008](decisions/0008-forms-keep-their-key-and-their-text.md)). Also the forms of one kind of operation, and the button to sign out, because it clears the drafts. | `text`, `amounts`, `dates`, `view`, `components` |
 | `app/pdf/` | The PDF page ([ADR-0009](decisions/0009-pdf-pages-on-a-canvas.md)). The only place that turns a string into a number to draw with. | `components` |
 | `app/contract/api.ts` | Types generated from the contract file ([ADR-0002](decisions/0002-types-from-the-contract-by-our-own-script.md)). Never edited. | The types of `amounts` and `dates`, and nothing else |
@@ -55,7 +55,7 @@ A directory exists only once a step puts code in it.
 | `app/.server/http/` | The parts of the gate. | |
 | `app/.server/identity/` | Keycloak, the sessions, the sign-ins under way, the cookies. The only code that sees a token. | `openid-client` |
 | `app/.server/api/` | The API client: one transport in `client.ts`, the ways in which a call can fail in `results.ts`, and typed functions per resource. It asks a `TokenSource` for tokens, an interface that the session implements without importing it. | `undici`, `identity` |
-| `app/.server/screens/` | What one screen needs when that takes several calls, put together. | `api`, `amounts` |
+| `app/.server/screens/` | What one screen needs when that takes several calls, put together. `names.ts` finds the names for the IDs of an answer, and `opening-pages.ts` says on which page of the operations an opening balance stands. | `api`, `amounts` |
 | `scripts/` | `checks`, the type generator, `check-skills.ts`, `e2e`, the demo portfolio. TypeScript files are run by Node.js directly. | |
 | `tests/` | [testing.md](testing.md) | |
 | `deploy/docker/` | Dockerfile, Compose project, health check. | |
@@ -282,13 +282,14 @@ In production an `Error` reaches an `ErrorBoundary` without its class and its fi
 | Error | What the layout's error page gets | What it says |
 |---|---|---|
 | `ApiUnreachable` | `{problem: "unreachable"}`, `503` | The ledger can't be reached, and Try again |
-| `ApiRefused` | `{problem: "refused", reason, retryAfter}` with the API's status. `retryAfter` is the header `Retry-After` if it is a whole number of seconds, and otherwise `null`. | For `403` "No access" with the reason, and the button to sign out. Otherwise the reason, the time to wait if there is one, and Try again. |
+| `ApiRefused` with `404` | `null`, `404` | "Not found", and nothing more, with a link to the start page. A route throws the same, `notFound()`, for an ID that can't be one, and doesn't ask the ledger. |
+| Any other `ApiRefused` | `{problem: "refused", reason, retryAfter}` with the API's status. `retryAfter` is the header `Retry-After` if it is a whole number of seconds, and otherwise `null`. | For `403` "No access" with the reason, and the button to sign out. Otherwise the reason, the time to wait if there is one, and Try again. |
 | `NoTokenNow` | `{problem: "sign_in_unavailable"}`, `503` | Signing in isn't possible now, and Try again |
 | Anything else | The error as it is | The general error page |
 
 **The error page stands in the frame**, so the date, the navigation and signing out stay. There is no frame around "No access", because there is nowhere to go. If the middleware itself fails, nothing is known of the person yet, and the frame has only the navigation and the button to sign out.
 
-Nothing else of the API's answer gets on. `handleError` isn't called for the first three: the lines `api.request` and `session.renewed` say why.
+Nothing else of the API's answer gets on. `handleError` isn't called for any of them but the last: the lines `api.request` and `session.renewed` say why.
 
 ## The contract
 
@@ -358,6 +359,19 @@ How the assets screen shows its holdings is in the address too, so a reload, a l
 - Groups are open unless the address closes them, so that every holding is seen at once.
 - Another grouping has other keys, so choosing one drops `closed`.
 - Opening and closing a group is a navigation that replaces the entry in the history. It works without a script, and the back button leaves the screen.
+
+### The page in the address
+
+The operations of an account come a page at a time, the newest first. `app/view/paging.ts` reads and writes which page the address names.
+
+| Parameter | Means |
+|---|---|
+| `cursor=<cursor>` | Where the page begins, as the API gave it with the page before |
+| `before=2026-10-05` | The day of the last operation of the page before. The opening balances come all at once and from another answer, and this day says which of them stand on this page ([step 2.2](development-plan.md#22-the-account-page)). |
+
+- Both are needed. If one is missing, the day is none, or the API answers `invalid_cursor`, the page is the newest one.
+- Another date or currency keeps the page. The operations aren't cut at the chosen date, and the screen says so.
+- A link to another page loads the document and leads to the list, `#operations`, so the browser moves the focus there.
 
 ### Hidden amounts
 

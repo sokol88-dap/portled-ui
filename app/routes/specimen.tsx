@@ -17,6 +17,7 @@ import { DocumentText } from "../components/document-text";
 import { Frame } from "../components/frame";
 import { HowKnown } from "../components/how-known";
 import { Message } from "../components/message";
+import { OpeningRow, OperationRow } from "../components/operation-row";
 import { Page } from "../components/page";
 import { SelectField } from "../components/select-field";
 import { Table } from "../components/table";
@@ -102,6 +103,7 @@ export default function Specimen() {
           <Groups />
           <Amounts />
           <Known />
+          <Operations />
           <Section title={caption("document.heading")}>
             <DocumentText>{EXCERPT}</DocumentText>
             <DocumentText>{"x".repeat(4000)}</DocumentText>
@@ -431,6 +433,14 @@ function Amounts() {
         <Amount amount={amount("-0.000000000000000000")} minorUnits={2} />
       </p>
       <p>
+        {caption("amounts.signed")}{" "}
+        <Amount
+          amount={amount("2020.000000000000000000")}
+          minorUnits={2}
+          signed
+        />
+      </p>
+      <p>
         {caption("amounts.long")} <Amount amount={LONG_AMOUNT} />
       </p>
       <p>
@@ -488,6 +498,127 @@ function Known() {
           </li>
         ))}
       </ul>
+    </Section>
+  );
+}
+
+const GEL = { name: "GEL", minorUnits: 2 };
+const LONG_UNIT = { name: LONG_NAME, minorUnits: null };
+
+/** What an operation moves at the account. */
+const moved = (
+  id: number,
+  role: string,
+  quantity: string,
+  { unit = GEL, bucket = "available", on = null }: Partial<Moved> = {},
+) => ({ id, role, quantity: amount(quantity), unit, bucket, on });
+interface Moved {
+  unit: { name: string; minorUnits: number | null };
+  bucket: string;
+  on: Day | null;
+}
+
+function Operations() {
+  const deposit = {
+    institution: caption("fields.disabled_value"),
+    account: caption("table.fund"),
+  };
+  const nothing = {
+    isVoided: false,
+    legs: [],
+    others: [],
+    onTheWayTo: null,
+  };
+  return (
+    <Section title={caption("operations.heading")}>
+      <ol className={styles.operations}>
+        <OpeningRow
+          on={CHOSEN}
+          unit={GEL}
+          quantity={amount("2020")}
+          source={caption("operations.source")}
+        />
+        <OperationRow
+          {...nothing}
+          on={CHOSEN}
+          type="buy"
+          legs={[
+            moved(1, "payment", "-1000", { on: SENT }),
+            moved(2, "fee", "-5", { on: SENT }),
+          ]}
+          others={[{ id: "deposit", place: deposit, side: "with" }]}
+        />
+        <OperationRow
+          {...nothing}
+          on={SENT}
+          type="transfer"
+          legs={[moved(1, "transfer_out", "-2000")]}
+          others={[{ id: "deposit", place: deposit, side: "to" }]}
+        />
+        <OperationRow
+          {...nothing}
+          on={SENT}
+          type="transfer"
+          legs={[moved(1, "transfer_in", "2000")]}
+          others={[
+            { id: "deposit", place: { account: null }, side: "from" },
+            { id: "long", place: { account: LONG_NAME }, side: "with" },
+          ]}
+        />
+        <OperationRow
+          {...nothing}
+          on={SENT}
+          type="transfer"
+          legs={[moved(1, "transfer_out", "-2000")]}
+          onTheWayTo={deposit}
+        />
+        <OperationRow
+          {...nothing}
+          on={SENT}
+          type="transfer"
+          legs={[moved(1, "transfer_out", "-2000")]}
+          onTheWayTo="unnamed"
+        />
+        <OperationRow
+          {...nothing}
+          on={SENT}
+          type="restrict"
+          legs={[
+            moved(1, "restrict", "-5"),
+            moved(2, "restrict", "5", { bucket: "blocked" }),
+          ]}
+        />
+        <OperationRow {...nothing} on={FIRST} type="cash_in" isVoided />
+        {/* What a newer ledger may say. */}
+        <OperationRow
+          {...nothing}
+          on={FIRST}
+          type="split"
+          legs={[moved(1, "split", "5", { bucket: "lent" })]}
+        />
+        <OperationRow
+          {...nothing}
+          on={FIRST}
+          type="interest"
+          legs={[
+            moved(1, "interest", "0.500000000000000001", { unit: LONG_UNIT }),
+            moved(2, "interest", LONG_AMOUNT, { unit: LONG_UNIT }),
+          ]}
+          others={[
+            {
+              id: "long",
+              place: { institution: LONG_NAME, account: LONG_NAME },
+              side: "with",
+            },
+          ]}
+        />
+        <OpeningRow
+          on={EARLIER}
+          unit={LONG_UNIT}
+          quantity={LONG_AMOUNT}
+          source={LONG_NAME}
+        />
+      </ol>
     </Section>
   );
 }

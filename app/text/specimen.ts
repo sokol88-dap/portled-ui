@@ -81,11 +81,15 @@ export const specimen = {
   "amounts.unknown_units": "Without minor units",
   "amounts.negative": "Negative",
   "amounts.zero": "Zero",
+  "amounts.signed": "What came in, with its sign",
   "amounts.long": "With 38 digits",
   "amounts.day": "A day",
   "amounts.moment": "A moment",
 
   "known.heading": "How well a number is known",
+
+  "operations.heading": "Operations of an account",
+  "operations.source": "Statement of September, balance 1250.50",
 
   "document.heading": "Text of a document",
 } as const;

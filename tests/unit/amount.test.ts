@@ -61,6 +61,21 @@ describe("format", () => {
   ])("pads nothing without minor units: %s is %s", (amount, shown) => {
     expect(format(sent(amount))).toBe(shown);
   });
+
+  test.each([
+    ["5.000000000000000000", 2, "+5.00"],
+    ["2700", 2, "+2,700.00"],
+    ["0.000000000000000001", 0, "+0.000000000000000001"],
+    ["-5", 2, "−5.00"],
+    // Nothing goes in no direction.
+    ["0.00", 2, "0.00"],
+    ["-0.00", 2, "0.00"],
+  ])(
+    "with its sign %s with %i minor units is %s",
+    (amount, minorUnits, shown) => {
+      expect(format(sent(amount), minorUnits, true)).toBe(shown);
+    },
+  );
 });
 
 test.each([

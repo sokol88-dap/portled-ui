@@ -21,7 +21,7 @@ test("each request leaves one line, without its query and its cookie", async () 
   const questions: [Question, string][] = [
     [{ path: "/signed-out?on=query-value", headers }, "GET /signed-out 200"],
     [{ path: "/?on=query-value", headers }, "GET / 302"],
-    [{ path: "/accounts?on=query-value", headers }, "GET /accounts 404"],
+    [{ path: "/nowhere?on=query-value", headers }, "GET /nowhere 404"],
     [{ path: `${asset}?query-value`, headers }, `GET ${asset} 200`],
     [{ path: "/assets/missing.js" }, "GET /assets/missing.js 404"],
     [{ headers: { ...headers, Host: "ledger.example" } }, "GET / 400"],
@@ -113,7 +113,7 @@ test("a request ID of the client is ignored", async () => {
 test("nothing below the chosen level is written", async () => {
   const server = await startServer({ PORTLED_UI_LOG_LEVEL: "error" });
   await ask(server);
-  await ask(server, { path: "/accounts" });
+  await ask(server, { path: "/nowhere" });
 
   expect(await logOf(server)).toEqual([]);
 });

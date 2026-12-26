@@ -9,6 +9,8 @@ import {
   failureText,
   issueText,
   reasonText,
+  WORDS,
+  wordFor,
 } from "../../app/text/codes";
 import { text } from "../../app/text/text";
 
@@ -220,6 +222,36 @@ describe("issueText", () => {
     "has a general sentence for the code %j",
     (code) => {
       expect(issueText({ code })).toBe(text("issue.unknown"));
+    },
+  );
+});
+
+describe("wordFor", () => {
+  test("has a word for each value of the contract's lists, and for no other", () => {
+    const { components } = JSON.parse(readFileSync(CONTRACT, "utf8")) as {
+      components: { schemas: Record<string, Schema> };
+    };
+    for (const [list, table] of Object.entries(WORDS))
+      expect(Object.keys(table).sort(), list).toEqual(
+        [...(components.schemas[list]?.enum ?? [])].sort(),
+      );
+    expect(Object.keys(WORDS.OperationType)).toHaveLength(12);
+  });
+
+  test("tells the twelve types of operations apart", () => {
+    const types = Object.keys(WORDS.OperationType);
+    expect(
+      new Set(types.map((type) => wordFor("OperationType", type))).size,
+    ).toBe(12);
+    expect(wordFor("OperationType", "fx")).toBe(text("operation.fx"));
+  });
+
+  test.each(["split", "constructor", ""])(
+    "has general words for the value %j",
+    (value) => {
+      expect(wordFor("OperationType", value)).toBe(text("operation.unknown"));
+      expect(wordFor("AccountKind", value)).toBe(text("account.kind_unknown"));
+      expect(wordFor("Renewal", value)).toBe(text("terms.unknown"));
     },
   );
 });

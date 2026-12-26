@@ -6,10 +6,14 @@ import type {
   Account,
   Asset,
   Availability,
+  BalanceSnapshot,
   Country,
   Currency,
   GroupBy,
   Institution,
+  Leg,
+  Operation,
+  OperationType,
   PortfolioSummary,
   QuoteUsed,
   Settings,
@@ -20,7 +24,7 @@ import {
   type BusinessDate,
   isCalendarDate,
 } from "../../app/dates/business-date";
-import type { StandInApi } from "./stand-in-api";
+import { Refusal, type StandInApi } from "./stand-in-api";
 
 export interface Portfolio {
   settings: Settings;
@@ -33,6 +37,10 @@ export interface Portfolio {
   /** What the summary has in each grouping. */
   groups: Record<GroupBy, SummaryGroup[]>;
   quotes: QuoteUsed[];
+  /** What the ledger lists for an account, the newest first and page by page, by the ID of the account. */
+  operations: Record<string, Operation[][]>;
+  /** The openings that were ever recorded, also those that another one has replaced. */
+  openings: BalanceSnapshot[];
 }
 
 type Totals = Pick<
@@ -166,11 +174,23 @@ export function nothing(): Portfolio {
     totals: totals("0.00", "0.00"),
     groups: { country: [], institution: [], account_kind: [], currency: [] },
     quotes: [],
+    operations: {},
+    openings: [],
   };
 }
 
 /** A new one each time, so that a test may change it. */
 export function portfolio(): Portfolio {
+  const deposited = operation(42, "transfer", "2026-10-02", [
+    leg("transfer_out", ACCOUNT.current, ASSET.gel, "-2000", "2026-10-02"),
+    leg("transfer_in", ACCOUNT.deposit, ASSET.gel, "2000", "2026-10-02"),
+  ]);
+  const moved = operation(44, "transfer", "2026-10-05", [
+    leg("transfer_out", ACCOUNT.brokerC, ASSET.share, "-400", "2026-10-05"),
+    leg("transit_in", null, ASSET.share, "400", "2026-10-05"),
+    leg("transit_out", null, ASSET.share, "-400", "2026-10-07"),
+    leg("transfer_in", ACCOUNT.brokerD, ASSET.share, "400", "2026-10-07"),
+  ]);
   return {
     settings: {
       ...nothing().settings,
@@ -333,6 +353,128 @@ export function portfolio(): Portfolio {
       quote(ASSET.share, "RUB", "1350.00", "2026-10-30"),
       quote(ASSET.ether, "USD", "3000.00", "2026-09-12"),
     ],
+    operations: {
+      [ACCOUNT.current]: [
+        [
+          deposited,
+          operation(43, "fx", "2026-10-01", [
+            leg("fx_debit", ACCOUNT.current, ASSET.usd, "-1000", "2026-10-01"),
+            leg("fx_credit", ACCOUNT.current, ASSET.gel, "2700", "2026-10-01"),
+          ]),
+        ],
+      ],
+      [ACCOUNT.deposit]: [
+        [
+          operation(45, "interest", "2026-10-31", [
+            leg("interest", ACCOUNT.deposit, ASSET.gel, "20", "2026-10-31"),
+          ]),
+          deposited,
+        ],
+      ],
+      [ACCOUNT.brokerC]: [
+        [
+          operation(46, "restrict", "2026-10-12", [
+            leg("restrict", ACCOUNT.brokerC, ASSET.share, "-200", "2026-10-12"),
+            leg(
+              "restrict",
+              ACCOUNT.brokerC,
+              ASSET.share,
+              "200",
+              "2026-10-12",
+              "blocked",
+            ),
+          ]),
+          moved,
+        ],
+      ],
+      [ACCOUNT.brokerD]: [[moved]],
+      [ACCOUNT.pension]: [
+        [
+          operation(47, "cash_in", "2026-10-15", [
+            leg("cash_in", ACCOUNT.pension, ASSET.rub, "1500", "2026-10-15"),
+          ]),
+        ],
+      ],
+    },
+    openings: [
+      opening(51, ACCOUNT.current, ASSET.gel, "0", "2026-09-30"),
+      opening(52, ACCOUNT.current, ASSET.usd, "1000", "2026-09-30"),
+      opening(53, ACCOUNT.brokerC, ASSET.share, "1000", "2026-09-15"),
+    ],
+  };
+}
+
+/** One of an account's list. Without legs it is a voided one, of which the ledger gives no more than type and day. */
+export function operation(
+  /** Its place among all IDs. 41 is the transfer of `onItsWay`. */
+  number: number,
+  type: OperationType,
+  occurred_on: string,
+  legs: readonly Omit<Leg, "leg_no">[] | null,
+): Operation {
+  return {
+    id: id(number),
+    type,
+    status: legs === null ? "voided" : "active",
+    revision: legs === null ? 2 : 1,
+    occurred_on: day(occurred_on),
+    movements: (legs ?? []).map((it, index) => ({ ...it, leg_no: index + 1 })),
+  };
+}
+
+/** What an operation moves at one account, or, without one, at the transfer that holds units on their way. */
+export function leg(
+  role: Leg["role"],
+  account_id: string | null,
+  asset_id: string,
+  quantity: string,
+  effective_on: string,
+  bucket: Leg["bucket"] = account_id === null ? "in_transit" : "available",
+): Omit<Leg, "leg_no"> {
+  return {
+    role,
+    holder:
+      account_id === null
+        ? { kind: "transit", operation_id: id(41) }
+        : { kind: "account", account_id },
+    asset_id,
+    bucket,
+    quantity: amount(quantity),
+    effective_on: day(effective_on),
+    components: [],
+    lots: [],
+    lot_status: null,
+  };
+}
+
+/** A balance that the ledger counts from, unless another one has replaced it. */
+export function opening(
+  number: number,
+  account_id: string,
+  asset_id: string,
+  quantity: string,
+  observed_on: string,
+  more: Partial<BalanceSnapshot> = {},
+): BalanceSnapshot {
+  return {
+    id: id(number),
+    account_id,
+    asset_id,
+    observed_on: day(observed_on),
+    quantity: amount(quantity),
+    available: null,
+    blocked: null,
+    restricted: null,
+    in_transit: null,
+    purpose: "opening",
+    document_date: null,
+    source: "Statement of September",
+    supersedes_id: null,
+    reason: null,
+    active: true,
+    reconciliation: null,
+    evidence: [],
+    ...more,
   };
 }
 
@@ -489,16 +631,22 @@ export function holds(
   { subject }: { subject: string },
   portfolio: Portfolio,
 ): void {
-  const { settings, institutions, accounts, assets } = portfolio;
+  const { settings, institutions, accounts, assets, openings } = portfolio;
   const person = api.for(subject);
   person.answers("GET /settings", settings);
   person.answers("GET /institutions", institutions);
   person.answers("GET /accounts", accounts);
   person.answers("GET /accounts/{account_id}", ({ path }) => {
     const account = accounts.find((it) => it.id === path.account_id);
-    if (account === undefined) throw new Error("the portfolio has no such one");
+    if (account === undefined) throw new Refusal(404, "not_found");
     return account;
   });
+  person.answers("GET /operations", ({ query }) =>
+    pageOf(portfolio.operations[query.account_id ?? ""] ?? [[]], query.cursor),
+  );
+  person.answers("GET /balance-snapshots", ({ query }) =>
+    openings.filter((it) => it.account_id === query.account_id),
+  );
   person.answers("GET /assets", ({ query }) =>
     assets.filter(
       (it) => query.class === undefined || it.class === query.class,
@@ -509,6 +657,27 @@ export function holds(
   person.answers("GET /portfolio/summary", ({ query }) =>
     summary(portfolio, query),
   );
+}
+
+/** Where the page with this number begins, as the ledger writes a cursor. */
+export const cursorOf = (page: number) =>
+  Buffer.from(JSON.stringify(["desc", `page ${page}`])).toString("base64url");
+
+/** The first page without a cursor, and otherwise the one that it names. */
+function pageOf(pages: readonly Operation[][], cursor?: string) {
+  const index =
+    cursor === undefined
+      ? 0
+      : pages.findIndex((_, page) => page > 0 && cursorOf(page) === cursor);
+  const items = pages[index];
+  if (items === undefined)
+    throw new Refusal(422, "validation_error", {
+      fields: [{ path: "cursor", reason: "invalid_cursor" }],
+    });
+  return {
+    items,
+    next_cursor: index + 1 < pages.length ? cursorOf(index + 1) : null,
+  };
 }
 
 /** What the ledger answers to the query of a summary, which the stand-in has held against the contract. */

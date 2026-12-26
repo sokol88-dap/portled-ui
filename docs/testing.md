@@ -62,7 +62,7 @@ They live in `tests/support/`, serve HTTP on a free port, and run in the test's 
 
 `StandInApi` of `tests/support/stand-in-api.ts`. `StandInApi.start()` gives one, and `api.url` is its address without `/api/v1`.
 
-- `api.for(person).answers("GET /portfolio/summary", body)` sets the body of the call's `2xx` answer for one person, or a function of the request that gives it. The last one counts. The person is the `sub` of the token, which the stand-in reads without checking it. `api-client.test.ts` makes up such a token itself. `refuses(call, status, reason, details, headers)` makes an error envelope, with headers such as `Retry-After` if they are given.
+- `api.for(person).answers("GET /portfolio/summary", body)` sets the body of the call's `2xx` answer for one person, or a function of the request that gives it. The last one counts. The person is the `sub` of the token, which the stand-in reads without checking it. `api-client.test.ts` makes up such a token itself. Such a function can throw a `Refusal(status, reason, details)` to refuse that one request. `refuses(call, status, reason, details, headers)` makes an error envelope, with headers such as `Retry-After` if they are given.
 - `api.for(person).sends(call, status, body, headers)` is for what the contract doesn't describe: a `500`, a proxy's `502`, a body that isn't JSON. It is sent as it is, and nothing checks it. The request still has to hold to the contract.
 - A call has the name that `Calls` in `app/contract/api.ts` gives it: the method, and the path without `/api/v1`. The compiler knows which answers each call has.
 - **What breaks the contract fails the test, once the test asks.** The request comes from another process, so nothing can be thrown at its sender. The stand-in notes what is wrong, answers `501` with the same words, and `api.check()` throws an error that names all of it, each with its call. **Call `api.check()` in `afterEach`**, and `api.stop()` in `afterAll`, which throws what nobody checked.
@@ -87,6 +87,7 @@ They live in `tests/support/`, serve HTTP on a free port, and run in the test's 
 - `tests/support/portfolio.ts` has one made-up portfolio that fits together: Bank A, Broker C and Broker D, Pension fund P, a wallet, and Bank E in Canada, with the amounts of the approved screens. `portfolio()` gives a new one each time. A test changes what it is about, and `holds(api, person, …)` has the stand-in answer with it. `nothing()` is what somebody has who has just come. The holdings are the same for whichever day is asked for. A step that uses more of the contract adds it there.
   - Each holding has its value and its key in each grouping, and the totals, the groups and the quotes stand beside them. All are written down: a test that changes the holdings also says what they come to, as far as it looks at it. The values are the same in whichever currency they are asked for.
   - **The total is 19,859.07**, and not the 19,859.08 of the approved screens. That is the sum of three rounded groups. The API rounds the exact sum once: 1,007.4074 + 15,866.6667 + 2,985 = 19,859.0741.
+  - **The operations are written down for each account**, page by page and the newest first, and the openings beside them. `operation`, `leg` and `opening` make one. An operation without legs is a voided one. `cursorOf(1)` is the cursor of the second page, and the ledger refuses one that no page has. An account that the portfolio lacks is `not_found`.
   - **The currencies and countries are the same for every test.** The server under test keeps the first answer for a day and gives it to everyone, so a test with a list of its own would change others or see nothing of it. A test about the lists starts a server of its own, as `tests/server/reference-lists.test.ts` does.
 
 ### Keycloak
@@ -163,7 +164,7 @@ They live in `tests/support/`, serve HTTP on a free port, and run in the test's 
 npm run test:unit               # seconds, no build
 npm run build && npm run test:server
 npm run build && npm run test:browser   # once before: npx playwright install chromium
-npm run test:browser -- shipped # one file, or -g with a part of a test's name
+npm run test:browser -- shipped # one file, or -g with a part of a test's name. In a checkout whose path has the word, add .spec
 npm run dev                     # the server with Vite, with the variables below. `npm start` runs the build, and needs them too.
 npm run specimen                # every component, to look at: http://127.0.0.1:3000/specimen
 scripts/checks                  # everything but end to end

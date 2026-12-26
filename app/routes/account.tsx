@@ -1,0 +1,468 @@
+import type { ReactNode } from "react";
+import { Link } from "react-router";
+
+import { notFound, pageFailure } from "../.server/api/page-failure";
+import { currencies } from "../.server/api/reference";
+import { type AccountPage, accountPage } from "../.server/screens/account";
+import { format, isNegative, isZero } from "../amounts/amount";
+import { Amount } from "../components/amount";
+import { BusinessDate } from "../components/business-date";
+import { DocumentText } from "../components/document-text";
+import { HowKnown } from "../components/how-known";
+import { OpeningRow, OperationRow } from "../components/operation-row";
+import { Page } from "../components/page";
+import { Table } from "../components/table";
+import { callerContext, viewContext } from "../context";
+import type { BusinessDate as Day } from "../dates/business-date";
+import { wordFor } from "../text/codes";
+import { Text, text } from "../text/text";
+import { useNextSearch } from "../view/next-search";
+import { pageFrom, readPageStart } from "../view/paging";
+import { shownDay, withKnownCurrency } from "../view/view";
+import type { Route } from "./+types/account";
+import styles from "./account.module.css";
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** `null` if the address names a day that no calendar has. Then the ledger isn't asked for anything. */
+export async function loader({
+  request,
+  params: { accountId },
+  url,
+  context,
+}: Route.LoaderArgs) {
+  // The ledger would refuse it as a request that makes no sense. To a person it is an account that isn't there.
+  if (!UUID.test(accountId)) throw notFound();
+  const view = context.get(viewContext);
+  const day = shownDay(view);
+  if (day === null) return null;
+  const { api } = context.get(callerContext);
+  try {
+    // Only this list knows whether the currency of the address exists, so it comes first. It is there but once a day.
+    const listed = await currencies(api);
+    const { in: currency } = withKnownCurrency(view, listed);
+    const start = readPageStart(url.searchParams);
+    return await accountPage(
+      api,
+      accountId,
+      { day, currency, start },
+      listed,
+      request.signal,
+    );
+  } catch (error) {
+    throw pageFailure(error);
+  }
+}
+
+export const meta: Route.MetaFunction = ({ loaderData }) => [
+  {
+    title: text("page.title", {
+      page: loaderData?.label ?? text("account.title"),
+    }),
+  },
+];
+
+export default function Account({ loaderData }: Route.ComponentProps) {
+  if (loaderData === null)
+    return (
+      <Page title={text("account.title")}>
+        <p>{text("assets.no_day")}</p>
+      </Page>
+    );
+  return (
+    <Page title={loaderData.label}>
+      <About {...loaderData} />
+      {loaderData.terms !== undefined && (
+        <Terms day={loaderData.day} terms={loaderData.terms} />
+      )}
+      <Holdings {...loaderData} />
+      <Differences {...loaderData} />
+      <Operations {...loaderData} />
+    </Page>
+  );
+}
+
+function About(account: AccountPage) {
+  const { institution, kind } = account;
+  return (
+    <div className={styles.about}>
+      {institution !== null && (
+        <p>
+          {institution === "unnamed"
+            ? text("holding.institution_unnamed")
+            : text("account.institution", {
+                institution: institution.name,
+                country: institution.country,
+              })}
+        </p>
+      )}
+      <p>{wordFor("AccountKind", kind)}</p>
+      <p>
+        <Status {...account} />
+      </p>
+    </div>
+  );
+}
+
+function Status({ day, status, opensOn, closedOn }: AccountPage) {
+  const on = <BusinessDate date={day} />;
+  const closed = closedOn && <BusinessDate date={closedOn} />;
+  if (opensOn !== null)
+    return (
+      <Text
+        id="account.not_yet_open"
+        values={{ day: on, opened: <BusinessDate date={opensOn} /> }}
+      />
+    );
+  switch (status) {
+    case "open":
+      return closed ? (
+        <Text id="account.open_until" values={{ day: on, closed }} />
+      ) : (
+        <Text id="account.open" values={{ day: on }} />
+      );
+    case "closed":
+      return closed ? (
+        <Text id="account.closed_since" values={{ closed }} />
+      ) : (
+        <Text id="account.closed" values={{ day: on }} />
+      );
+    // A newer ledger may have another one.
+    default:
+      return <Text id="account.status_unknown" values={{ day: on }} />;
+  }
+}
+
+/** Each term that the contract states. A rate isn't an amount, so it stays visible. */
+function Terms({
+  day,
+  terms,
+}: {
+  day: Day;
+  terms: NonNullable<AccountPage["terms"]> | null;
+}) {
+  const on = { day: <BusinessDate date={day} /> };
+  if (terms === null)
+    return (
+      <p>
+        <Text id="terms.none" values={on} />
+      </p>
+    );
+  const {
+    rate,
+    rate_unit,
+    maturity_on,
+    compounding,
+    top_ups,
+    renewal,
+    early_withdrawal,
+    notes,
+    expected_payments: payments,
+  } = terms;
+  const stated: [name: string, words: ReactNode][] = [
+    [
+      text("terms.effective_on"),
+      <BusinessDate key="since" date={terms.effective_on} />,
+    ],
+    [
+      text("terms.rate"),
+      text(
+        rate_unit === "percent_per_year"
+          ? "terms.percent_per_year"
+          : "terms.other_unit",
+        { rate: format(rate, 2) },
+      ),
+    ],
+    [
+      text("terms.maturity_on"),
+      maturity_on && <BusinessDate key="until" date={maturity_on} />,
+    ],
+    [
+      text("terms.compounding"),
+      compounding && wordFor("Compounding", compounding),
+    ],
+    [
+      text("terms.top_ups"),
+      top_ups === null
+        ? null
+        : text(top_ups ? "terms.top_ups_yes" : "terms.top_ups_no"),
+    ],
+    [text("terms.renewal"), renewal && wordFor("Renewal", renewal)],
+    [
+      text("terms.withdrawal"),
+      early_withdrawal && wordFor("EarlyWithdrawal", early_withdrawal),
+    ],
+    [
+      text("terms.notes"),
+      notes === null ? null : <DocumentText key="notes">{notes}</DocumentText>,
+    ],
+  ];
+  return (
+    <section className={styles.section} aria-labelledby="terms">
+      <h2 id="terms">
+        <Text id="terms.title" values={on} />
+      </h2>
+      <dl className={styles.terms}>
+        {stated
+          .filter(([, words]) => words !== null)
+          .map(([name, words]) => (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd>{words}</dd>
+            </div>
+          ))}
+      </dl>
+      {payments.length > 0 && (
+        <Table
+          caption={text("terms.payments")}
+          columns={[
+            { label: text("terms.payment_day") },
+            { label: text("terms.payment_kind") },
+            { label: text("terms.payment_amount"), number: true },
+          ]}
+          rows={payments.map((payment, index) => ({
+            id: `${index}`,
+            cells: [
+              <BusinessDate key="day" date={payment.due_on} />,
+              wordFor("PaymentKind", payment.kind),
+              <>
+                <Amount
+                  amount={payment.amount}
+                  minorUnits={payment.minorUnits}
+                />{" "}
+                {payment.currency}
+              </>,
+            ],
+          }))}
+        />
+      )}
+    </section>
+  );
+}
+
+type Holding = AccountPage["holdings"][number];
+
+function Holdings({ day, holdings, followsStatements }: AccountPage) {
+  const on = { day: <BusinessDate date={day} /> };
+  const caption = <Text id="account.holdings" values={on} />;
+  const table =
+    holdings.length === 0 ? (
+      <p>
+        <Text id="account.nothing_held" values={on} />
+      </p>
+    ) : followsStatements ? (
+      <Table
+        caption={caption}
+        columns={[
+          { label: text("account.asset") },
+          { label: text("account.held"), number: true },
+          { label: text("account.source") },
+        ]}
+        rows={holdings.map((holding) => ({
+          id: holding.id,
+          cells: [
+            nameOfAsset(holding),
+            <Held key="held" {...holding} />,
+            <div key="source" className={styles.cell}>
+              <Known {...holding} day={day} />
+              {holding.observation && (
+                <DocumentText>{holding.observation.source}</DocumentText>
+              )}
+            </div>,
+          ],
+        }))}
+      />
+    ) : (
+      <Table
+        caption={caption}
+        columns={[
+          { label: text("account.asset") },
+          { label: text("account.ledger"), number: true },
+          { label: text("account.statement"), number: true },
+          { label: text("account.difference"), number: true },
+        ]}
+        rows={holdings.map((holding) => ({
+          id: holding.id,
+          cells: [nameOfAsset(holding), ...comparedCells(holding, day)],
+        }))}
+      />
+    );
+  return (
+    <div className={styles.section}>
+      {followsStatements && <p>{text("account.by_statements")}</p>}
+      {table}
+    </div>
+  );
+}
+
+const nameOfAsset = ({ unit }: Holding) => unit.name ?? text("asset.unnamed");
+
+function Held({ quantity, unit }: Holding) {
+  if (quantity === null) return <p>{text("account.not_known")}</p>;
+  return (
+    <p>
+      <Amount amount={quantity} minorUnits={unit.minorUnits} />
+    </p>
+  );
+}
+
+function Known({
+  history,
+  observation,
+  statement,
+  unit,
+  day,
+}: Holding & { day: Day }) {
+  return (
+    <HowKnown
+      history={history}
+      observedOn={observation?.on ?? null}
+      statement={statement}
+      on={day}
+      minorUnits={unit.minorUnits}
+    />
+  );
+}
+
+/**
+ * The ledger on the day that is shown, the latest statement, and the difference, which the ledger found on the day of
+ * the statement. Where that is another day, each cell names its own.
+ */
+function comparedCells(holding: Holding, day: Day): ReactNode[] {
+  const { statement, unit } = holding;
+  const isOlder = statement !== null && statement.observedOn !== day;
+  return [
+    <div key="ledger">
+      <Held {...holding} />
+      {isOlder && <OnDay day={day} />}
+      <Known {...holding} day={day} />
+    </div>,
+    statement === null ? (
+      text("account.no_statement")
+    ) : (
+      <div key="statement">
+        <p>
+          <Amount amount={statement.stated} minorUnits={unit.minorUnits} />
+        </p>
+        <OnDay day={statement.observedOn} />
+      </div>
+    ),
+    statement && (
+      <div key="difference">
+        <Difference {...statement} minorUnits={unit.minorUnits} />
+        {isOlder && <OnDay day={statement.observedOn} />}
+      </div>
+    ),
+  ];
+}
+
+function OnDay({ day }: { day: Day }) {
+  return (
+    <p className={styles.quiet}>
+      <BusinessDate date={day} />
+    </p>
+  );
+}
+
+function Difference({
+  difference,
+  minorUnits,
+}: Pick<NonNullable<Holding["statement"]>, "difference"> & {
+  minorUnits: number | null;
+}) {
+  if (difference === null) return <p>{text("account.not_known")}</p>;
+  if (isZero(difference)) return <p>{text("account.no_difference")}</p>;
+  return (
+    <p className={styles.differs}>
+      <Amount amount={difference} minorUnits={minorUnits} signed />
+    </p>
+  );
+}
+
+/** Which way each difference goes, and what it can come from. The ledger says how much, and its sign says which way. */
+function Differences({ holdings }: AccountPage) {
+  const sentences = holdings.flatMap((holding) => {
+    const { id, unit, statement } = holding;
+    if (statement === null || statement.difference === null) return [];
+    const { difference, observedOn } = statement;
+    if (isZero(difference)) return [];
+    return [
+      <li key={id}>
+        <Text
+          id={
+            isNegative(difference) ? "account.says_less" : "account.says_more"
+          }
+          values={{
+            unit: nameOfAsset(holding),
+            day: <BusinessDate date={observedOn} />,
+            difference: (
+              <Amount amount={difference} minorUnits={unit.minorUnits} signed />
+            ),
+          }}
+        />
+      </li>,
+    ];
+  });
+  if (sentences.length === 0) return null;
+  return (
+    <section className={styles.section} aria-labelledby="differences">
+      <h2 id="differences">{text("account.differences")}</h2>
+      <ul className={styles.differences}>{sentences}</ul>
+    </section>
+  );
+}
+
+/** Where the links from one page of the operations to another lead to. */
+const LIST = "operations";
+
+function Operations({ entries, older, isNewest }: AccountPage) {
+  const next = useNextSearch();
+  return (
+    // It takes the focus only from a link to another page.
+    <section
+      id={LIST}
+      tabIndex={-1}
+      className={styles.section}
+      aria-labelledby="operations-title"
+    >
+      <h2 id="operations-title">{text("operations.title")}</h2>
+      {entries.length === 0 ? (
+        <p>{text(isNewest ? "operations.empty" : "operations.no_older")}</p>
+      ) : (
+        <>
+          <p className={styles.quiet}>{text("operations.all_days")}</p>
+          <ol className={styles.list}>
+            {entries.map((entry) =>
+              entry.kind === "opening" ? (
+                <OpeningRow key={entry.id} {...entry} />
+              ) : (
+                <OperationRow key={entry.id} {...entry} />
+              ),
+            )}
+          </ol>
+        </>
+      )}
+      {(older !== null || !isNewest) && (
+        <p className={styles.pages}>
+          {/* The browser itself goes there, and takes the focus with it. */}
+          {!isNewest && (
+            <Link
+              to={{ search: pageFrom(next, null), hash: LIST }}
+              reloadDocument
+            >
+              {text("operations.newest")}
+            </Link>
+          )}
+          {older !== null && (
+            <Link
+              to={{ search: pageFrom(next, older), hash: LIST }}
+              reloadDocument
+            >
+              {text("operations.older")}
+            </Link>
+          )}
+        </p>
+      )}
+    </section>
+  );
+}

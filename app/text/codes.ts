@@ -1,5 +1,6 @@
-// The sentence for each code of the API. A newer API may send one that isn't here, so each function has a general
-// sentence. tests/unit/reason-codes.test.ts compares the tables with the contract.
+// The sentence for each code of the API, and the words for the values of its enumerations. A newer API may send one that
+// isn't here, so each function has a general sentence. tests/unit/reason-codes.test.ts compares the tables with the
+// contract.
 
 import { text } from "./text";
 
@@ -153,6 +154,73 @@ export const CODES = {
     },
   },
 } as const;
+
+/** From a value to the key of its words, by the name of the contract's enumeration. */
+export const WORDS = {
+  OperationType: {
+    cash_in: "operation.cash_in",
+    cash_out: "operation.cash_out",
+    transfer: "operation.transfer",
+    fx: "operation.fx",
+    buy: "operation.buy",
+    sell: "operation.sell",
+    interest: "operation.interest",
+    dividend: "operation.dividend",
+    fee: "operation.fee",
+    tax_withheld: "operation.tax_withheld",
+    restrict: "operation.restrict",
+    release: "operation.release",
+  },
+  AccountKind: {
+    bank: "account.bank",
+    term_deposit: "account.term_deposit",
+    wallet: "account.wallet",
+    exchange: "account.exchange",
+    brokerage: "account.brokerage",
+    pension: "account.pension",
+  },
+  Compounding: {
+    none: "terms.compounding_none",
+    daily: "terms.compounding_daily",
+    monthly: "terms.compounding_monthly",
+    quarterly: "terms.compounding_quarterly",
+    annually: "terms.compounding_annually",
+  },
+  Renewal: {
+    none: "terms.renewal_none",
+    automatic: "terms.renewal_automatic",
+  },
+  EarlyWithdrawal: {
+    allowed: "terms.withdrawal_allowed",
+    with_penalty: "terms.withdrawal_with_penalty",
+    not_allowed: "terms.withdrawal_not_allowed",
+  },
+  PaymentKind: {
+    interest: "terms.payment_interest",
+    principal: "terms.payment_principal",
+  },
+} as const;
+
+/** For a value that the table doesn't have. */
+const GENERAL = {
+  OperationType: "operation.unknown",
+  AccountKind: "account.kind_unknown",
+  Compounding: "terms.unknown",
+  Renewal: "terms.unknown",
+  EarlyWithdrawal: "terms.unknown",
+  PaymentKind: "terms.unknown",
+} as const satisfies Record<keyof typeof WORDS, string>;
+
+/** What a value of an enumeration is in words: `wordFor("OperationType", "fx")`. */
+export function wordFor(list: keyof typeof WORDS, value: string): string {
+  const table: Readonly<Record<string, WordKey>> = WORDS[list];
+  return text(keyOf(table, value) ?? GENERAL[list]);
+}
+
+type Tables = typeof WORDS;
+type WordKey = {
+  [List in keyof Tables]: Tables[List][keyof Tables[List]];
+}[keyof Tables];
 
 /**
  * Why the API refused a request or a field of it. `validation_error` never stands alone: whoever shows it shows its
