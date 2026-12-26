@@ -15,6 +15,7 @@ Look into `app/components/` first, and at all of it with `npm run specimen` ([th
 - If HTML has no element for it, stop: a widget from a library needs an ADR.
 - Tables are `<table>` with `<th scope>` and a caption. `<Table>` takes `rows`, or `groups` of rows with a name and totals of their own. An empty cell is `null`, and has no line on a phone. At 360 px a table becomes a list by CSS, or loses columns that the row's own page shows. Never sideways scrolling.
 - A screen is one `<Page>`. It has the `<main>` and the `<h1>`, and takes the focus to the `<h1>` after a navigation. The headings below it are in order.
+- A screen beside another one is a `<Panel>`, given to `<Page panel>`. A heading in it is a `<PanelHeading>`, because its level depends on whether the panel stands alone. Look at it with `/specimen?panel`.
 - What changes without a navigation, such as a saved message or a new state of an import, is in a live region that was on the page before. So `<Message>` always stands there, and only its children come and go: `<Message tone="note">{saved && …}</Message>`, never `{saved && <Message>…}`.
 - A native `<dialog>` closes on Escape by itself, before React hears of it. `<Dialog>` keeps `open` and the element together, so don't call `showModal()` elsewhere.
 - `<Button>` and `<LinkButton>` are flex boxes, which drop the space between a word and a component. Put a sentence with a component in it into one `<span>`.
@@ -25,7 +26,7 @@ Look into `app/components/` first, and at all of it with `npm run specimen` ([th
 
 - One CSS Module beside the component. Colours, spacing and type only through the custom properties of `app/styles/tokens.css`, where each colour is defined with `light-dark()`.
 - A class that adds to another one takes it over with `composes`. The type of `styles.name` can be `undefined`, so the linter refuses it in a template.
-- Narrow is `@media (max-width: 40rem)`, everywhere. A custom property can't stand in a media query.
+- Narrow is `@media (max-width: 40rem)`, everywhere. A custom property can't stand in a media query. What also stands in a panel asks for its own room with `@container`, and not for the window's. The styles of a route are gone before its cleanup runs, so measure nothing there.
 - **Colour never says something alone.** A difference has its sign and a word.
 - Numbers use `font-variant-numeric: tabular-nums` and stand on the right. An `<Amount>` of up to 20 characters never wraps in a table, and a longer one may. Just above 40rem three such columns fit beside one column of text, and two beside two. A table with more leaves columns out there.
 - No `style` prop: the policy blocks it in the server's HTML, and the page would look right only after hydration.
@@ -55,7 +56,7 @@ Look into `app/components/` first, and at all of it with `npm run specimen` ([th
 
 ## Text from a document or a person
 
-- Render it as a child, `{excerpt}`, inside `<DocumentText>`, which keeps line breaks, wraps a long word, has words for an empty text, and is covered while amounts are hidden. The `source` of a balance and the notes of a deposit's terms are such texts too.
+- Render it as a child, `{excerpt}`, inside `<DocumentText>`, which keeps line breaks, wraps a long word, has words for an empty text, and is covered while amounts are hidden. The `source` of a balance, the notes of a deposit's terms, the reason of a revision and the `evidence` of a restriction are such texts too. The name of a sheet stands in a sentence of ours, so `<Evidence>` leaves it out while amounts are hidden.
 - Never make a link, an attribute that is an address, a CSS value or a class name from it.
 - It can be long, empty, or one word of 4,000 letters. It must wrap. The `break-word` of `base.css` is enough in a plain block. It makes no box narrower whose width comes from its text: a column of a grid needs `minmax(0, 1fr)`, and a cell of a table, a flex item, a `<legend>` and a button need `overflow-wrap: anywhere`. `<Table>` gives it to its cells of text and not to a column with `number: true`, so a name in such a column, also in words that stand there instead of a number, needs an element of its own with it. So show `specimen.long_name` in each text of a new component. `checkScreen` looks at 1280 px and 360 px only, so try the widths between.
 

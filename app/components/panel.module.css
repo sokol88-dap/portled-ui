@@ -1,0 +1,34 @@
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.panel a {
+  overflow-wrap: anywhere;
+}
+
+/* page.module.css has the same width. */
+@media not (min-width: 64rem) {
+  .beside {
+    display: none;
+  }
+}
+
+/* It stays in view while the page beside it scrolls, and scrolls by itself if it is longer than the window. */
+@media (min-width: 64rem) {
+  .alone {
+    display: none;
+  }
+
+  .panel {
+    position: sticky;
+    top: var(--space-4);
+    max-height: calc(100vh - 2 * var(--space-4));
+    overflow-y: auto;
+    padding: var(--space-4);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+}

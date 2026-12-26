@@ -45,14 +45,10 @@
   margin: 0;
 }
 
-.differences,
-.list {
+.differences {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.differences {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
@@ -64,13 +60,8 @@
   border-radius: var(--radius);
 }
 
-.pages {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-}
-
-.pages a {
+/* The whole height of a line is pressed. */
+.held {
   display: inline-flex;
   align-items: center;
   min-height: var(--target);

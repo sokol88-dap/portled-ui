@@ -1,5 +1,22 @@
-import type { ReactNode } from "react";
-import { Link, useSearchParams } from "react-router";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from "react";
+import {
+  href,
+  Link,
+  type ShouldRevalidateFunctionArgs,
+  useNavigation,
+  useOutlet,
+  useParams,
+  useRevalidator,
+  useSearchParams,
+} from "react-router";
 
 import { pageFailure } from "../.server/api/page-failure";
 import { currencies } from "../.server/api/reference";
@@ -33,7 +50,9 @@ import {
   withEmpties,
 } from "../view/grouping";
 import { useNextSearch } from "../view/next-search";
+import { pageFrom } from "../view/paging";
 import { shownDay, withKnownCurrency } from "../view/view";
+import { ViewLink } from "../view/view-link";
 import type { Route } from "./+types/home";
 import styles from "./home.module.css";
 
@@ -56,6 +75,25 @@ export async function loader({ request, url, context }: Route.LoaderArgs) {
   } catch (error) {
     throw pageFailure(error);
   }
+}
+
+/**
+ * Opening, changing and closing the panel beside the list changes nothing in it, and neither does another page of the
+ * operations there. In every other case, such as another date or amounts that are hidden, the list is asked for again.
+ * That midnight has passed can't be seen here. `useDayOfFrame` sees to it.
+ */
+export function shouldRevalidate({
+  currentUrl,
+  nextUrl,
+  formMethod,
+  defaultShouldRevalidate,
+}: ShouldRevalidateFunctionArgs) {
+  const isPanelAlone =
+    formMethod === undefined &&
+    currentUrl.href !== nextUrl.href &&
+    pageFrom(currentUrl.searchParams, null) ===
+      pageFrom(nextUrl.searchParams, null);
+  return isPanelAlone ? false : defaultShouldRevalidate;
 }
 
 /**
@@ -131,17 +169,83 @@ export const meta: Route.MetaFunction = () => [
   { title: text("page.title", { page: text("assets.title") }) },
 ];
 
-export default function Home({ loaderData }: Route.ComponentProps) {
+export default function Home({ loaderData, matches }: Route.ComponentProps) {
+  const isOver = useDayOfFrame(
+    loaderData?.day ?? null,
+    shownDay(matches[1].loaderData.view),
+  );
+  const { accountId, assetId } = useParams();
+  const openedBy =
+    accountId === undefined || assetId === undefined
+      ? undefined
+      : linkOf({ accountId, assetId });
+  const remember = useRowInPlace(openedBy);
   return (
-    <Page title={text("assets.title")}>
+    <Page title={text("assets.title")} panel={useOutlet()} openedBy={openedBy}>
       {loaderData === null ? (
         <p>{text("assets.no_day")}</p>
       ) : (
-        <Screen {...loaderData} />
+        <Pressed value={remember}>
+          <div className={isOver ? styles.over : styles.current}>
+            <Screen {...loaderData} />
+          </div>
+        </Pressed>
       )}
     </Page>
   );
 }
+
+/**
+ * Whether the list is of another day than the frame around it, and if so, has it asked for again. Without a chosen date
+ * midnight in UTC moves the frame on with the next navigation, and one that changes only the panel leaves the list.
+ */
+function useDayOfFrame(day: Day | null, ofFrame: Day | null): boolean {
+  const navigation = useNavigation();
+  const { state, revalidate } = useRevalidator();
+  const isOver = day !== ofFrame;
+  // A navigation that begins meanwhile takes the place of the question. So it is asked again once that is done.
+  const isIdle = navigation.state === "idle" && state === "idle";
+  useEffect(() => {
+    if (isOver && isIdle) void revalidate();
+  }, [isOver, isIdle, revalidate]);
+  return isOver;
+}
+
+/** The ID of the link of a holding in the list. The panel that it opens gives the focus back to it. */
+const linkOf = ({
+  accountId,
+  assetId,
+}: {
+  accountId: string;
+  assetId: string;
+}) => `why-${accountId}-${assetId}`;
+
+/** Takes note of a link that was pressed. */
+const Pressed = createContext<(link: HTMLElement) => void>(() => undefined);
+
+/**
+ * Keeps the row that was pressed where it is on the screen. Beside a panel the list is narrower, so the rows above are
+ * higher, and the browser doesn't always make up for that. It gives what has to hear of a pressed link.
+ */
+function useRowInPlace(
+  openedBy: string | undefined,
+): (link: HTMLElement) => void {
+  const pressed = useRef<{ link: HTMLElement; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const { current: before } = pressed;
+    pressed.current = null;
+    // Where the panel takes the place of the list, there is no row.
+    if (openedBy === undefined || !before?.link.checkVisibility()) return;
+    window.scrollBy(0, topOf(before.link) - before.top);
+  }, [openedBy]);
+  return useCallback((link) => {
+    pressed.current = { link, top: topOf(link) };
+  }, []);
+}
+
+/** How far down the page it is. */
+const topOf = (element: HTMLElement) =>
+  element.getBoundingClientRect().top + window.scrollY;
 
 type Shown = NonNullable<Route.ComponentProps["loaderData"]>;
 type ShownGroup = Shown["groups"][number];
@@ -269,6 +373,7 @@ function Groupings() {
         <Link
           key={grouping}
           to={{ search: regrouped(next, grouping) }}
+          preventScrollReset
           className={styles.grouping}
           aria-current={grouping === by ? "true" : undefined}
         >
@@ -342,7 +447,10 @@ function List({ day, currency, groups }: Shown) {
       </div>
       {groups.some(({ holdings }) => holdings.some(isFoldedAway)) && (
         <div>
-          <LinkButton to={{ search: withEmpties(next, !empties) }}>
+          <LinkButton
+            to={{ search: withEmpties(next, !empties) }}
+            preventScrollReset
+          >
             {text(empties ? "assets.hide_empty" : "assets.show_empty")}
           </LinkButton>
         </div>
@@ -361,6 +469,7 @@ function GroupLink({ group, isOpen }: { group: ShownGroup; isOpen: boolean }) {
       to={{ search: (isOpen ? folded : unfolded)(next, group.key) }}
       // The back button leaves the screen, and doesn't open the groups one by one.
       replace
+      preventScrollReset
       className={styles.group}
       aria-expanded={isOpen}
     >
@@ -428,7 +537,7 @@ function cellsOf(
   const { value, history, observedOn, statement, unit } = holding;
   return [
     placeOf(holding.place),
-    <Held key="held" {...holding} />,
+    <Held key="held" {...holding} isInList />,
     value === null ? (
       text("assets.not_valued")
     ) : (
@@ -471,15 +580,75 @@ function wordsOf(place: Holding["place"]): string {
   });
 }
 
-function Held({ quantity, unit }: Pick<Holding, "quantity" | "unit">) {
+/** What is held leads to what it is made of. */
+function Held({
+  quantity,
+  unit,
+  source,
+  isInList = false,
+}: Pick<Holding, "quantity" | "unit" | "source"> & { isInList?: boolean }) {
   // It wraps, also where a number keeps its column wide: the name of an asset can be one long word.
   const name = <span className={styles.unit}>{nameOfUnit(unit)}</span>;
-  if (quantity === null)
-    return <Text id="holding.unknown" values={{ unit: name }} />;
+  // The link is a flex box, which would drop the space between the two.
+  const words = (
+    <span>
+      {quantity === null ? (
+        <Text id="holding.unknown" values={{ unit: name }} />
+      ) : (
+        <>
+          <Amount amount={quantity} minorUnits={unit.minorUnits} /> {name}
+        </>
+      )}
+    </span>
+  );
+  if ("operationId" in source)
+    return (
+      <ViewLink
+        to={href("/operations/:operationId", source)}
+        className={styles.held}
+      >
+        {words}
+      </ViewLink>
+    );
   return (
-    <>
-      <Amount amount={quantity} minorUnits={unit.minorUnits} /> {name}
-    </>
+    <WhyLink source={source} isInList={isInList}>
+      {words}
+    </WhyLink>
+  );
+}
+
+/** Opens the panel, and changes nothing else: how the list stands is in the address, and stays there. */
+function WhyLink({
+  source,
+  isInList,
+  children,
+}: {
+  source: { accountId: string; assetId: string };
+  isInList: boolean;
+  children: ReactNode;
+}) {
+  const next = useNextSearch();
+  const params = useParams();
+  const remember = useContext(Pressed);
+  const isOpen =
+    params.accountId === source.accountId && params.assetId === source.assetId;
+  return (
+    <Link
+      id={isInList ? linkOf(source) : undefined}
+      to={{
+        pathname: href("/why/:accountId/:assetId", source),
+        // A page of the operations of one holding is none of another's.
+        search: pageFrom(next, null),
+      }}
+      preventScrollReset
+      onClick={({ currentTarget }) => {
+        remember(currentTarget);
+      }}
+      className={styles.held}
+      aria-current={isOpen ? "true" : undefined}
+    >
+      {children}
+    </Link>
   );
 }
 

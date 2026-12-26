@@ -1,4 +1,4 @@
-import { type ReactNode, type SubmitEvent, useEffect, useRef } from "react";
+import type { ReactNode, SubmitEvent } from "react";
 import {
   Form,
   href,
@@ -15,6 +15,7 @@ import { ViewLink } from "../view/view-link";
 import { Button, LinkButton } from "./button";
 import { BusinessDate } from "./business-date";
 import { DateField } from "./date-field";
+import { useAddressValues } from "./form-values";
 import styles from "./frame.module.css";
 import { useHydrated } from "./hydrated";
 import { Message } from "./message";
@@ -63,6 +64,9 @@ export function Frame({ data, signOut, children }: FrameProps) {
             <ViewLink to={href("/accounts")} end className={styles.screen}>
               {text("accounts.title")}
             </ViewLink>
+            <ViewLink to={href("/operations")} end className={styles.screen}>
+              {text("operations.title")}
+            </ViewLink>
           </nav>
           {data && data.name !== null && (
             <p className={styles.person}>
@@ -101,15 +105,8 @@ function ViewForm({
   const day = shownDay(view);
   const currency =
     view.in ?? (view.refused.in ? "" : (currencies?.display ?? ""));
-  const form = useRef<HTMLFormElement>(null);
-  const shown = useRef({ on: day, in: currency });
   // The address changes without this form too, as with the back button. Then the controls follow it.
-  useEffect(() => {
-    if (shown.current.on === day && shown.current.in === currency) return;
-    shown.current = { on: day, in: currency };
-    set(form.current, "on", day ?? "");
-    set(form.current, "in", currency);
-  }, [day, currency]);
+  const form = useAddressValues({ on: day ?? "", in: currency });
   // Of what the address names besides, such as the grouping of a list, the form changes nothing.
   const others = [...search].filter(([name]) => name !== "on" && name !== "in");
 
@@ -133,7 +130,11 @@ function ViewForm({
     });
     void navigate(
       { pathname, search: next },
-      { replace: next === changedView(search, {}) },
+      {
+        replace: next === changedView(search, {}),
+        // It is the same screen, and stays where it is.
+        preventScrollReset: true,
+      },
     );
   };
 
@@ -204,15 +205,6 @@ function Options({ of }: { of: readonly Choice[] }) {
   ));
 }
 
-function set(form: HTMLFormElement | null, name: string, value: string): void {
-  const control = form?.elements.namedItem(name);
-  if (
-    control instanceof HTMLInputElement ||
-    control instanceof HTMLSelectElement
-  )
-    control.value = value;
-}
-
 /**
  * The browser stays on the page while it asks, and the answer leads back here. So the page keeps its address, its place
  * and the focus, and also its address if the request fails.
@@ -225,6 +217,7 @@ function HideAmounts({ hidden }: { hidden: boolean }) {
     <Form
       method="post"
       navigate={false}
+      preventScrollReset
       action={`${href("/preferences/amounts")}?${here}`}
       className={styles.amounts}
     >
@@ -254,7 +247,10 @@ function LocalDay({ view: { today, on, refused } }: { view: View }) {
               }}
             />
           </p>
-          <LinkButton to={{ search: changedView(search, { on: local }) }}>
+          <LinkButton
+            to={{ search: changedView(search, { on: local }) }}
+            preventScrollReset
+          >
             {/* The button is a flex box, which would drop the space before the day. */}
             <span>
               <Text

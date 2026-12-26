@@ -1,7 +1,17 @@
+/* A row looks at the room that its list has, because a list beside another screen has less than the window. */
+.list {
+  container-type: inline-size;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* Every text here can be one long word: the name of an account or an asset, or a source. */
 .row {
   display: grid;
   grid-template-columns: 6.5rem minmax(0, 1fr) minmax(0, 1fr);
+  /* The type is a link, which is higher than a line. */
+  align-items: baseline;
   gap: var(--space-1) var(--space-3);
   padding: var(--space-2) 0;
   border-top: 1px solid var(--line);
@@ -16,6 +26,12 @@
 
 .type {
   color: var(--text);
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
 }
 
 .what,
@@ -35,8 +51,15 @@
 }
 
 /* An amount of 20 digits needs the whole width. */
-@media (max-width: 40rem) {
+@container (max-width: 36rem) {
   .row {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* For a finger. */
+@media (max-width: 40rem) {
+  .link {
+    min-height: var(--target);
   }
 }

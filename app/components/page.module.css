@@ -1,8 +1,33 @@
 .page {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
   max-width: 60rem;
   margin: 0 auto;
   padding: var(--space-6) var(--space-4);
+}
+
+.content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.withPanel {
+  composes: page;
+}
+
+/* Without room for both the panel stands alone. From 64rem on the list keeps the 38rem that a table of four columns needs.
+   panel.module.css has the same width. */
+@media not (min-width: 64rem) {
+  .withPanel > .content {
+    display: none;
+  }
+}
+
+@media (min-width: 64rem) {
+  .withPanel {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
+    align-items: start;
+    gap: var(--space-6);
+    max-width: 88rem;
+  }
 }

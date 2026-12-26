@@ -27,7 +27,12 @@ const typeADraft = (page: Page) =>
     sessionStorage.setItem("something-else", "stays");
   }, DRAFT_PREFIX);
 const keptIn = (page: Page) =>
-  page.evaluate(() => Object.keys(sessionStorage).sort());
+  page.evaluate(() =>
+    Object.keys(sessionStorage)
+      // React Router notes how far down each page was, which says nothing about anyone.
+      .filter((key) => key !== "react-router-scroll-positions")
+      .sort(),
+  );
 
 /** What the browser would send with the session's cookie from before. */
 async function opensNothing(

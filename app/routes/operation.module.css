@@ -1,0 +1,20 @@
+.part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.quiet {
+  color: var(--text-quiet);
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+}
+
+/* The name of an asset can be one long word. */
+.name {
+  overflow-wrap: anywhere;
+}

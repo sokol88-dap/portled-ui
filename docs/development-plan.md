@@ -375,7 +375,7 @@ The skills are complete already: they came with the design. This step proves the
 - An excerpt is shown as text, with the page, or the sheet and cells, or the rows.
 - An operation without evidence says that it was entered by hand.
 
-**Files.** `app/routes/why.tsx`, `app/routes/operation.tsx`, `app/routes/operations.tsx`, `app/.server/screens/why.ts`, `app/components/Evidence.tsx`, `app/components/History.tsx`, `tests/browser/why.spec.ts`
+**Files.** `app/routes/why.tsx`, `app/routes/operation.tsx`, `app/routes/operations.tsx`, `app/routes/home.tsx`, `app/.server/screens/why.ts`, `app/.server/screens/operation.ts`, `app/.server/screens/operations.ts`, `app/.server/screens/stated.ts`, `app/components/panel.tsx`, `app/components/evidence.tsx`, `app/components/history.tsx`, `app/view/filters.ts`, `tests/browser/why.spec.ts`
 
 **Tests to write first.** `why.spec.ts`: for each holding on the assets screen, two clicks to an excerpt, counted; a tax that belongs to a dividend leads to it; an excerpt with `<script>` and with one word of 4,000 letters; three revisions, one of them a void; a transfer sent before the date and received after it; hidden amounts cover the excerpts; the back button returns to the same place in the list.
 

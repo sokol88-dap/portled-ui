@@ -3,6 +3,7 @@
 import type {
   BalanceSnapshot,
   Calls,
+  OperationDetail,
   Page_Operation_,
 } from "../../contract/api";
 import type { CallerApi } from "./client";
@@ -23,4 +24,16 @@ export function balanceSnapshots(
   signal: AbortSignal,
 ): Promise<BalanceSnapshot[]> {
   return api.read("GET /balance-snapshots", { query, signal });
+}
+
+/** One, with every revision that it has had, its evidence, and its facts as a correction would send them. */
+export function operationWith(
+  api: CallerApi,
+  operation_id: string,
+  signal: AbortSignal,
+): Promise<OperationDetail> {
+  return api.read("GET /operations/{operation_id}", {
+    path: { operation_id },
+    signal,
+  });
 }

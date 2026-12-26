@@ -16,6 +16,7 @@ body {
 
 h1,
 h2,
+h3,
 p {
   margin: 0;
 }
@@ -28,6 +29,11 @@ h1 {
 
 h2 {
   font-size: var(--size-heading);
+  font-weight: var(--bold);
+}
+
+h3 {
+  font-size: inherit;
   font-weight: var(--bold);
 }
 

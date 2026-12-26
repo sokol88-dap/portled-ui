@@ -124,7 +124,13 @@ const ROWS: readonly Row[] = [
   },
   {
     path: "app/.server/screens/",
-    imports: ["app/.server/", "app/.server/api/", "app/amounts/", CONTRACT],
+    imports: [
+      "app/.server/",
+      "app/.server/api/",
+      "app/amounts/",
+      "app/dates/",
+      CONTRACT,
+    ],
     node: true,
   },
   { path: "app/.server/", imports: [CONTRACT], node: true },
@@ -426,8 +432,8 @@ const BROKEN: readonly Case[] = [
   ],
   [
     "app/.server/screens/a.ts",
-    'import { daysBetween } from "../../dates/business-date";',
-    "../../dates/business-date",
+    'import { readView } from "../../view/view";',
+    "../../view/view",
   ],
   [
     "app/.server/api/a.ts",
@@ -517,7 +523,7 @@ const ALLOWED: readonly [file: string, code: string][] = [
   ],
   [
     "app/.server/screens/a.ts",
-    'import "../api/a"; import { isZero } from "../../amounts/amount";',
+    'import "../api/a"; import { isZero } from "../../amounts/amount"; import { dayBefore } from "../../dates/business-date";',
   ],
   [
     "scripts/load-demo.ts",

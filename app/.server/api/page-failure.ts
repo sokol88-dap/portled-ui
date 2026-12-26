@@ -16,6 +16,13 @@ export type PageProblem =
       retryAfter: string | null;
     };
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** Whether an address names something that can be there. The ledger would refuse anything else as no ID at all. */
+export function isId(written: string): boolean {
+  return UUID.test(written);
+}
+
 /** What a route throws for an address that leads to nothing of this person. It says no more, also not whose it may be. */
 export function notFound() {
   return data(null, { status: 404 });

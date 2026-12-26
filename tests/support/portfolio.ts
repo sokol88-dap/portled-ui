@@ -13,9 +13,12 @@ import type {
   Institution,
   Leg,
   Operation,
+  OperationDetail,
   OperationType,
   PortfolioSummary,
   QuoteUsed,
+  RecordEvidence,
+  Revision,
   Settings,
   SummaryGroup,
   SummaryHolding,
@@ -24,6 +27,7 @@ import {
   type BusinessDate,
   isCalendarDate,
 } from "../../app/dates/business-date";
+import type { Timestamp } from "../../app/dates/timestamp";
 import { Refusal, type StandInApi } from "./stand-in-api";
 
 export interface Portfolio {
@@ -37,10 +41,17 @@ export interface Portfolio {
   /** What the summary has in each grouping. */
   groups: Record<GroupBy, SummaryGroup[]>;
   quotes: QuoteUsed[];
-  /** What the ledger lists for an account, the newest first and page by page, by the ID of the account. */
+  /**
+   * What the ledger lists for an account, the newest first and page by page, by the ID of the account. Without an
+   * account it is the list of `""`.
+   */
   operations: Record<string, Operation[][]>;
   /** The openings that were ever recorded, also those that another one has replaced. */
   openings: BalanceSnapshot[];
+  /** The other balances. A holding names one of them by its ID. */
+  statements: BalanceSnapshot[];
+  /** What the ledger says of one operation. One that is only in a list was entered by hand, and has no facts here. */
+  details: OperationDetail[];
 }
 
 type Totals = Pick<
@@ -79,9 +90,11 @@ export function day(written: string): BusinessDate {
 }
 
 /** As the API writes one. The brand is the API's to give, and this stands in for it. */
-const amount = (written: string) => written as Decimal;
+export const amount = (written: string) => written as Decimal;
 
-const id = (number: number) =>
+const moment = (written: string) => written as Timestamp;
+
+export const id = (number: number) =>
   `0193a6d0-0000-7000-8000-${`${number}`.padStart(12, "0")}`;
 
 const INSTITUTION = {
@@ -176,6 +189,8 @@ export function nothing(): Portfolio {
     quotes: [],
     operations: {},
     openings: [],
+    statements: [],
+    details: [],
   };
 }
 
@@ -190,6 +205,30 @@ export function portfolio(): Portfolio {
     leg("transit_in", null, ASSET.share, "400", "2026-10-05"),
     leg("transit_out", null, ASSET.share, "-400", "2026-10-07"),
     leg("transfer_in", ACCOUNT.brokerD, ASSET.share, "400", "2026-10-07"),
+  ]);
+  const exchanged = operation(43, "fx", "2026-10-01", [
+    leg("fx_debit", ACCOUNT.current, ASSET.usd, "-1000", "2026-10-01"),
+    leg("fx_credit", ACCOUNT.current, ASSET.gel, "2700", "2026-10-01"),
+  ]);
+  const earned = operation(45, "interest", "2026-10-31", [
+    leg("interest", ACCOUNT.deposit, ASSET.gel, "20", "2026-10-31"),
+  ]);
+  const blocked = operation(46, "restrict", "2026-10-12", [
+    leg("restrict", ACCOUNT.brokerC, ASSET.share, "-200", "2026-10-12"),
+    leg(
+      "restrict",
+      ACCOUNT.brokerC,
+      ASSET.share,
+      "200",
+      "2026-10-12",
+      "blocked",
+    ),
+  ]);
+  const saved = operation(47, "cash_in", "2026-10-15", [
+    leg("cash_in", ACCOUNT.pension, ASSET.rub, "1500", "2026-10-15"),
+  ]);
+  const paidIn = operation(49, "cash_in", "2026-10-03", [
+    leg("cash_in", ACCOUNT.canada, ASSET.cad, "3400", "2026-10-03"),
   ]);
   return {
     settings: {
@@ -354,52 +393,74 @@ export function portfolio(): Portfolio {
       quote(ASSET.ether, "USD", "3000.00", "2026-09-12"),
     ],
     operations: {
-      [ACCOUNT.current]: [
-        [
-          deposited,
-          operation(43, "fx", "2026-10-01", [
-            leg("fx_debit", ACCOUNT.current, ASSET.usd, "-1000", "2026-10-01"),
-            leg("fx_credit", ACCOUNT.current, ASSET.gel, "2700", "2026-10-01"),
-          ]),
-        ],
-      ],
-      [ACCOUNT.deposit]: [
-        [
-          operation(45, "interest", "2026-10-31", [
-            leg("interest", ACCOUNT.deposit, ASSET.gel, "20", "2026-10-31"),
-          ]),
-          deposited,
-        ],
-      ],
-      [ACCOUNT.brokerC]: [
-        [
-          operation(46, "restrict", "2026-10-12", [
-            leg("restrict", ACCOUNT.brokerC, ASSET.share, "-200", "2026-10-12"),
-            leg(
-              "restrict",
-              ACCOUNT.brokerC,
-              ASSET.share,
-              "200",
-              "2026-10-12",
-              "blocked",
-            ),
-          ]),
-          moved,
-        ],
-      ],
+      "": [[earned, saved, blocked, moved, paidIn, deposited, exchanged]],
+      [ACCOUNT.current]: [[deposited, exchanged]],
+      [ACCOUNT.deposit]: [[earned, deposited]],
+      [ACCOUNT.brokerC]: [[blocked, moved]],
       [ACCOUNT.brokerD]: [[moved]],
-      [ACCOUNT.pension]: [
-        [
-          operation(47, "cash_in", "2026-10-15", [
-            leg("cash_in", ACCOUNT.pension, ASSET.rub, "1500", "2026-10-15"),
-          ]),
-        ],
-      ],
+      [ACCOUNT.pension]: [[saved]],
+      [ACCOUNT.canada]: [[paidIn]],
     },
     openings: [
       opening(51, ACCOUNT.current, ASSET.gel, "0", "2026-09-30"),
       opening(52, ACCOUNT.current, ASSET.usd, "1000", "2026-09-30"),
       opening(53, ACCOUNT.brokerC, ASSET.share, "1000", "2026-09-15"),
+      opening(54, ACCOUNT.wallet, ASSET.ether, "0.995", "2026-09-12", {
+        source: "Export of the wallet",
+        evidence: [excerpt("ETH 0.995", { row_start: 2, row_end: 2 })],
+      }),
+    ],
+    statements: [
+      recorded("2026-10-31", ACCOUNT.current, ASSET.gel, "700", {
+        evidence: [
+          excerpt("31.10.2026 Balance 700.00", {
+            sheet: "Current GEL",
+            cell_range: "A9:C9",
+          }),
+        ],
+      }),
+      recorded("2026-10-31", ACCOUNT.current, ASSET.usd, "5"),
+      recorded("2026-10-31", ACCOUNT.deposit, ASSET.gel, "2020", {
+        evidence: [
+          excerpt("31.10.2026 Balance 2020.00", { row_start: 8, row_end: 8 }),
+        ],
+      }),
+      recorded("2026-09-30", ACCOUNT.pension, ASSET.rub, "78000", {
+        id: id(31),
+        evidence: [excerpt("Savings on 30.09.2026: 78000.00", { page: 2 })],
+      }),
+    ],
+    details: [
+      detail(deposited, {
+        evidence: [
+          excerpt("02.10.2026 Paid in 2000.00", { row_start: 6, row_end: 6 }),
+        ],
+      }),
+      detail(exchanged, {
+        evidence: [
+          excerpt("01.10.2026 Exchange -1000.00 USD 2700.00 GEL", {
+            sheet: "Current GEL",
+            cell_range: "A4:F4",
+          }),
+        ],
+      }),
+      detail(moved, {
+        evidence: [excerpt("EXCO 400 units to Broker D", { page: 3 })],
+      }),
+      detail(earned, {
+        evidence: [
+          excerpt("31.10.2026 Interest 20.00", { row_start: 7, row_end: 7 }),
+        ],
+      }),
+      detail(blocked, {
+        evidence: [excerpt("EXCO 200 blocked", { page: 1 })],
+      }),
+      detail(saved),
+      detail(paidIn, {
+        evidence: [
+          excerpt("Oct 3 Deposit 3400.00", { row_start: 2, row_end: 3 }),
+        ],
+      }),
     ],
   };
 }
@@ -419,6 +480,61 @@ export function operation(
     revision: legs === null ? 2 : 1,
     occurred_on: day(occurred_on),
     movements: (legs ?? []).map((it, index) => ({ ...it, leg_no: index + 1 })),
+  };
+}
+
+/** What the ledger says of one operation alone. Unless the test says otherwise it has one version, entered by hand. */
+export function detail(
+  operation: Operation,
+  more: Partial<OperationDetail> = {},
+): OperationDetail {
+  return {
+    ...operation,
+    revisions: [revision(1, operation.type, {})],
+    evidence: [],
+    ...more,
+  };
+}
+
+/** One version of an operation, with the record of it as the ledger keeps it. */
+export function revision(
+  number: number,
+  type: OperationType,
+  payload: Record<string, unknown>,
+  more: Partial<Revision> = {},
+): Revision {
+  return {
+    revision: number,
+    kind: number === 1 ? "original" : "replace",
+    type,
+    payload,
+    reason: number === 1 ? null : "Typed in wrong",
+    recorded_at: moment(`2026-11-0${number}T09:05:59.123456Z`),
+    ...more,
+  };
+}
+
+/** Where portled-api has the files. No browser may ever hear of it. */
+export const FILES = "http://portled-api.example/api/v1/imports/";
+
+/** What a fragment of a document says of a record, and where it stands. */
+export function excerpt(
+  text: string,
+  place: Partial<RecordEvidence> = {},
+): RecordEvidence {
+  return {
+    import_id: id(90),
+    fields: ["amount"],
+    excerpt: text,
+    locator: "somewhere",
+    page: null,
+    bbox: null,
+    sheet: null,
+    cell_range: null,
+    row_start: null,
+    row_end: null,
+    file_url: `${FILES}${id(90)}/file`,
+    ...place,
   };
 }
 
@@ -476,6 +592,21 @@ export function opening(
     evidence: [],
     ...more,
   };
+}
+
+/** The balance of a statement. Its ID is the one that `statement` names, unless the test gives another. */
+export function recorded(
+  observed_on: string,
+  account_id: string,
+  asset_id: string,
+  quantity: string,
+  more: Partial<BalanceSnapshot> = {},
+): BalanceSnapshot {
+  return opening(32, account_id, asset_id, quantity, observed_on, {
+    purpose: "statement",
+    source: "statement",
+    ...more,
+  });
 }
 
 export function totals(
@@ -631,7 +762,8 @@ export function holds(
   { subject }: { subject: string },
   portfolio: Portfolio,
 ): void {
-  const { settings, institutions, accounts, assets, openings } = portfolio;
+  const { settings, institutions, accounts, assets, openings, statements } =
+    portfolio;
   const person = api.for(subject);
   person.answers("GET /settings", settings);
   person.answers("GET /institutions", institutions);
@@ -642,10 +774,27 @@ export function holds(
     return account;
   });
   person.answers("GET /operations", ({ query }) =>
-    pageOf(portfolio.operations[query.account_id ?? ""] ?? [[]], query.cursor),
+    pageOf(
+      (portfolio.operations[query.account_id ?? ""] ?? [[]]).map((page) =>
+        page.filter((it) => matches(it, query)),
+      ),
+      query.cursor,
+    ),
   );
+  person.answers("GET /operations/{operation_id}", ({ path }) => {
+    const isAsked = (it: { id: string }) => it.id === path.operation_id;
+    const listed = Object.values(portfolio.operations).flat(2).find(isAsked);
+    const found = portfolio.details.find(isAsked) ?? (listed && detail(listed));
+    if (found === undefined) throw new Refusal(404, "not_found");
+    return found;
+  });
   person.answers("GET /balance-snapshots", ({ query }) =>
-    openings.filter((it) => it.account_id === query.account_id),
+    [...openings, ...statements].filter(
+      (it) =>
+        it.account_id === query.account_id &&
+        (query.asset_id === undefined || it.asset_id === query.asset_id) &&
+        (query.purpose === undefined || it.purpose === query.purpose),
+    ),
   );
   person.answers("GET /assets", ({ query }) =>
     assets.filter(
@@ -662,6 +811,33 @@ export function holds(
 /** Where the page with this number begins, as the ledger writes a cursor. */
 export const cursorOf = (page: number) =>
   Buffer.from(JSON.stringify(["desc", `page ${page}`])).toString("base64url");
+
+/** Whether an operation of an account's list meets the other filters. A voided one has no leg that could tell its asset. */
+function matches(
+  { type, status, occurred_on, movements }: Operation,
+  query: Record<string, string>,
+): boolean {
+  const { account_id, asset_id, from_date = "", to_date = "9999" } = query;
+  const isLeftOut =
+    status === "voided" &&
+    account_id !== undefined &&
+    query.include_voided !== "true";
+  return (
+    !isLeftOut &&
+    (query.type === undefined || type === query.type) &&
+    occurred_on >= from_date &&
+    occurred_on <= to_date &&
+    (asset_id === undefined ||
+      status === "voided" ||
+      movements.some(
+        (leg) =>
+          leg.asset_id === asset_id &&
+          (account_id === undefined ||
+            (leg.holder.kind === "account" &&
+              leg.holder.account_id === account_id)),
+      ))
+  );
+}
 
 /** The first page without a cursor, and otherwise the one that it names. */
 function pageOf(pages: readonly Operation[][], cursor?: string) {

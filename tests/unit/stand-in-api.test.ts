@@ -160,6 +160,7 @@ describe("an answer", () => {
   test("has the status of the contract, and is JSON", async () => {
     api.for("person-a").answers("POST /quotes", {
       ...QUOTE,
+      asset_id: ASSET,
       id: ASSET,
       recorded_at: moment("2026-10-31T09:05:59.123456Z"),
     });

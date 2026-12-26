@@ -17,10 +17,17 @@ const LAYOUT = "routes/signed-in.tsx";
 const all: readonly RouteConfigEntry[] = routes;
 const layout = all.find(({ file }) => file === LAYOUT);
 
-/** The address of a route of the layout, with something in the place of each parameter. */
-const PROTECTED = (layout?.children ?? []).map(
-  ({ path = "" }) => `/${path.replace(/:\w+/g, "1")}`,
-);
+/** The addresses of these routes and of those below them, with something in the place of each parameter. */
+function addressesOf(
+  routes: readonly RouteConfigEntry[] = [],
+  above = "",
+): string[] {
+  return routes.flatMap(({ path = "", children }) => {
+    const own = [above, path.replace(/:\w+/g, "1")].filter(Boolean).join("/");
+    return [`/${own}`, ...addressesOf(children, own)];
+  });
+}
+const PROTECTED = addressesOf(layout?.children);
 const dataOf = (path: string) => (path === "/" ? "/_.data" : `${path}.data`);
 
 let keycloak: StandInKeycloak;
@@ -60,9 +67,7 @@ test("four routes need nobody", () => {
     ),
   );
   expect(PROTECTED).toContain("/");
-  // A route below another one would need a look of its own here.
-  for (const { children } of layout?.children ?? [])
-    expect(children).toBeUndefined();
+  expect(PROTECTED).toContain("/why/1/1");
 });
 
 /** As the server writes the cookie. */

@@ -31,6 +31,8 @@ export interface Statement extends Pick<
 
 export interface Holding {
   id: string;
+  /** What its amount leads to: the operations of an account and an asset, or the transfer that holds the units. */
+  source: { accountId: string; assetId: string } | { operationId: string };
   /** An account, or the two that it is on its way between. */
   place: Place | { from: Place; to: Place; sentOn: Day };
   unit: Unit;
@@ -131,6 +133,10 @@ export async function assetsOn(
     const { holder, asset_id } = one;
     return {
       id: `${holder.kind === "transit" ? holder.operation_id : holder.account_id} ${asset_id}`,
+      source:
+        holder.kind === "transit"
+          ? { operationId: holder.operation_id }
+          : { accountId: holder.account_id, assetId: asset_id },
       place:
         holder.kind === "transit"
           ? {
