@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  asDecimal,
   type Decimal,
   format,
   isNegative,
@@ -159,5 +160,39 @@ describe("parseTyped", () => {
     ["$5", "unreadable"],
   ])("refuses %j as %s", (typed, reason) => {
     expect(parseTyped(typed)).toEqual({ ok: false, reason });
+  });
+});
+
+describe("asDecimal", () => {
+  test.each([
+    ["2000.000000000000000000", "2000.000000000000000000"],
+    ["-0.5", "-0.5"],
+    // As a record of the ledger may write a small number.
+    ["1E-7", "0.0000001"],
+    ["-1.25E-9", "-0.00000000125"],
+    ["0E-18", "0.000000000000000000"],
+    ["5E-10", "0.0000000005"],
+  ])("takes %j as %j", (written, amount) => {
+    expect(asDecimal(written)).toBe(amount);
+  });
+
+  test.each([
+    "",
+    "NaN",
+    "Infinity",
+    "1E+3",
+    "1E7",
+    "12E-7",
+    "1.",
+    ".5",
+    "1,000",
+    " 5",
+    "+5",
+    5,
+    null,
+    undefined,
+    {},
+  ])("doesn't take %j", (written) => {
+    expect(asDecimal(written)).toBeNull();
   });
 });

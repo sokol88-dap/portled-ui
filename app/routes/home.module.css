@@ -1,3 +1,14 @@
+/* The parts of the screen lie in the grid of the page, as if this weren't there. */
+.current {
+  display: contents;
+}
+
+/* Figures of a day that is over. They keep their room until those of the new day come, so that nothing jumps. */
+.over {
+  composes: current;
+  visibility: hidden;
+}
+
 .summary {
   display: grid;
   gap: var(--space-1);
@@ -75,6 +86,18 @@
 
 .group[aria-expanded="true"]::before {
   content: "▾" / "";
+}
+
+.held {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+}
+
+/* The panel is about this one. */
+.held[aria-current] {
+  color: inherit;
+  font-weight: var(--bold);
 }
 
 /* The name of an asset can be long. A number beside it keeps its digits together. */

@@ -79,6 +79,8 @@
   .table td,
   .table .number {
     display: flex;
+    /* An amount may be a link, which is higher than the name of its column. */
+    align-items: baseline;
     justify-content: space-between;
     gap: var(--space-3);
     padding: 0;

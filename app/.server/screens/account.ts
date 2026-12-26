@@ -8,32 +8,30 @@ import type {
   Currency,
   DepositTerms,
   ExpectedPayment,
-  Leg,
   Operation,
-  Page_Operation_,
   SummaryHolding,
 } from "../../contract/api";
 import { accountOn, accounts, assets, institutions } from "../api/catalog";
 import type { CallerApi } from "../api/client";
-import { balanceSnapshots, operations } from "../api/ledger";
+import { balanceSnapshots } from "../api/ledger";
 import { portfolioSummary } from "../api/portfolio";
 import { countries } from "../api/reference";
-import { ApiRefused } from "../api/results";
 import { type Statement, statementOf } from "./assets";
-import { namesOf, type Place, type Unit as NamedUnit } from "./names";
+import { byName, namesOf, receiversIn, type Unit as NamedUnit } from "./names";
 import { amongOperations, openingsOfPage } from "./opening-pages";
+import {
+  entryOf,
+  olderThan,
+  type OperationEntry,
+  operationsFrom,
+  type PageStart,
+} from "./operation-rows";
 
 type Day = Operation["occurred_on"];
 type Unit = Pick<NamedUnit, "name" | "minorUnits">;
 
-/** Where a page of the operations begins that isn't the newest one. */
-interface PageStart {
-  cursor: string;
-  /** The day of the last operation of the page before. */
-  before: Day;
-}
-
 export interface AccountPage {
+  id: string;
   day: Day;
   label: string;
   /** `null` for an account that no institution keeps. The name is `null` if the catalog didn't have it. */
@@ -80,29 +78,7 @@ type Entry =
       quantity: BalanceSnapshot["quantity"];
       source: string;
     }
-  | {
-      kind: "operation";
-      id: string;
-      on: Day;
-      type: Operation["type"];
-      isVoided: boolean;
-      /** Those at this account. A voided operation has none. */
-      legs: {
-        id: number;
-        unit: Unit;
-        quantity: Leg["quantity"];
-        role: Leg["role"];
-        bucket: Leg["bucket"];
-        /** Its own day, if it isn't that of the operation. */
-        on: Day | null;
-      }[];
-      /** The other accounts that take part, and which way a transfer goes. */
-      others: { id: string; place: Place; side: Side }[];
-      /** Where units are on their way to, `"unnamed"` if this day's holdings don't say it, and `null` if none are. */
-      onTheWayTo: Place | "unnamed" | null;
-    };
-
-type Side = "from" | "to" | "with";
+  | OperationEntry;
 
 export async function accountPage(
   api: CallerApi,
@@ -131,7 +107,13 @@ export async function accountPage(
       { as_of: day, holdings: true, ...(currency !== null && { currency }) },
       signal,
     ),
-    operationsFrom(api, accountId, start, signal),
+    // The voided ones are left out unless they are asked for.
+    operationsFrom(
+      api,
+      { account_id: accountId, include_voided: true },
+      start,
+      signal,
+    ),
     balanceSnapshots(
       api,
       { account_id: accountId, purpose: "opening" },
@@ -153,17 +135,9 @@ export async function accountPage(
     return { name, minorUnits };
   };
   const held = summary.holdings ?? [];
-  const receivers = new Map(
-    held.flatMap(({ holder }) =>
-      holder.kind === "transit"
-        ? [[holder.operation_id, names.placeOf(holder.to_account_id)]]
-        : [],
-    ),
-  );
-
-  const older = page.items.at(-1)?.occurred_on;
+  const receivers = receiversIn(held, names.placeOf);
   const operationEntries = page.items.map((it) =>
-    entryOf(it, account.id, { ...names, unitOf, receivers }),
+    entryOf(it, names, { here: { accountId: account.id }, receivers }),
   );
   const openingEntries = openings
     .filter(({ active }) => active)
@@ -178,6 +152,7 @@ export async function accountPage(
     .sort(byUnit);
 
   return {
+    id: account.id,
     day: summary.as_of,
     label: account.label,
     institution: institutionOf(account, institutionList, countryList),
@@ -217,107 +192,9 @@ export async function accountPage(
       }),
       operationEntries,
     ),
-    older:
-      page.next_cursor !== null && older !== undefined
-        ? { cursor: page.next_cursor, before: older }
-        : null,
+    older: olderThan(page),
     isNewest: before === null,
   };
-}
-
-/**
- * The page that begins there, or the newest one if the ledger can't read its cursor. That is all it can say about an
- * address that somebody has changed, or that an older version of it has made.
- */
-async function operationsFrom(
-  api: CallerApi,
-  account_id: string,
-  start: PageStart | null,
-  signal: AbortSignal,
-): Promise<{ page: Page_Operation_; before: Day | null }> {
-  const ask = (from: { cursor?: string }) =>
-    operations(
-      api,
-      // The voided ones are left out unless they are asked for, with each page again.
-      { account_id, include_voided: true, order: "desc", ...from },
-      signal,
-    );
-  if (start !== null)
-    try {
-      return {
-        page: await ask({ cursor: start.cursor }),
-        before: start.before,
-      };
-    } catch (error) {
-      if (!isUnreadableCursor(error)) throw error;
-    }
-  return { page: await ask({}), before: null };
-}
-
-function isUnreadableCursor(error: unknown): boolean {
-  return (
-    error instanceof ApiRefused &&
-    error.fields.some(({ reason }) => reason === "invalid_cursor")
-  );
-}
-
-function entryOf(
-  { id, type, status, occurred_on, movements }: Operation,
-  here: string,
-  {
-    placeOf,
-    unitOf,
-    receivers,
-  }: {
-    placeOf: (accountId: string) => Place;
-    unitOf: (assetId: string) => Unit;
-    receivers: ReadonlyMap<string, Place>;
-  },
-): Extract<Entry, { kind: "operation" }> {
-  const sides = new Map<string, Side>();
-  for (const { holder, role } of movements) {
-    if (holder.kind !== "account" || holder.account_id === here) continue;
-    const side = sideOf(role);
-    // An account that sends units may pay the fee too. That it sends says more.
-    if (side !== "with" || !sides.has(holder.account_id))
-      sides.set(holder.account_id, side);
-  }
-  const has = (role: string) => movements.some((leg) => leg.role === role);
-  return {
-    kind: "operation",
-    id,
-    on: occurred_on,
-    type,
-    isVoided: status === "voided",
-    legs: movements
-      .filter(
-        ({ holder }) => holder.kind === "account" && holder.account_id === here,
-      )
-      .map((leg) => ({
-        id: leg.leg_no,
-        unit: unitOf(leg.asset_id),
-        quantity: leg.quantity,
-        role: leg.role,
-        bucket: leg.bucket,
-        on: leg.effective_on === occurred_on ? null : leg.effective_on,
-      })),
-    others: [...sides].map(([account, side]) => ({
-      id: account,
-      place: placeOf(account),
-      side,
-    })),
-    // It has no leg at the receiver before the units have come.
-    onTheWayTo:
-      has("transit_in") && !has("transfer_in")
-        ? (receivers.get(id) ?? "unnamed")
-        : null,
-  };
-}
-
-function sideOf(role: Leg["role"]): Side {
-  if (role === "transfer_out") return "from";
-  if (role === "transfer_in") return "to";
-  return "with";
 }
 
 function institutionOf(
@@ -360,15 +237,6 @@ function termsOf(
       }),
     ),
   };
-}
-
-const { compare } = new Intl.Collator("en", { numeric: true });
-
-/** By the names that are shown, and never by an amount. What has none comes last. */
-function byName(one: string | null, other: string | null): number {
-  if (one === null || other === null)
-    return one === other ? 0 : one === null ? 1 : -1;
-  return compare(one, other);
 }
 
 function byUnit(one: { unit: Unit }, other: { unit: Unit }): number {
@@ -416,6 +284,6 @@ export async function accountList(
     .sort(
       (one, other) =>
         byName(one.institution ?? null, other.institution ?? null) ||
-        compare(one.label, other.label),
+        byName(one.label, other.label),
     );
 }

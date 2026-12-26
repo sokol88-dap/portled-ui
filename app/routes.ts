@@ -1,16 +1,16 @@
-import {
-  index,
-  layout,
-  route,
-  type RouteConfig,
-} from "@react-router/dev/routes";
+import { layout, route, type RouteConfig } from "@react-router/dev/routes";
 
 export default [
   // Whatever needs a person is in here. The four below need nobody, and a test names them.
   layout("routes/signed-in.tsx", [
-    index("routes/home.tsx"),
+    // The list of holdings stays beside the panel that says why one of them is what it is.
+    route("", "routes/home.tsx", [
+      route("why/:accountId/:assetId", "routes/why.tsx"),
+    ]),
     route("accounts", "routes/accounts.tsx"),
     route("accounts/:accountId", "routes/account.tsx"),
+    route("operations", "routes/operations.tsx"),
+    route("operations/:operationId", "routes/operation.tsx"),
     route("preferences/amounts", "routes/preferences.amounts.tsx"),
   ]),
   route("auth/sign-in", "routes/auth.sign-in.tsx"),

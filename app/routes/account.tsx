@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router";
+import { href } from "react-router";
 
-import { notFound, pageFailure } from "../.server/api/page-failure";
+import { isId, notFound, pageFailure } from "../.server/api/page-failure";
 import { currencies } from "../.server/api/reference";
 import { type AccountPage, accountPage } from "../.server/screens/account";
 import { format, isNegative, isZero } from "../amounts/amount";
@@ -9,20 +9,23 @@ import { Amount } from "../components/amount";
 import { BusinessDate } from "../components/business-date";
 import { DocumentText } from "../components/document-text";
 import { HowKnown } from "../components/how-known";
-import { OpeningRow, OperationRow } from "../components/operation-row";
+import {
+  OpeningRow,
+  OperationList,
+  OperationRow,
+} from "../components/operation-row";
 import { Page } from "../components/page";
+import { PageLinks } from "../components/page-links";
 import { Table } from "../components/table";
 import { callerContext, viewContext } from "../context";
 import type { BusinessDate as Day } from "../dates/business-date";
 import { wordFor } from "../text/codes";
 import { Text, text } from "../text/text";
-import { useNextSearch } from "../view/next-search";
-import { pageFrom, readPageStart } from "../view/paging";
+import { readPageStart } from "../view/paging";
 import { shownDay, withKnownCurrency } from "../view/view";
+import { ViewLink } from "../view/view-link";
 import type { Route } from "./+types/account";
 import styles from "./account.module.css";
-
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** `null` if the address names a day that no calendar has. Then the ledger isn't asked for anything. */
 export async function loader({
@@ -32,7 +35,7 @@ export async function loader({
   context,
 }: Route.LoaderArgs) {
   // The ledger would refuse it as a request that makes no sense. To a person it is an account that isn't there.
-  if (!UUID.test(accountId)) throw notFound();
+  if (!isId(accountId)) throw notFound();
   const view = context.get(viewContext);
   const day = shownDay(view);
   if (day === null) return null;
@@ -242,7 +245,12 @@ function Terms({
 
 type Holding = AccountPage["holdings"][number];
 
-function Holdings({ day, holdings, followsStatements }: AccountPage) {
+function Holdings({
+  id: accountId,
+  day,
+  holdings,
+  followsStatements,
+}: AccountPage) {
   const on = { day: <BusinessDate date={day} /> };
   const caption = <Text id="account.holdings" values={on} />;
   const table =
@@ -262,7 +270,7 @@ function Holdings({ day, holdings, followsStatements }: AccountPage) {
           id: holding.id,
           cells: [
             nameOfAsset(holding),
-            <Held key="held" {...holding} />,
+            <Held key="held" {...holding} accountId={accountId} />,
             <div key="source" className={styles.cell}>
               <Known {...holding} day={day} />
               {holding.observation && (
@@ -283,7 +291,10 @@ function Holdings({ day, holdings, followsStatements }: AccountPage) {
         ]}
         rows={holdings.map((holding) => ({
           id: holding.id,
-          cells: [nameOfAsset(holding), ...comparedCells(holding, day)],
+          cells: [
+            nameOfAsset(holding),
+            ...comparedCells(holding, day, accountId),
+          ],
         }))}
       />
     );
@@ -297,11 +308,25 @@ function Holdings({ day, holdings, followsStatements }: AccountPage) {
 
 const nameOfAsset = ({ unit }: Holding) => unit.name ?? text("asset.unnamed");
 
-function Held({ quantity, unit }: Holding) {
-  if (quantity === null) return <p>{text("account.not_known")}</p>;
+/** What is held leads to the operations behind it. */
+function Held({
+  id,
+  accountId,
+  quantity,
+  unit,
+}: Holding & { accountId: string }) {
   return (
     <p>
-      <Amount amount={quantity} minorUnits={unit.minorUnits} />
+      <ViewLink
+        to={href("/why/:accountId/:assetId", { accountId, assetId: id })}
+        className={styles.held}
+      >
+        {quantity === null ? (
+          text("account.not_known")
+        ) : (
+          <Amount amount={quantity} minorUnits={unit.minorUnits} />
+        )}
+      </ViewLink>
     </p>
   );
 }
@@ -328,12 +353,16 @@ function Known({
  * The ledger on the day that is shown, the latest statement, and the difference, which the ledger found on the day of
  * the statement. Where that is another day, each cell names its own.
  */
-function comparedCells(holding: Holding, day: Day): ReactNode[] {
+function comparedCells(
+  holding: Holding,
+  day: Day,
+  accountId: string,
+): ReactNode[] {
   const { statement, unit } = holding;
   const isOlder = statement !== null && statement.observedOn !== day;
   return [
     <div key="ledger">
-      <Held {...holding} />
+      <Held {...holding} accountId={accountId} />
       {isOlder && <OnDay day={day} />}
       <Known {...holding} day={day} />
     </div>,
@@ -416,7 +445,6 @@ function Differences({ holdings }: AccountPage) {
 const LIST = "operations";
 
 function Operations({ entries, older, isNewest }: AccountPage) {
-  const next = useNextSearch();
   return (
     // It takes the focus only from a link to another page.
     <section
@@ -431,7 +459,7 @@ function Operations({ entries, older, isNewest }: AccountPage) {
       ) : (
         <>
           <p className={styles.quiet}>{text("operations.all_days")}</p>
-          <ol className={styles.list}>
+          <OperationList label={text("operations.title")}>
             {entries.map((entry) =>
               entry.kind === "opening" ? (
                 <OpeningRow key={entry.id} {...entry} />
@@ -439,30 +467,10 @@ function Operations({ entries, older, isNewest }: AccountPage) {
                 <OperationRow key={entry.id} {...entry} />
               ),
             )}
-          </ol>
+          </OperationList>
         </>
       )}
-      {(older !== null || !isNewest) && (
-        <p className={styles.pages}>
-          {/* The browser itself goes there, and takes the focus with it. */}
-          {!isNewest && (
-            <Link
-              to={{ search: pageFrom(next, null), hash: LIST }}
-              reloadDocument
-            >
-              {text("operations.newest")}
-            </Link>
-          )}
-          {older !== null && (
-            <Link
-              to={{ search: pageFrom(next, older), hash: LIST }}
-              reloadDocument
-            >
-              {text("operations.older")}
-            </Link>
-          )}
-        </p>
-      )}
+      <PageLinks older={older} isNewest={isNewest} list={LIST} />
     </section>
   );
 }

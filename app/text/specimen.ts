@@ -91,6 +91,20 @@ export const specimen = {
   "operations.heading": "Operations of an account",
   "operations.source": "Statement of September, balance 1250.50",
 
+  "facts.heading": "What a record states",
+  "facts.sent": "Sent",
+  "facts.unknown": "An amount that can't be read",
+
+  "evidence.heading": "Excerpts and their places",
+  "evidence.words": "31.10.2026 Interest 1250.50",
+  "evidence.sheet": "October 1250.50",
+
+  "history.heading": "Every version of a record",
+  "history.reason": "Entered twice, 1250.50",
+
+  "panel.name": "A panel beside the page",
+  "panel.close": "Close the panel",
+
   "document.heading": "Text of a document",
 } as const;
 

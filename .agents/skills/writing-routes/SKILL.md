@@ -12,6 +12,7 @@ How a request travels is in [architecture.md](../../../docs/architecture.md#the-
 - Add it to `app/routes.ts` by hand, **under the `signed-in` layout**. Only signing in, the callback, signing out and the signed-out page are outside, and a server test names them one by one. The specimen is outside too, and only in a [build of its own](../../../docs/architecture.md#the-specimen).
 - Take the person from `context.get(callerContext)`, and the day to show from `shownDay(context.get(viewContext))`. It is `null` for a date that no calendar has: then ask the ledger for nothing. Never read a cookie, a session or `on` in a route, and never call `todayInUtc()` there. Only the layout does that, once for each request.
 - **`root.tsx` and its error page show nothing about a person.** Middleware doesn't run for a `404`, but the root is rendered. It does run for a `POST` to a route without an action, before the `405`.
+- A route beside another one is its child, as `why.tsx` is of `home.tsx`. The parent has the path `""` and no index route, and stays as it is while the child changes.
 - **`root.tsx` keeps an `ErrorBoundary` of its own.** React Router's prints the path on the server, and has styles that the policy blocks. Its `meta` gives the error pages their title. It doesn't hear of a page that fails to render in the browser, so the `ErrorBoundary` sets `document.title` too, and gives the old one back. React Router also keeps an `ErrorBoundary` when one failing page follows another, so what belongs to one failure, such as its time, has the `key` of `useLocation()`. `ErrorPage` and `FailurePage` of `app/components/error-page.tsx` do both, so an `ErrorBoundary` of another route shows one of them. Every other route exports a `meta` with a title of its own.
 - **A route under the layout that a browser can open as a document exports a component**, also if its loader and action always redirect. Without a component and an `ErrorBoundary` of its own it answers with data alone, and what the layout's middleware throws is sent as JSON instead of the error page. Its action throws a refusal, `throw data(null, {status: 400})`: after a returned one the loader would run and redirect.
 - **A route sets no header that the gate sets** ([the table](../../../docs/architecture.md#response-headers)). Both would be sent.
@@ -42,11 +43,12 @@ How a request travels is in [architecture.md](../../../docs/architecture.md#the-
 - Build paths with `href("/accounts/:accountId", {accountId})`. The compiler then knows them.
 - `return_to`, and every other target that comes from outside, goes through `safeReturnTo`.
 - A link that changes one thing of the query starts from `useNextSearch()` of `app/view/next-search.ts`. The query of the page alone undoes a choice that is still being asked for.
+- **A link, a form or a `navigate` that changes only a part of its screen has `preventScrollReset`.** Without it the page jumps to its top ([the place on a page](../../../docs/architecture.md#the-place-on-a-page)).
 - To another origin, or to a path that answers with a redirect to one, use `redirectDocument`. A download is a plain `<a>`, not a `Link`.
 
 ## Revalidation
 
-- After each navigation all loaders on the page run again. If a parent's data doesn't depend on what changed, say so with `shouldRevalidate`, and return `defaultShouldRevalidate` for every other case. Never a bare `false`: the screen would stay old after a change.
+- After each navigation all loaders on the page run again. If a parent's data doesn't depend on what changed, say so with `shouldRevalidate`, and return `defaultShouldRevalidate` for every other case. Never a bare `false`: the screen would stay old after a change. Hiding amounts asks again at the same address, so an unchanged address isn't a reason to say `false`. A loader that is left out also misses midnight in UTC, which the layout's doesn't: compare its day with the frame's, as `home.tsx` does.
 - Asking again on a timer is `useWaiting` of `app/components/`, with its pauses and its end. No `setInterval`.
 
 ## Keep off

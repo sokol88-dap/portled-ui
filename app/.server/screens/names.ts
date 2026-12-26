@@ -1,7 +1,13 @@
 // The names of what the ledger only gives the ID of. They come from the catalog and from the API's own lists. Each is
 // right by itself, so they may be other answers than the figures beside them.
 
-import type { Account, Asset, Currency, Institution } from "../../contract/api";
+import type {
+  Account,
+  Asset,
+  Currency,
+  Institution,
+  SummaryHolding,
+} from "../../contract/api";
 
 /** A name is `null` if the catalog didn't have it: its answer is another reading than that of the holdings. */
 export interface Place {
@@ -16,6 +22,8 @@ export interface Unit {
   isCurrency: boolean;
   minorUnits: number | null;
 }
+
+export type Names = ReturnType<typeof namesOf>;
 
 export function namesOf({
   accounts,
@@ -56,9 +64,32 @@ export function namesOf({
   return { minorUnitsOf, placeOf, unitOf };
 }
 
+/** Where the units of each transfer that is under way go to, as the holdings of a day have it. */
+export function receiversIn(
+  held: readonly SummaryHolding[],
+  placeOf: Names["placeOf"],
+): Map<string, Place> {
+  return new Map(
+    held.flatMap(({ holder }) =>
+      holder.kind === "transit"
+        ? [[holder.operation_id, placeOf(holder.to_account_id)]]
+        : [],
+    ),
+  );
+}
+
 export function byKey<Record>(
   records: readonly Record[],
   keyOf: (record: Record) => string,
 ): Map<string, Record> {
   return new Map(records.map((record) => [keyOf(record), record]));
+}
+
+const { compare } = new Intl.Collator("en", { numeric: true });
+
+/** By the names that are shown, and never by an amount. What has none comes last. */
+export function byName(one: string | null, other: string | null): number {
+  if (one === null || other === null)
+    return one === other ? 0 : one === null ? 1 : -1;
+  return compare(one, other);
 }

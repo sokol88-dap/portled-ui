@@ -10,10 +10,11 @@ The linter and the compiler enforce the general rules ([ADR-0003](../../../docs/
 ## Types
 
 - **Types of the API are generated** from [the contract](../../../docs/architecture.md#the-contract). Never write one by hand, and never edit the generated file. A missing field means a newer contract, or a request to portled-api.
-- **`Decimal`, `BusinessDate` and `Timestamp` are strings with a brand.** Only the generated types, `parseTyped` and the functions of `app/dates/` produce them. `isCalendarDate` makes a `BusinessDate` of a string from outside. Never cast to one with `as`. The exceptions stand in for the API's answer: a helper in a unit test, as in `tests/unit/amount.test.ts`, and the specimen.
+- **`Decimal`, `BusinessDate` and `Timestamp` are strings with a brand.** Only the generated types, `parseTyped`, `asDecimal` and the functions of `app/dates/` produce them. `isCalendarDate` makes a `BusinessDate` of a string from outside. Never cast to one with `as`. The exceptions stand in for the API's answer: a helper in a unit test, as in `tests/unit/amount.test.ts`, and the specimen.
 - **What is in answers and in requests has two types**, `AccountKind` and `AccountKindInput`. Never cast from one to the other. A form offers the closed one.
 - **An enumeration in an answer is open.** Each `switch` over `stage`, `reason`, `type` or `history_status` has a `default` that shows something general. No `assertNever` on values of the API: a newer API would crash the page.
 - **A closed set of our own** is a union of string literals, and there `assertNever` is right. No `enum`: Node.js runs these files by removing types only.
+- **A field of no fixed form**, such as the `payload` of a revision, is `unknown` all the way down. Check each value and leave out what isn't recognised, as `app/.server/screens/stated.ts` does. Never cast it.
 - **`null` means what the API says it means**, unknown or none, and gets a text of its own. Never turn it into `"0"` or an empty string with `??`.
 - `any` and `as` need a reason in a comment. What comes from `FormData`, a query or `sessionStorage` is `unknown` until a function has checked it.
 

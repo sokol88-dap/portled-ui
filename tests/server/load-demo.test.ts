@@ -148,7 +148,8 @@ function newcomer(): { person: string; token: string } {
     active: true,
     reconciliation: null,
     evidence: [],
-    ...(body as SnapshotRequest),
+    // The demo portfolio names each asset by its ID.
+    ...(body as SnapshotRequest & { asset_id: string }),
   }));
   ledger.answers("POST /operations", ({ body }) => ({
     id: ID,
@@ -161,7 +162,7 @@ function newcomer(): { person: string; token: string } {
   ledger.answers("POST /quotes", ({ body }) => ({
     id: ID,
     recorded_at: now(),
-    ...(body as QuoteRequest),
+    ...(body as QuoteRequest & { asset_id: string }),
   }));
   return { person, token };
 }

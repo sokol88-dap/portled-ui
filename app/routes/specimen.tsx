@@ -14,11 +14,21 @@ import { Choice } from "../components/choice";
 import { DateField } from "../components/date-field";
 import { Dialog } from "../components/dialog";
 import { DocumentText } from "../components/document-text";
+import { Evidence } from "../components/evidence";
+import { FactList } from "../components/fact-list";
 import { Frame } from "../components/frame";
+import { History } from "../components/history";
 import { HowKnown } from "../components/how-known";
 import { Message } from "../components/message";
-import { OpeningRow, OperationRow } from "../components/operation-row";
+import {
+  OpenedRow,
+  OpeningRow,
+  OperationList,
+  OperationRow,
+} from "../components/operation-row";
 import { Page } from "../components/page";
+import { PageLinks } from "../components/page-links";
+import { Panel, PanelHeading } from "../components/panel";
 import { SelectField } from "../components/select-field";
 import { Table } from "../components/table";
 import { TextField } from "../components/text-field";
@@ -90,7 +100,10 @@ export default function Specimen() {
         data={{ ...FRAME, amountsHidden: hidden }}
         signOut={<SignOutButton />}
       >
-        <Page title={caption("specimen.title")}>
+        <Page
+          title={caption("specimen.title")}
+          panel={query.has("panel") ? <Beside /> : null}
+        >
           <div>
             <LinkButton to={hidden ? "/specimen" : "/specimen?amounts=hidden"}>
               {caption(hidden ? "specimen.show" : "specimen.hide")}
@@ -104,6 +117,15 @@ export default function Specimen() {
           <Amounts />
           <Known />
           <Operations />
+          <Section title={caption("facts.heading")}>
+            <Facts />
+          </Section>
+          <Section title={caption("evidence.heading")}>
+            <Excerpts />
+          </Section>
+          <Section title={caption("history.heading")}>
+            <Versions />
+          </Section>
           <Section title={caption("document.heading")}>
             <DocumentText>{EXCERPT}</DocumentText>
             <DocumentText>{"x".repeat(4000)}</DocumentText>
@@ -502,6 +524,7 @@ function Known() {
   );
 }
 
+const SOME_ID = "0193a6d0-0000-7000-8000-000000000001";
 const GEL = { name: "GEL", minorUnits: 2 };
 const LONG_UNIT = { name: LONG_NAME, minorUnits: null };
 
@@ -524,6 +547,7 @@ function Operations() {
     account: caption("table.fund"),
   };
   const nothing = {
+    id: SOME_ID,
     isVoided: false,
     legs: [],
     others: [],
@@ -531,7 +555,7 @@ function Operations() {
   };
   return (
     <Section title={caption("operations.heading")}>
-      <ol className={styles.operations}>
+      <OperationList label={caption("operations.heading")}>
         <OpeningRow
           on={CHOSEN}
           unit={GEL}
@@ -588,6 +612,23 @@ function Operations() {
             moved(2, "restrict", "5", { bucket: "blocked" }),
           ]}
         />
+        {/* What the day of a leg means for the amount above the list, and in a list of several accounts its place. */}
+        <OperationRow
+          {...nothing}
+          on={FIRST}
+          type="transfer"
+          legs={[
+            {
+              ...moved(1, "transfer_in", "5", { on: CHOSEN }),
+              counts: "not_yet",
+            },
+            {
+              ...moved(2, "transfer_in", "5", { on: SENT }),
+              counts: "after_start",
+              place: deposit,
+            },
+          ]}
+        />
         <OperationRow {...nothing} on={FIRST} type="cash_in" isVoided />
         {/* What a newer ledger may say. */}
         <OperationRow
@@ -617,8 +658,103 @@ function Operations() {
           unit={LONG_UNIT}
           quantity={LONG_AMOUNT}
           source={LONG_NAME}
-        />
-      </ol>
+        >
+          <Evidence excerpts={[]} />
+        </OpeningRow>
+        <OpenedRow on={EARLIER}>
+          <p>{LONG_NAME}</p>
+        </OpenedRow>
+      </OperationList>
+      <PageLinks
+        older={{ cursor: "older", before: FIRST }}
+        isNewest={false}
+        list="operations"
+      />
     </Section>
+  );
+}
+
+const RECORDED = "2026-11-01T09:05:59.123456Z" as Moment;
+
+/** With what a record doesn't state left out, and long names. */
+const FACTS = [
+  {
+    what: caption("facts.sent"),
+    notes: [
+      caption("fields.account_deposit"),
+      <BusinessDate key="day" date={SENT} />,
+    ],
+    quantity: amount("-2000"),
+    unit: GEL,
+  },
+  { what: caption("facts.unknown"), quantity: null, unit: null },
+  {
+    what: LONG_NAME,
+    notes: [LONG_NAME],
+    quantity: LONG_AMOUNT,
+    unit: LONG_UNIT,
+  },
+];
+
+function Facts() {
+  return <FactList facts={FACTS} signed />;
+}
+
+function Excerpts() {
+  const words = caption("evidence.words");
+  return (
+    <>
+      <Evidence
+        excerpts={[
+          { text: EXCERPT, place: { page: 2 } },
+          {
+            text: words,
+            place: { sheet: caption("evidence.sheet"), cells: "A7:D7" },
+          },
+          { text: words, place: { sheet: LONG_NAME, cells: null } },
+          { text: words, place: { cells: "A7:D7" } },
+          { text: words, place: { firstRow: 7, lastRow: 7 } },
+          { text: words, place: { firstRow: 7, lastRow: 9 } },
+          { text: LONG_NAME, place: null },
+        ]}
+      />
+      <Evidence excerpts={[]} />
+      <Evidence excerpts={null} />
+    </>
+  );
+}
+
+function Versions() {
+  const version = { at: RECORDED, reason: null, type: null, facts: [] };
+  return (
+    <History
+      revisions={[
+        // What a newer ledger may say.
+        { ...version, number: 4, kind: "merged", reason: LONG_NAME },
+        {
+          ...version,
+          number: 3,
+          kind: "void",
+          reason: caption("history.reason"),
+        },
+        { ...version, number: 2, kind: "replace", facts: FACTS },
+        { ...version, number: 1, kind: "original", type: "cash_in" },
+      ]}
+    />
+  );
+}
+
+function Beside() {
+  return (
+    <Panel
+      name={caption("panel.name")}
+      title={LONG_NAME}
+      close={<Link to="/specimen">{caption("panel.close")}</Link>}
+    >
+      <PanelHeading>{caption("facts.heading")}</PanelHeading>
+      <Facts />
+      <PanelHeading>{caption("evidence.heading")}</PanelHeading>
+      <Excerpts />
+    </Panel>
   );
 }

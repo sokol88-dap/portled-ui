@@ -1,4 +1,4 @@
-// Written by scripts/generate-api-types.ts from docs/contracts/portled-api-v1.json, version 1.4.0. Never edit it:
+// Written by scripts/generate-api-types.ts from docs/contracts/portled-api-v1.json, version 1.6.0. Never edit it:
 // npm run contract:generate writes it anew, and npm run contract:check fails when it differs.
 
 import type { Decimal } from "../amounts/amount";
@@ -230,14 +230,16 @@ export interface DepositTermsRequest {
 export interface DisclosedAmount {
   account_id?: string | null;
   amount: Decimal;
-  asset_id: string;
+  asset_id?: string | null;
+  currency?: string | null;
 }
 
 export interface DividendRequest {
   account_id: string;
-  asset_id: string;
+  asset_id?: string | null;
   booked_on: BusinessDate;
   components?: IncomeComponents;
+  currency?: string | null;
   net_amount: Decimal;
   related_asset_id?: string | null;
   type: "dividend";
@@ -345,8 +347,9 @@ export interface ExpectedPaymentRequest {
 export interface FeeRequest {
   account_id: string;
   amount: Decimal;
-  asset_id: string;
+  asset_id?: string | null;
   booked_on: BusinessDate;
+  currency?: string | null;
   related_operation_id?: string | null;
   type: "fee";
 }
@@ -361,8 +364,9 @@ export type FieldReason = "missing" | "extra_forbidden" | "invalid_decimal" | "s
 export interface FxLeg {
   account_id: string;
   amount: Decimal;
-  asset_id: string;
+  asset_id?: string | null;
   booked_on: BusinessDate;
+  currency?: string | null;
 }
 
 export interface FxRequest {
@@ -442,9 +446,10 @@ export type InstitutionTypeInput = "bank" | "broker" | "exchange" | "pension_pro
 
 export interface InterestRequest {
   account_id: string;
-  asset_id: string;
+  asset_id?: string | null;
   booked_on: BusinessDate;
   components?: IncomeComponents;
+  currency?: string | null;
   net_amount: Decimal;
   related_asset_id?: string | null;
   type: "interest";
@@ -555,8 +560,9 @@ export type ItemStatusInput = "pending" | "decided" | "withdrawn";
 
 export interface ItemisedFee {
   account_id: string;
-  asset_id: string;
+  asset_id?: string | null;
   booked_on?: BusinessDate | null;
+  currency?: string | null;
   lots?: LotPortion[];
   quantity: Decimal;
 }
@@ -664,6 +670,7 @@ export interface Operation {
 
 export interface OperationDetail {
   evidence?: RecordEvidence[];
+  facts?: CashInRequest | CashOutRequest | TransferRequest | FxRequest | BuyRequest | SellRequest | InterestRequest | DividendRequest | FeeRequest | TaxWithheldRequest | RestrictRequest | ReleaseRequest;
   id: string;
   movements: Leg[];
   occurred_on: BusinessDate;
@@ -746,7 +753,8 @@ export interface Quote {
 }
 
 export interface QuoteRequest {
-  asset_id: string;
+  asset_id?: string | null;
+  currency?: string | null;
   price: Decimal;
   quote_currency: string;
   quoted_on: BusinessDate;
@@ -882,9 +890,10 @@ export type SnapshotPurposeInput = "opening" | "statement";
 export interface SnapshotRequest {
   account_id: string;
   adopt_as_opening?: boolean;
-  asset_id: string;
+  asset_id?: string | null;
   available?: Decimal | null;
   blocked?: Decimal | null;
+  currency?: string | null;
   document_date?: BusinessDate | null;
   in_transit?: Decimal | null;
   observed_on: BusinessDate;
@@ -926,8 +935,9 @@ export type TargetKind = "operation" | "balance_snapshot" | "deposit_terms" | (s
 export interface TaxWithheldRequest {
   account_id: string;
   amount: Decimal;
-  asset_id: string;
+  asset_id?: string | null;
   booked_on: BusinessDate;
+  currency?: string | null;
   related_operation_id?: string | null;
   type: "tax_withheld";
 }

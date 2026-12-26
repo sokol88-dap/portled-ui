@@ -2,7 +2,10 @@
 
 declare const brand: unique symbol;
 
-/** A decimal number as the API writes it: "-2000.000000000000000000". Only the generated types and `parseTyped` make one. */
+/**
+ * A decimal number as the API writes it: "-2000.000000000000000000". Only the generated types, `parseTyped` and
+ * `asDecimal` make one.
+ */
 export type Decimal = string & { readonly [brand]: "Decimal" };
 
 /** Why a typed amount isn't taken. */
@@ -51,6 +54,23 @@ export function isNegative(amount: Decimal): boolean {
 /** Whether two amounts are equal, as "5" and "5.00" are. */
 export function same(one: Decimal, other: Decimal): boolean {
   return format(one) === format(other);
+}
+
+/**
+ * An amount in a record of no fixed form, or `null` for anything else. There a number below 0.000001 may be written as
+ * "1.5E-7": one digit before the point, and the places that the point has to go to the left.
+ */
+export function asDecimal(written: unknown): Decimal | null {
+  if (typeof written !== "string") return null;
+  if (/^-?\d+(\.\d+)?$/.test(written)) return written as Decimal;
+  const small = /^(-?)(\d)(?:\.(\d+))?E-([1-9]\d?)$/.exec(written);
+  if (small === null) return null;
+  const [, sign = "", first = "", decimals = "", places = ""] = small;
+  let zeros = "";
+  // Digit by digit, because no string becomes a number here.
+  for (const digit of places)
+    zeros = zeros.repeat(10) + "0".repeat("0123456789".indexOf(digit));
+  return `${sign}0.${zeros.slice(1)}${first}${decimals}` as Decimal;
 }
 
 /** Reads what a person typed, digit for digit. What could mean two things is refused, and never guessed. */

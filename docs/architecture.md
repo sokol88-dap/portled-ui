@@ -37,16 +37,16 @@ A directory exists only once a step puts code in it.
 |---|---|---|
 | `server.ts` | The entry point. In production it loads the build and listens. In development, which only the argument `--dev` of `npm run dev` chooses, it runs Vite in middleware mode and loads `server/app.ts` through it for each request, so a change counts at once, and code that can't be loaded answers `500` until it is corrected. The argument `--specimen` runs the build of the [specimen](#the-specimen) instead of the one that ships. It sets `NODE_ENV` to match and never reads it. On `SIGTERM` it takes no new connection, lets requests finish for ten seconds, and exits. | `node:*`, `express`, and `vite` in development |
 | `server/app.ts` | The Express application: the [gate](#the-gate), readiness, then React Router. Vite's SSR input, so the whole server is one bundle with one session store. | `node:*`, `app/.server`, `app/context.ts` |
-| `app/root.tsx` | The document, its stylesheets and the error pages. Nothing about a person: it is rendered for a `404` too, where no middleware runs. | `components`, `text`, `amounts`, `dates`, `styles` |
+| `app/root.tsx` | The document, its stylesheets and the error pages. It also restores [the place on a page](#the-place-on-a-page). Nothing about a person: it is rendered for a `404` too, where no middleware runs. | `components`, `text`, `amounts`, `dates`, `styles` |
 | `app/routes.ts` | Every route, written out. The [specimen](#the-specimen) is there only in its own build. | — |
 | `app/entry.server.tsx`, `app/entry.client.tsx` | Rendering with the nonce, and hydration. The second also listens for a [signing out](#ending) in another tab. | What a route may, but `app/entry.client.tsx` nothing of `app/.server` |
 | `app/context.ts` | The React Router contexts: the nonce, the request ID, the [caller](#the-caller), the [chosen date and currency](#the-chosen-date-and-currency). | types |
 | `app/routes/` | Route modules: `loader`, `action`, `middleware`, `meta` and the screen. Thin. | `app/context.ts`, everything below |
-| `app/components/` | Components that several screens use, each with its CSS Module, `<Amount>`, `<BusinessDate>`, `<HowKnown>` and `<OperationRow>` among them, and `<Frame>`, what stands around every screen of a signed-in person. | `text`, `amounts`, `dates`, `view` |
+| `app/components/` | Components that several screens use, each with its CSS Module, `<Amount>`, `<BusinessDate>`, `<HowKnown>`, `<OperationRow>`, `<Evidence>` and `<History>` among them, `<Panel>`, a screen [beside another one](#the-panel-in-the-address), and `<Frame>`, what stands around every screen of a signed-in person. | `text`, `amounts`, `dates`, `view` |
 | `app/styles/` | `tokens.css`, every colour, size and space, and `base.css`, the look of native elements ([ADR-0004](decisions/0004-native-elements-and-css-modules.md)). Only `app/root.tsx` imports them. | nothing of the app |
 | `app/text/` | `en.ts`, the catalog of all text, and `text.ts`, which reads it: `text()` and `<Text>`. `codes.ts` has the sentence for each code of the API, `reasonText`, `failureText` and `issueText`, and `wordFor` the words for a value of its enumerations, such as a type of operation. `specimen.ts` is the catalog of the specimen, because `en.ts` ships. | nothing of the app |
 | `app/amounts/`, `app/dates/` | Decimal strings, business dates and moments: their types and format, and `AmountsHidden`, the context that says whether amounts are hidden ([ADR-0005](decisions/0005-amounts-and-dates-are-strings.md)). | `text` |
-| `app/view/` | The chosen date and currency: `readView` reads them from the address, `shownDay` says which day is shown, `ViewLink` and `viewPath` keep them on the way to another screen, and `changedView` changes them on this one. `withKnownCurrency` refuses a currency that the API's list lacks. `grouping.ts` has [the list in the address](#the-list-in-the-address), and `paging.ts` [the page in the address](#the-page-in-the-address). `useNextSearch` gives the query that a link changes one thing of, also while a navigation is under way. | `dates`, `text` |
+| `app/view/` | The chosen date and currency: `readView` reads them from the address, `shownDay` says which day is shown, `ViewLink` and `viewPath` keep them on the way to another screen, and `changedView` changes them on this one. `withKnownCurrency` refuses a currency that the API's list lacks. `grouping.ts` has [the list in the address](#the-list-in-the-address), `paging.ts` [the page in the address](#the-page-in-the-address), and `filters.ts` [the filters in the address](#the-filters-in-the-address). `useNextSearch` gives the query that a link changes one thing of, also while a navigation is under way. | `dates`, `text` |
 | `app/forms/` | What every form shares: fields, refusals, drafts, the key ([ADR-0008](decisions/0008-forms-keep-their-key-and-their-text.md)). Also the forms of one kind of operation, and the button to sign out, because it clears the drafts. | `text`, `amounts`, `dates`, `view`, `components` |
 | `app/pdf/` | The PDF page ([ADR-0009](decisions/0009-pdf-pages-on-a-canvas.md)). The only place that turns a string into a number to draw with. | `components` |
 | `app/contract/api.ts` | Types generated from the contract file ([ADR-0002](decisions/0002-types-from-the-contract-by-our-own-script.md)). Never edited. | The types of `amounts` and `dates`, and nothing else |
@@ -55,7 +55,7 @@ A directory exists only once a step puts code in it.
 | `app/.server/http/` | The parts of the gate. | |
 | `app/.server/identity/` | Keycloak, the sessions, the sign-ins under way, the cookies. The only code that sees a token. | `openid-client` |
 | `app/.server/api/` | The API client: one transport in `client.ts`, the ways in which a call can fail in `results.ts`, and typed functions per resource. It asks a `TokenSource` for tokens, an interface that the session implements without importing it. | `undici`, `identity` |
-| `app/.server/screens/` | What one screen needs when that takes several calls, put together. `names.ts` finds the names for the IDs of an answer, and `opening-pages.ts` says on which page of the operations an opening balance stands. | `api`, `amounts` |
+| `app/.server/screens/` | What one screen needs when that takes several calls, put together. `names.ts` finds the names for the IDs of an answer, `operation-rows.ts` makes the rows of a list of operations, `opening-pages.ts` says on which page of them an opening balance stands, `evidence.ts` takes from an excerpt what may reach the browser, and `stated.ts` reads what an operation states from its `facts` or from [the payload of a revision](#what-an-older-revision-says). | `api`, `amounts`, `dates` |
 | `scripts/` | `checks`, the type generator, `check-skills.ts`, `e2e`, the demo portfolio. TypeScript files are run by Node.js directly. | |
 | `tests/` | [testing.md](testing.md) | |
 | `deploy/docker/` | Dockerfile, Compose project, health check. | |
@@ -146,7 +146,17 @@ A call of `api` that ends in `SessionEnded` ends the session and sends the brows
 
 - Loaders run in parallel, and those of one screen ask in parallel too, with `Promise.all`.
 - A loader returns what the screen shows, and not whole API answers: it is all written into the page.
-- **What has to fit together comes from one answer**, because a change may lie between two. A total, its groups and its holdings, each with its latest statement and the difference, are one answer of the summary. So figures that have to agree never come from two answers. What doesn't have to agree may stand together: names from the catalog, and the opening balances among the operations of an account, because each of those rows is right by itself. If no call gives what a screen has to show as one, that is a request to portled-api.
+- **What has to fit together comes from one answer**, because a change may lie between two. A total, its groups and its holdings, each with its latest statement and the difference, are one answer of the summary. So figures that have to agree never come from two answers. What doesn't have to agree may stand together: names from the catalog, and the opening balances among the operations of an account, because each of those rows is right by itself. The evidence of a statement comes from the list of balances, by the ID that the holding of the summary names, and never from "the latest" of that list. If no call gives what a screen has to show as one, that is a request to portled-api.
+
+- **The evidence of an operation** comes only with that one operation. So a list says nothing about it, and never asks for each row.
+- **An excerpt goes to the browser as its words and its place**, and nothing else. `file_url` is an address of portled-api, so it stays here, with the box around the excerpt and the ID of its import.
+
+### What an older revision says
+
+The `payload` of a revision is a record in no fixed form ([portled-api's ADR-0029](https://github.com/sokol88-dap/portled-api/blob/main/docs/decisions/0029-an-operations-facts-in-the-form-of-a-command.md)): a purchase has its currency as an object, a sale names its cash by an asset, a small number may be `1E-7`, and that of a void is empty. `statedBy` of `app/.server/screens/stated.ts` reads it field by field, takes a value only if its form is right, and leaves out the rest. It reads `facts` too, because a newer portled-api may bring a type that isn't in the contract.
+
+- What an operation belongs to and what it is paid on come from `facts` alone.
+- A voided operation has no movements, so its page shows its `facts`, which it stated last, with the lots that they name. They have no sign, and the page gives them none.
 
 ## Sessions
 
@@ -319,7 +329,7 @@ What an action answers, `FormAnswer` in `app/forms/answer.ts`, has one of four s
 
 [ADR-0005](decisions/0005-amounts-and-dates-are-strings.md) has the reasons.
 
-- **`Decimal`** is a string type of its own. Only the generated types and `parseTyped` make one. There is no function that adds, compares by size or converts to a number. `isZero` and `isNegative` look at the characters.
+- **`Decimal`** is a string type of its own. Only the generated types, `parseTyped`, and `asDecimal` for a record in no fixed form make one. There is no function that adds, compares by size or converts to a number. `isZero` and `isNegative` look at the characters.
 - **Shown** with groups of three digits, a point, a true minus sign, at least the currency's minor units where they are known, and every further digit that isn't zero. Values and totals that the API rounded are shown as sent. Rounded values may not add up to their total, and the screen says so where both are shown.
 - **Typed** amounts take digits, one point, and spaces between digits. Commas are taken as groups only when a point follows them, as in `1,300.50`. `1,300` could mean two things, so it is refused with a question.
 - **Minor units** come from the API's list of currencies, from step 2.1 on, and from nowhere else. Where they aren't known, or ISO 4217 states none, nothing is padded: `700 GEL`. `Intl` isn't asked, for names of countries and currencies either: the API's list and another one could differ.
@@ -362,7 +372,7 @@ How the assets screen shows its holdings is in the address too, so a reload, a l
 
 ### The page in the address
 
-The operations of an account come a page at a time, the newest first. `app/view/paging.ts` reads and writes which page the address names.
+Operations come a page at a time, the newest first: on the page of an account, in the panel and in the list of all of them. `app/view/paging.ts` reads and writes which page the address names.
 
 | Parameter | Means |
 |---|---|
@@ -370,8 +380,42 @@ The operations of an account come a page at a time, the newest first. `app/view/
 | `before=2026-10-05` | The day of the last operation of the page before. The opening balances come all at once and from another answer, and this day says which of them stand on this page ([step 2.2](development-plan.md#22-the-account-page)). |
 
 - Both are needed. If one is missing, the day is none, or the API answers `invalid_cursor`, the page is the newest one.
-- Another date or currency keeps the page. The operations aren't cut at the chosen date, and the screen says so.
-- A link to another page loads the document and leads to the list, `#operations`, so the browser moves the focus there.
+- Another date or currency keeps the page. The operations of an account, and the list of all of them, aren't cut at the chosen date, and the screen says so. Those in the panel are.
+- A link to another page loads the document and leads to the list, `#operations`, so the browser moves the focus there. In the panel only the list in it changes, and the panel moves the focus.
+- A cursor holds no filter, so every filter goes along with it.
+
+### The panel in the address
+
+`/why/:accountId/:assetId` says why a holding is what it is. It is a child of the assets screen, so the list stays there and the panel opens beside it.
+
+- **From 64rem on it stands beside the list**, and stays in view while the list scrolls. In a narrower window it takes the place of the list. The server can't know the width, so it sends both, and the style sheet shows one. That holds for the headings too: beside the list the panel's is of the second level, and alone of the first.
+- **Everything that the address says about the list goes along**: `group`, `closed`, `empty`, `on` and `in`. `ViewLink` keeps only the last two, so it isn't enough there. `cursor` and `before` belong to one holding, and don't go along to another.
+- **The list isn't asked for again** when the panel opens, changes, closes or shows another page of its operations. `shouldRevalidate` of the assets screen compares the two addresses without those two parameters, and returns the default in every other case. It can't see that midnight in UTC has passed, which moves the frame to a new day when no date is chosen. So the screen compares its day with the frame's, hides figures of another day, and asks for the list again.
+- **It asks for the operations up to the chosen day** by `to_date`, which looks at the day of the earliest leg. So a leg can be later than the chosen day, and says that it doesn't count yet. One of an operation from before the starting point can be after that point, and says that it counts.
+- The title of the document never has the amount, because the browser keeps titles.
+
+### The filters in the address
+
+`/operations` lists every operation, the voided ones too. `app/view/filters.ts` reads and writes which of them.
+
+| Parameter | Means |
+|---|---|
+| `account=<id>`, `asset=<id>` | Those with a leg at the account, and of the asset. Both together mean one leg that is both. |
+| `type=<type>` | One of the types that the contract has |
+| `from=2026-10-01`, `to=2026-10-31` | The first and the last day of the earliest leg. Both count. |
+
+- An empty parameter counts as none, because a form without a script sends each of its fields.
+- **What names nothing is refused beside its field**: a day that no calendar has, an unknown type, an account or an asset that the person doesn't have. Then the ledger isn't asked for any operation, because a list without that filter would look like the answer.
+- The form keeps `on` and `in`, and drops the page.
+
+### The place on a page
+
+`<ScrollRestoration>` in `app/root.tsx` keeps how far down each entry of the history was, in the tab's `sessionStorage`. A new screen begins at its top, and the back button leads to the place where the page was left. It knows nothing about anyone but these numbers.
+
+- **A link that changes only a part of its screen has `preventScrollReset`**, or the page would jump to its top.
+- **`<Page>` moves the focus to its heading without scrolling.** When the panel closes, the focus goes to the link of the holding instead.
+- Beside a panel the list is narrower, so its rows are higher. The assets screen moves by that much, so that the row that was pressed stays where it was.
+- Beside the list the panel scrolls by itself. It keeps its own place under `portled-ui:panel`.
 
 ### Hidden amounts
 
@@ -379,7 +423,7 @@ The operations of an account come a page at a time, the newest first. `app/view/
 - The button in the frame posts `amounts=hidden` or `amounts=shown` to `/preferences/amounts?return_to=<path>`, and the answer leads back to that path. The browser stays on the page while it asks, so the page keeps its address, its place and the focus, and its address also if the request fails. `return_to` goes through the same check as that of a [sign-in](#signing-in).
 - If the session is gone when the button is pressed, the browser comes back from the sign-in with a `GET`. That leads back to the page and changes nothing, because any site can link to it. The person presses the button again.
 - Only a request for a whole document can end on that address, and only if it fails, as after such a sign-in or without a script. It shows the layout's error page. Try again leads back to the page, and the navigation takes `on` and `in` from `return_to`, and nothing else.
-- While amounts are hidden, `<Amount>` renders dots and the words "amount hidden" for assistive technology. The amount is in no attribute and no title. Excerpts and PDF pages are covered too, because they hold amounts.
+- While amounts are hidden, `<Amount>` renders dots and the words "amount hidden" for assistive technology. The amount is in no attribute and no title. Excerpts, the names of sheets, the reasons of revisions and PDF pages are covered too, because they can hold amounts.
 - Market prices and rates stay visible: they say nothing about the person.
 - Page titles never contain an amount, hidden or not.
 - A form that starts with recorded amounts asks to show them before it opens. What a person types is visible to them.

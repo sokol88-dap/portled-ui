@@ -2,7 +2,7 @@ import "./styles/tokens.css";
 import "./styles/base.css";
 
 import type { ReactNode } from "react";
-import { Links, Meta, Outlet, Scripts } from "react-router";
+import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
 
 import type { Route } from "./+types/root";
 import { ErrorPage, errorTitle } from "./components/error-page";
@@ -19,6 +19,8 @@ export function Layout({ children }: { children: ReactNode }) {
       </head>
       <body>
         {children}
+        {/* A new screen begins at its top, and the back button leads to the place where the page was left. */}
+        <ScrollRestoration />
         <Scripts />
       </body>
     </html>

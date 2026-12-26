@@ -199,6 +199,41 @@ export const WORDS = {
     interest: "terms.payment_interest",
     principal: "terms.payment_principal",
   },
+  Role: {
+    cash_in: "operation.cash_in",
+    cash_out: "operation.cash_out",
+    transfer_out: "role.transfer_out",
+    transit_in: "role.transit_in",
+    transit_out: "role.transit_out",
+    transfer_in: "role.transfer_in",
+    fx_debit: "role.fx_debit",
+    fx_credit: "role.fx_credit",
+    purchase: "role.purchase",
+    payment: "role.payment",
+    sale: "role.sale",
+    proceeds: "role.proceeds",
+    interest: "operation.interest",
+    dividend: "operation.dividend",
+    fee: "operation.fee",
+    tax_withheld: "operation.tax_withheld",
+    restrict: "operation.restrict",
+    release: "operation.release",
+  },
+  ComponentKind: {
+    gross: "component.gross",
+    withholding: "component.withholding",
+    fee: "component.fee",
+  },
+  LotBasis: {
+    explicit: "lot.explicit",
+    single_candidate: "lot.single_candidate",
+    import: "lot.import",
+  },
+  RevisionKind: {
+    original: "revision.original",
+    replace: "revision.replace",
+    void: "revision.void",
+  },
 } as const;
 
 /** For a value that the table doesn't have. */
@@ -209,6 +244,10 @@ const GENERAL = {
   Renewal: "terms.unknown",
   EarlyWithdrawal: "terms.unknown",
   PaymentKind: "terms.unknown",
+  Role: "role.unknown",
+  ComponentKind: "component.unknown",
+  LotBasis: "lot.unknown",
+  RevisionKind: "revision.unknown",
 } as const satisfies Record<keyof typeof WORDS, string>;
 
 /** What a value of an enumeration is in words: `wordFor("OperationType", "fx")`. */

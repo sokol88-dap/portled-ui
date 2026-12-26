@@ -3,12 +3,12 @@
 import type { Server } from "./server";
 import type { StandInKeycloak } from "./stand-in-keycloak";
 
+/** Longer than a sign-in and an access token last. */
 const ELEVEN_MINUTES = 11 * 60_000;
 
-/** Longer than a sign-in and an access token last. */
-const code = `
+const codeOf = (ahead: number) => `
   const now = Date.now;
-  let ahead = 0;
+  let ahead = ${ahead};
   Date.now = () => now() + ahead;
   process.on("SIGUSR2", () => {
     ahead += ${ELEVEN_MINUTES};
@@ -16,10 +16,17 @@ const code = `
   });
 `;
 
-/** For Node.js, before the server's own arguments. */
-export const MOVING_CLOCK = [
-  `--import=data:text/javascript,${encodeURIComponent(code)}`,
+/** For Node.js, before the server's own arguments. The clock can be ahead from the start, by so many milliseconds. */
+export const movingClock = (ahead: number) => [
+  `--import=data:text/javascript,${encodeURIComponent(codeOf(ahead))}`,
 ];
+export const MOVING_CLOCK = movingClock(0);
+
+/** How far ahead a clock is that shows five minutes to midnight in UTC, so that eleven minutes later it is the next day. */
+export function untilMidnight(): number {
+  const DAY = 24 * 60 * 60_000;
+  return DAY - (Date.now() % DAY) - 5 * 60_000;
+}
 
 const timesMoved = (server: Server) =>
   server.output().stdout.split("clock.moved").length - 1;

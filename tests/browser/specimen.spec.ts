@@ -134,7 +134,7 @@ const SHOWN = [
   "12,345,678,901,234,567,890.123456789012345678",
   "0.00",
   "5.00",
-  // In the excerpt, and in the source of an opening.
+  // In an excerpt, the name of a sheet, a reason, and the source of an opening.
   "1200.00",
   "1250.50",
   "156.00",
@@ -142,8 +142,8 @@ const SHOWN = [
 ];
 /** The same as the API writes them, if that differs. */
 const WRITTEN = SHOWN.map((amount) => amount.replaceAll(/[, ]/g, ""));
-/** Numbers with a point that aren't amounts: the example of a hint, and a day in the excerpt. */
-const NO_AMOUNT = ["1300.50", "14.10"];
+/** Numbers with a point that aren't amounts: the example of a hint, and the days in the excerpts. */
+const NO_AMOUNT = ["1300.50", "14.10", "31.10"];
 
 test("with amounts hidden none is in the page, its attributes or its title", async ({
   page,
@@ -240,6 +240,7 @@ test("an operation says in words what it is, who takes part, and what moves wher
     `2 Oct 2026; ${transfer}; ${text("operation.on_its_way_to", { account })}; −2,000.00 GEL`,
     `2 Oct 2026; ${transfer}; ${text("operation.on_its_way")}; −2,000.00 GEL`,
     `2 Oct 2026; ${text("operation.restrict")}; −5.00 GEL; ${text("operation.leg_available")}; +5.00 GEL; ${text("operation.leg_blocked")}`,
+    `1 Oct 2026; ${transfer}; +5.00 GEL; ${text("operation.leg_later", { day: "31 Oct 2026" })}; +5.00 GEL; ${account}; ${text("operation.leg_counts", { day: "2 Oct 2026" })}`,
     `1 Oct 2026; ${text("operation.cash_in")}; ${text("operation.voided")}`,
     `1 Oct 2026; ${text("operation.unknown")}; +5.00 GEL; ${text("operation.leg_other")}`,
   ]);
@@ -483,4 +484,70 @@ test("the page of a failure says when it happened, and nothing of the error", as
   await expect(page.getByRole("time")).toBeVisible();
   expect(await page.content()).not.toContain("1234.56");
   await checkScreen(page);
+});
+
+test("a panel stands beside the page where there is room, and in its place where there isn't", async ({
+  page,
+}) => {
+  await open(page, "/specimen?panel");
+  const panel = page.getByRole("region", { name: caption("panel.name") });
+  const name = caption("specimen.long_name");
+  await checkScreen(page);
+  for (const width of [360, 640, 1023, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const isBeside = width >= 1024;
+    // The page has one heading of the first level, whichever that is.
+    await expect(heading(page)).toHaveText(
+      isBeside ? caption("specimen.title") : name,
+    );
+    await expect(panel.getByRole("heading", { name })).toBeVisible();
+    expect
+      .soft(await stickingOut(page.getByRole("main")), `at ${width} px`)
+      .toEqual([]);
+  }
+  // It stays in view, and what it can't show at once is a scroll away.
+  await page.evaluate(() => {
+    scrollTo(0, document.documentElement.scrollHeight);
+  });
+  await expect(panel.getByRole("link").first()).toBeInViewport();
+});
+
+test("what a record states, its excerpts and its versions have words, also where nothing is stated", async ({
+  page,
+}) => {
+  await open(page, "/specimen");
+  const said = async (title: string) =>
+    (
+      await page
+        .getByRole("heading", { name: title, exact: true })
+        .locator("..")
+        .getByRole("listitem")
+        .allInnerTexts()
+    )
+      .map((words) => words.replaceAll(/\n+/g, "; "))
+      .filter((words) => !words.includes("_"));
+  expect(await said(caption("facts.heading"))).toEqual([
+    `${caption("facts.sent")}; Bank A, Deposit 41; 2 Oct 2026; −2,000.00 GEL`,
+    caption("facts.unknown"),
+  ]);
+  const words = caption("evidence.words");
+  const sheet = caption("evidence.sheet");
+  expect((await said(caption("evidence.heading"))).slice(1)).toEqual([
+    `${text("evidence.sheet_cells", { sheet, cells: "A7:D7" })}; ${words}`,
+    `${text("evidence.cells", { cells: "A7:D7" })}; ${words}`,
+    `${text("evidence.row", { row: 7 })}; ${words}`,
+    `${text("evidence.rows", { first: 7, last: 9 })}; ${words}`,
+  ]);
+  for (const nothing of ["evidence.by_hand", "evidence.unclear"] as const)
+    await expect(page.getByText(text(nothing)).first()).toBeVisible();
+  const at = (number: number) =>
+    text("revision.at", { number, moment: "1 Nov 2026, 09:05 UTC" });
+  const versions = (await said(caption("history.heading"))).filter((it) =>
+    it.includes("1 Nov 2026"),
+  );
+  expect(versions).toEqual([
+    `${text("revision.void")}; ${at(3)}; ${caption("history.reason")}`,
+    `${text("revision.original")}; ${at(1)}; ${text("operation.cash_in")}`,
+  ]);
+  await expect(page.getByText(text("revision.unknown"))).toBeVisible();
 });

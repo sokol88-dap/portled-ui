@@ -57,9 +57,12 @@ const listOf = async (page: Page): Promise<string[][]> => {
 /** The link that opens and closes a group. */
 const groupLink = (page: Page, name: string) =>
   page.getByRole("table").getByRole("link", { name, exact: true });
-/** The total, which leads to the list. */
+/** The total, which leads to the list. A holding may be of the same amount, and leads elsewhere. */
 const total = (page: Page, words: string) =>
-  page.getByRole("main").getByRole("link", { name: words, exact: true });
+  page
+    .getByRole("main")
+    .getByRole("link", { name: words, exact: true })
+    .and(page.locator('[href$="#holdings"]'));
 const grouping = (page: Page, name: string) =>
   page
     .getByRole("navigation", { name: text("assets.group_by") })
@@ -1114,7 +1117,8 @@ test("a holding whose names are missing from the catalog is there all the same",
   await expect(at(page, text("holding.account_unnamed"))).toContainText(
     `0.995 ${text("holding.asset_unnamed")}`,
   );
-  expect(await markup(page)).not.toMatch(/undefined|0193a6d0/);
+  // The ID is in the address of a link, and nowhere else.
+  expect(await markup(page)).not.toMatch(/undefined|>[^<]*0193a6d0/);
   await checkScreen(page);
 
   // A group is there too, and its key is no name.

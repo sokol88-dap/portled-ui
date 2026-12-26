@@ -575,7 +575,11 @@ test("on a phone the navigation lies at the bottom, and hides nothing of the pag
   });
   const link = navigation.getByRole("link");
   // It lists what there is.
-  await expect(link).toHaveText([text("assets.title"), text("accounts.title")]);
+  await expect(link).toHaveText([
+    text("assets.title"),
+    text("accounts.title"),
+    text("operations.title"),
+  ]);
   const wide = await link.last().boundingBox();
   expect(wide?.y).toBeLessThan(100);
 
