@@ -18,3 +18,10 @@
   gap: var(--space-1);
   overflow-wrap: anywhere;
 }
+
+.file {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: var(--target);
+}

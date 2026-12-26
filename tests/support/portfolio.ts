@@ -523,7 +523,7 @@ export function excerpt(
   place: Partial<RecordEvidence> = {},
 ): RecordEvidence {
   return {
-    import_id: id(90),
+    import_id: STATEMENT,
     fields: ["amount"],
     excerpt: text,
     locator: "somewhere",
@@ -533,9 +533,70 @@ export function excerpt(
     cell_range: null,
     row_start: null,
     row_end: null,
-    file_url: `${FILES}${id(90)}/file`,
+    file_url: `${FILES}${STATEMENT}/file`,
     ...place,
   };
+}
+
+/** The import that every excerpt is from, unless it says otherwise. */
+export const STATEMENT = id(90);
+
+/** The person has recorded a statement, and the ledger has its file. It sends the file with headers of its own. */
+export function hasFile(
+  api: StandInApi,
+  { subject }: { subject: string },
+  {
+    name,
+    type,
+    bytes,
+    size = bytes.length,
+    headers = {},
+  }: {
+    name: string;
+    type: string;
+    bytes: Uint8Array;
+    /** What the ledger says of its length, if that isn't what it sends. */
+    size?: number;
+    headers?: Record<string, string>;
+  },
+): void {
+  const person = api.for(subject);
+  const isTheirs = ({ path }: { path: Record<string, string> }) => {
+    if (path.import_id !== STATEMENT) throw new Refusal(404, "not_found");
+  };
+  person.answers("GET /imports/{import_id}", (request) => {
+    isTheirs(request);
+    return {
+      id: STATEMENT,
+      stage: "committed",
+      revision: 1,
+      account_id: null,
+      language: null,
+      original_filename: name,
+      size_bytes: size,
+      duplicate_of_id: null,
+      failure_reason: null,
+      failure_detail: null,
+      committed_at: moment("2026-11-01T09:05:59.123456Z"),
+      commit_result: null,
+      queued_at: moment("2026-11-01T09:00:00.000000Z"),
+      file_url: `${FILES}${STATEMENT}/file`,
+      progress: { chunks_saved: 1 },
+    };
+  });
+  person.answers(
+    "GET /imports/{import_id}/file",
+    (request) => {
+      isTheirs(request);
+      return bytes;
+    },
+    {
+      "content-type": type,
+      "content-disposition": "attachment",
+      "cache-control": "private, no-store",
+      ...headers,
+    },
+  );
 }
 
 /** What an operation moves at one account, or, without one, at the transfer that holds units on their way. */

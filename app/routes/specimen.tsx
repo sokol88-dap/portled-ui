@@ -702,20 +702,23 @@ function Facts() {
 
 function Excerpts() {
   const words = caption("evidence.words");
+  // The specimen has no such route, so the links lead nowhere.
+  const importId = "specimen";
   return (
     <>
       <Evidence
         excerpts={[
-          { text: EXCERPT, place: { page: 2 } },
+          { importId, text: EXCERPT, place: { page: 2 } },
           {
+            importId,
             text: words,
             place: { sheet: caption("evidence.sheet"), cells: "A7:D7" },
           },
-          { text: words, place: { sheet: LONG_NAME, cells: null } },
-          { text: words, place: { cells: "A7:D7" } },
-          { text: words, place: { firstRow: 7, lastRow: 7 } },
-          { text: words, place: { firstRow: 7, lastRow: 9 } },
-          { text: LONG_NAME, place: null },
+          { importId, text: words, place: { sheet: LONG_NAME, cells: null } },
+          { importId, text: words, place: { cells: "A7:D7" } },
+          { importId, text: words, place: { firstRow: 7, lastRow: 7 } },
+          { importId, text: words, place: { firstRow: 7, lastRow: 9 } },
+          { importId, text: LONG_NAME, place: null },
         ]}
       />
       <Evidence excerpts={[]} />

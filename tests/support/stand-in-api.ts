@@ -59,16 +59,20 @@ type Headers = Readonly<Record<string, string>>;
 interface Held {
   /** Resolves when the request has come. */
   reached: Promise<void>;
+  /** Resolves when its connection has closed. Until the test ends it, only the client does that. */
+  left: Promise<void>;
 }
 
 interface Person {
   /**
    * The body of the call's one 2xx status, or a function that gives it for a request, or throws a `Refusal`. The last
-   * one counts.
+   * one counts. `headers` are what the contract lacks, such as the type of a file. With `transfer-encoding: chunked`
+   * the length isn't told. A `Refusal` has none of them.
    */
   answers<C extends Call>(
     call: C,
     body: Success<C> | ((request: ReceivedRequest) => Success<C>),
+    headers?: Headers,
   ): void;
   /** An error envelope. `details` are the other fields of the contract's ErrorDetail, and `headers` what it lacks. */
   refuses<C extends Call>(
@@ -87,13 +91,18 @@ interface Obstacle {
   call: Call;
   kind: "hang" | "close" | "hold" | "cut";
   reach: () => void;
+  leave: () => void;
   released: Promise<void>;
 }
 
 /** What a person gets for a call. */
 interface Prepared {
-  headers?: Headers;
-  give: (request: ReceivedRequest) => { status: number; body: string };
+  give: (request: ReceivedRequest) => Given;
+}
+interface Given {
+  status: number;
+  headers: Headers;
+  body: string | Uint8Array;
 }
 
 type Details = Partial<Omit<ErrorDetail, "reason" | "message">>;
@@ -142,6 +151,7 @@ interface Route {
 
 const BASE = "/api/v1";
 const JSON_TYPE = "application/json";
+const FILE_TYPE = "application/octet-stream";
 
 const source = readFileSync(
   join(import.meta.dirname, "../../docs/contracts/portled-api-v1.json"),
@@ -219,20 +229,23 @@ export class StandInApi {
       this.#prepared.set(person, calls.set(call, prepared));
     };
     return {
-      answers: (call, body) => {
+      answers: (call, body, headers = {}) => {
         const route = routeOf(call);
         const status = Object.keys(route.operation.responses).find((it) =>
           it.startsWith("2"),
         );
-        prepare(call, prepared(route, Number(status), body));
+        prepare(call, prepared(route, Number(status), body, headers));
       },
       refuses: (call, status, reason, details, headers = {}) => {
         const envelope = envelopeOf(reason, details);
-        const refusal = prepared(routeOf(call), Number(status), envelope);
-        prepare(call, { ...refusal, headers });
+        prepare(
+          call,
+          prepared(routeOf(call), Number(status), envelope, headers),
+        );
       },
       sends: (call, status, body, headers = {}) => {
-        prepare(call, { headers, give: () => ({ status, body }) });
+        const answer = { "content-type": JSON_TYPE, ...headers };
+        prepare(call, { give: () => ({ status, headers: answer, body }) });
       },
     };
   }
@@ -296,6 +309,7 @@ export class StandInApi {
 
   #hinder(call: Call, kind: Obstacle["kind"]) {
     const reached = Promise.withResolvers<undefined>();
+    const left = Promise.withResolvers<undefined>();
     const released = Promise.withResolvers<undefined>();
     this.#obstacles.push({
       call,
@@ -303,10 +317,14 @@ export class StandInApi {
       reach: () => {
         reached.resolve(undefined);
       },
+      leave: () => {
+        left.resolve(undefined);
+      },
       released: released.promise,
     });
     return {
       reached: reached.promise,
+      left: left.promise,
       release: () => {
         released.resolve(undefined);
       },
@@ -337,6 +355,7 @@ export class StandInApi {
 
       const obstacle = this.#obstacles.find((it) => it.call === route.call);
       this.#obstacles = this.#obstacles.filter((it) => it !== obstacle);
+      if (obstacle) response.once("close", obstacle.leave);
       let received: ReceivedRequest;
       try {
         received = {
@@ -364,12 +383,14 @@ export class StandInApi {
         : this.#prepared.get(person)?.get(route.call);
       if (answer === undefined)
         throw new Error(`the test prepared no answer for ${person}`);
-      const given = answer.give(received);
-      let body = Buffer.from(given.body);
-      response.writeHead(given.status, {
-        "content-type": JSON_TYPE,
-        ...answer.headers,
-        "content-length": body.length,
+      const { status, headers, body: whole } = answer.give(received);
+      let body = typeof whole === "string" ? Buffer.from(whole) : whole;
+      response.writeHead(status, {
+        ...headers,
+        // Node.js sends a body in pieces if the test says so, and then nothing tells its length.
+        ...(headers["transfer-encoding"] === undefined && {
+          "content-length": body.length,
+        }),
       });
       if (obstacle !== undefined) {
         const half = Math.ceil(body.length / 2);
@@ -409,35 +430,50 @@ function envelopeOf(reason: ErrorReason, details: Details = {}): ErrorEnvelope {
 }
 
 /** A body is checked here and now, and what a function gives once it gives it. */
-function prepared(route: Route, status: number, body: unknown): Prepared {
+function prepared(
+  route: Route,
+  status: number,
+  body: unknown,
+  headers: Headers = {},
+): Prepared {
   if (typeof body === "function") {
     // `answers` takes no other function.
     const give = body as (request: ReceivedRequest) => unknown;
     return {
       give: (request) => {
         try {
-          return { status, body: jsonOf(route, status, give(request)) };
+          return given(route, status, give(request), headers);
         } catch (error) {
           if (!(error instanceof Refusal)) throw error;
           const envelope = envelopeOf(error.reason, error.details);
-          const { status: refused } = error;
-          return { status: refused, body: jsonOf(route, refused, envelope) };
+          return given(route, error.status, envelope);
         }
       },
     };
   }
   try {
-    const json = jsonOf(route, status, body);
-    return { give: () => ({ status, body: json }) };
+    const answer = given(route, status, body, headers);
+    return { give: () => answer };
   } catch (error) {
     throw new Error(`${route.call}: ${messageOf(error)}`, { cause: error });
   }
 }
 
-/** The JSON of an answer that holds to the contract. */
-function jsonOf(route: Route, status: number, body: unknown): string {
-  if (!route.operation.responses[status]?.content[JSON_TYPE])
-    throw new Error("the stand-in sends JSON only, so far");
+/** An answer that holds to the contract: the bytes of a file, or JSON. */
+function given(
+  route: Route,
+  status: number,
+  body: unknown,
+  headers: Headers = {},
+): Given {
+  const content = route.operation.responses[status]?.content;
+  if (content?.[FILE_TYPE]) {
+    if (!(body instanceof Uint8Array))
+      throw new Error(`the answer ${status} has to be bytes`);
+    return { status, headers: { "content-type": FILE_TYPE, ...headers }, body };
+  }
+  if (!content?.[JSON_TYPE])
+    throw new Error(`the contract has no answer ${status}`);
   const json = JSON.stringify(body);
   const place = ["responses", `${status}`, "content", JSON_TYPE, "schema"];
   check(
@@ -446,7 +482,11 @@ function jsonOf(route: Route, status: number, body: unknown): string {
     // As it arrives: a field that is undefined isn't sent.
     JSON.parse(json),
   );
-  return json;
+  return {
+    status,
+    headers: { "content-type": JSON_TYPE, ...headers },
+    body: json,
+  };
 }
 
 function routeOf(call: Call): Route {

@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import { Agent, type IncomingMessage, request } from "node:http";
-import { text } from "node:stream/consumers";
+import { buffer, text } from "node:stream/consumers";
 
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 
@@ -592,12 +592,79 @@ describe("an answer that breaks the contract", () => {
     }).toThrow(/^POST \/quotes: .*asset_id/);
   });
 
-  test("a download can't be prepared yet", () => {
+  test("a file that isn't bytes is refused where it is given", () => {
     expect(() => {
       api
         .for("person-a")
-        .answers("GET /imports/{import_id}/file", new Uint8Array());
-    }).toThrow("JSON");
+        .answers(
+          "GET /imports/{import_id}/file",
+          "a text" as unknown as Uint8Array,
+        );
+    }).toThrow(/^GET \/imports\/\{import_id\}\/file: .*bytes/);
+  });
+});
+
+describe("a file", () => {
+  const FILE = `GET /imports/${ACCOUNT}/file`;
+  // No text has these.
+  const BYTES = Uint8Array.of(0xff, 0x00, 0x0d, 0x0a, 0x80, 0xfe);
+
+  test("arrives byte for byte, with the type of the contract", async () => {
+    api.for("person-a").answers("GET /imports/{import_id}/file", BYTES);
+
+    const response = await send(FILE);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["content-type"]).toBe("application/octet-stream");
+    expect(await buffer(response)).toEqual(Buffer.from(BYTES));
+  });
+
+  test("can have the headers that the contract doesn't tell", async () => {
+    const headers = { "content-type": "text/csv" };
+    api
+      .for("person-a")
+      .answers("GET /imports/{import_id}/file", () => BYTES, headers);
+
+    const response = await send(FILE);
+
+    expect(response.headers["content-type"]).toBe("text/csv");
+    expect(await buffer(response)).toEqual(Buffer.from(BYTES));
+  });
+
+  test("a function that refuses it sends JSON, without the headers of the file", async () => {
+    api.for("person-a").answers(
+      "GET /imports/{import_id}/file",
+      () => {
+        throw new Refusal(404, "not_found");
+      },
+      {
+        "content-type": "application/pdf",
+        "content-disposition": "attachment",
+      },
+    );
+
+    const response = await send(FILE);
+
+    expect(response.statusCode).toBe(404);
+    expect(response.headers["content-type"]).toBe("application/json");
+    expect(response.headers).not.toHaveProperty("content-disposition");
+    expect(JSON.parse(await text(response))).toMatchObject({
+      error: { reason: "not_found" },
+    });
+  });
+
+  test("can be refused, as JSON", async () => {
+    api
+      .for("person-a")
+      .refuses("GET /imports/{import_id}/file", 409, "original_unavailable");
+
+    const response = await send(FILE);
+
+    expect(response.statusCode).toBe(409);
+    expect(response.headers["content-type"]).toBe("application/json");
+    expect(JSON.parse(await text(response))).toMatchObject({
+      error: { reason: "original_unavailable" },
+    });
   });
 });
 
@@ -682,6 +749,24 @@ describe("a failure of the connection", () => {
     held.release();
     const rest = await text(response);
     expect(JSON.parse(start.toString() + rest)).toEqual(SETTINGS);
+  });
+
+  test("a client that leaves while it waits is noticed", async () => {
+    api.for("person-a").answers("GET /settings", SETTINGS);
+    for (const held of [
+      api.hangAfterRequest("GET /settings"),
+      api.holdBody("GET /settings"),
+    ]) {
+      const leaving = request(`${api.url}/api/v1/settings`, {
+        agent: false,
+        headers: { authorization: bearer({ sub: "person-a" }) },
+      });
+      leaving.once("error", () => undefined);
+      leaving.end();
+      await held.reached;
+      leaving.destroy();
+      await held.left;
+    }
   });
 });
 

@@ -73,6 +73,7 @@ function leaving(api: CallerApi, leave: () => Response): CallerApi {
   return {
     read: (call, sent) => api.read(call, sent).catch(failed),
     change: (call, sent) => api.change(call, sent).catch(failed),
+    download: (call, sent) => api.download(call, sent).catch(failed),
   };
 }
 

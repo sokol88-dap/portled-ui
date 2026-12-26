@@ -12,7 +12,7 @@ export type ApiFailure =
   | "time_limit"
   /** The browser gave up the request for which this was read. */
   | "cancelled"
-  /** A success that isn't JSON. */
+  /** A success that isn't JSON, or that isn't the file as it was stored. */
   | "unreadable";
 
 /** Why a session is gone. */

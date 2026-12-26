@@ -505,6 +505,10 @@ test("a panel stands beside the page where there is room, and in its place where
       .soft(await stickingOut(page.getByRole("main")), `at ${width} px`)
       .toEqual([]);
   }
+  // The walk with Tab has scrolled the panel itself down to its last link.
+  await panel.evaluate((element) => {
+    element.scrollTop = 0;
+  });
   // It stays in view, and what it can't show at once is a scroll away.
   await page.evaluate(() => {
     scrollTo(0, document.documentElement.scrollHeight);
@@ -533,10 +537,10 @@ test("what a record states, its excerpts and its versions have words, also where
   const words = caption("evidence.words");
   const sheet = caption("evidence.sheet");
   expect((await said(caption("evidence.heading"))).slice(1)).toEqual([
-    `${text("evidence.sheet_cells", { sheet, cells: "A7:D7" })}; ${words}`,
-    `${text("evidence.cells", { cells: "A7:D7" })}; ${words}`,
-    `${text("evidence.row", { row: 7 })}; ${words}`,
-    `${text("evidence.rows", { first: 7, last: 9 })}; ${words}`,
+    `${text("evidence.sheet_cells", { sheet, cells: "A7:D7" })}; ${words}; ${text("evidence.open_file")}`,
+    `${text("evidence.cells", { cells: "A7:D7" })}; ${words}; ${text("evidence.open_file")}`,
+    `${text("evidence.row", { row: 7 })}; ${words}; ${text("evidence.open_file")}`,
+    `${text("evidence.rows", { first: 7, last: 9 })}; ${words}; ${text("evidence.open_file")}`,
   ]);
   for (const nothing of ["evidence.by_hand", "evidence.unclear"] as const)
     await expect(page.getByText(text(nothing)).first()).toBeVisible();

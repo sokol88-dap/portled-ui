@@ -1,4 +1,5 @@
 import dns from "node:dns";
+import { buffer } from "node:stream/consumers";
 import { setImmediate } from "node:timers/promises";
 import { inspect } from "node:util";
 
@@ -33,6 +34,7 @@ const SETTINGS: Settings = {
   spending_country: null,
   spending_currency: null,
 };
+const FILE = Buffer.from("made-up bytes of a statement");
 /** Long enough for a request to get through on a busy machine. Nothing but the test of a limit waits for it. */
 const SHORT = 500;
 
@@ -101,7 +103,14 @@ async function connectionGivenBack(): Promise<void> {
   await setImmediate();
 }
 
-/** One call of each kind, on the same resource. */
+const download = (caller: CallerApi, signal?: AbortSignal) =>
+  caller.download("GET /imports/{import_id}/file", {
+    path: { import_id: ACCOUNT },
+    size: FILE.length,
+    signal,
+  });
+
+/** One call of each kind. */
 const KINDS = [
   {
     kind: "read",
@@ -110,6 +119,8 @@ const KINDS = [
       api.for(person).answers("GET /settings", SETTINGS);
     },
     ask: (caller: CallerApi) => caller.read("GET /settings", {}),
+    answer: SETTINGS,
+    unanswered: ApiUnreachable,
   },
   {
     kind: "change",
@@ -119,6 +130,19 @@ const KINDS = [
     },
     ask: (caller: CallerApi) =>
       caller.change("PATCH /settings", { body: { goal_currency: "GEL" } }),
+    answer: SETTINGS,
+    unanswered: OutcomeUnknown,
+  },
+  {
+    kind: "download",
+    call: "GET /imports/{import_id}/file",
+    succeedsFor: (person: string) => {
+      api.for(person).answers("GET /imports/{import_id}/file", FILE);
+    },
+    // To its end, so that it doesn't matter here whether it fails before its first byte or after it.
+    ask: async (caller: CallerApi) => buffer((await download(caller)).body),
+    answer: FILE,
+    unanswered: ApiUnreachable,
   },
 ] as const;
 type Kind = (typeof KINDS)[number];
@@ -288,15 +312,17 @@ describe("no usable answer", () => {
       what: "a redirect, which isn't followed",
       ...sends(307, "", { location: "/api/v1/settings" }),
     },
-    {
-      what: "a success that isn't JSON",
-      ...sends(200, "<h1>Welcome</h1>", HTML),
-      line: { status: 200, failure: "unreadable" },
-    },
   ];
+  /** Not for a file, which may be anything. */
+  const NOT_JSON: Failure = {
+    what: "a success that isn't JSON",
+    ...sends(200, "<h1>Welcome</h1>", HTML),
+    line: { status: 200, failure: "unreadable" },
+  };
 
   describe.each(KINDS)("$kind", (each) => {
-    const { kind, call, ask, succeedsFor } = each;
+    const { kind, call, ask, succeedsFor, unanswered } = each;
+    const sent = kind === "download" ? SENT : [...SENT, NOT_JSON];
 
     test("nothing listening", async () => {
       await api.refuseConnections();
@@ -306,13 +332,11 @@ describe("no usable answer", () => {
       expect(lines()).toMatchObject(kind === "read" ? [line, line] : [line]);
     });
 
-    test.each(SENT)("$what", async ({ arrange, late, line }) => {
+    test.each(sent)("$what", async ({ arrange, late, line }) => {
       arrange(each);
       const caller = callerOf(undefined, late && { [kind]: SHORT });
 
-      expect(await errorOf(ask(caller))).toBeInstanceOf(
-        kind === "read" ? ApiUnreachable : OutcomeUnknown,
-      );
+      expect(await errorOf(ask(caller))).toBeInstanceOf(unanswered);
       expect(api.requests("person-a")).toHaveLength(1);
       expect(lines()).toMatchObject([{ reason: null, ...line }]);
     });
@@ -327,9 +351,7 @@ describe("no usable answer", () => {
       await connectionGivenBack();
       api.closeAfterRequest(call);
 
-      expect(await errorOf(next())).toBeInstanceOf(
-        kind === "read" ? ApiUnreachable : OutcomeUnknown,
-      );
+      expect(await errorOf(next())).toBeInstanceOf(unanswered);
       const connections = api.requests("person-a").map((it) => it.connection);
       expect(connections).toHaveLength(2);
       expect(new Set(connections).size).toBe(1);
@@ -399,7 +421,9 @@ describe("without a connection nothing was sent", () => {
   });
 });
 
-describe.each(KINDS)("401 to a $kind", ({ kind, call, ask, succeedsFor }) => {
+describe.each(KINDS)("401 to a $kind", (each) => {
+  const { call, ask, succeedsFor, answer, unanswered } = each;
+
   beforeEach(() => {
     api.for("person-a").refuses(call, 401, "invalid_token");
     succeedsFor("person-b");
@@ -408,7 +432,7 @@ describe.each(KINDS)("401 to a $kind", ({ kind, call, ask, succeedsFor }) => {
   test("is followed by one new token and one repeat", async () => {
     const tokens = tokensOf("person-a", "person-b");
 
-    expect(await ask(callerOf(tokens))).toEqual(SETTINGS);
+    expect(await ask(callerOf(tokens))).toEqual(answer);
     // The second time with the token that was refused.
     expect(tokens.accessToken.mock.calls).toEqual([[], [tokenOf("person-a")]]);
     expect(api.requests("person-a")).toHaveLength(1);
@@ -449,9 +473,7 @@ describe.each(KINDS)("401 to a $kind", ({ kind, call, ask, succeedsFor }) => {
       return Promise.resolve(tokenOf("person-b"));
     });
 
-    expect(await errorOf(ask(callerOf(tokens)))).toBeInstanceOf(
-      kind === "read" ? ApiUnreachable : OutcomeUnknown,
-    );
+    expect(await errorOf(ask(callerOf(tokens)))).toBeInstanceOf(unanswered);
     expect(api.requests("person-b")).toHaveLength(1);
   });
 });
@@ -468,7 +490,9 @@ test("what keeps the session from giving a token is passed on", async () => {
   expect(await errorOf(me(callerOf(tokens)))).toBe(problem);
 });
 
-describe.each(KINDS)("a $kind for which there is no token now", ({ ask }) => {
+describe.each(KINDS)("a $kind for which there is no token now", (each) => {
+  const { call, ask } = each;
+
   test("ends with what the session throws, and isn't sent", async () => {
     const problem = new Error("Keycloak can't be reached");
     const tokens = { accessToken: () => Promise.reject(problem) };
@@ -481,8 +505,7 @@ describe.each(KINDS)("a $kind for which there is no token now", ({ ask }) => {
     const problem = new Error("Keycloak can't be reached");
     const tokens = tokensOf("person-a");
     tokens.accessToken.mockRejectedValueOnce(problem);
-    api.for("person-a").refuses("GET /settings", 401, "invalid_token");
-    api.for("person-a").refuses("PATCH /settings", 401, "invalid_token");
+    api.for("person-a").refuses(call, 401, "invalid_token");
 
     expect(await errorOf(ask(callerOf(tokens)))).toBe(problem);
     expect(api.requests("person-a")).toHaveLength(1);
@@ -630,6 +653,142 @@ test("a read that the browser gave up ends with the browser's reason", async () 
   expect(await answer).toBe(browser.signal.reason);
   expect(api.requests("person-a")).toHaveLength(1);
   expect(lines()).toMatchObject([{ status: null, failure: "cancelled" }]);
+});
+
+describe("a download", () => {
+  const CALL = "GET /imports/{import_id}/file";
+
+  beforeEach(() => {
+    api.for("person-a").answers(CALL, FILE, { "content-type": "text/csv" });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("says what the API calls the file, and is logged once it is over", async () => {
+    const { contentType, body } = await download(callerOf());
+
+    expect(contentType).toBe("text/csv");
+    expect(lines()).toEqual([]);
+    expect(await buffer(body)).toEqual(FILE);
+    expect(lines()).toMatchObject([{ status: 200, failure: null }]);
+  });
+
+  // It has no limit in all, and the one without progress is about the API.
+  test("waits for a slow reader for longer than its limit", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const held = api.holdBody(CALL);
+    const { body } = await download(callerOf());
+    vi.advanceTimersByTime(60_000);
+    held.release();
+
+    expect(await buffer(body)).toEqual(FILE);
+  });
+
+  describe("that isn't the file as it was stored", () => {
+    const HALF = FILE.subarray(0, FILE.length / 2);
+    const LONGER = Buffer.concat([FILE, FILE]);
+    const IN_PIECES = { "transfer-encoding": "chunked" };
+
+    test.each([
+      { what: "shorter", bytes: HALF, headers: {} },
+      { what: "longer", bytes: LONGER, headers: {} },
+      { what: "empty", bytes: Buffer.alloc(0), headers: IN_PIECES },
+    ])("is refused before it begins if it is $what", async (each) => {
+      api.for("person-a").answers(CALL, each.bytes, each.headers);
+
+      expect(await errorOf(download(callerOf()))).toBeInstanceOf(
+        ApiUnreachable,
+      );
+      expect(lines()).toMatchObject([{ status: 200, failure: "unreadable" }]);
+    });
+
+    // The second is also what a read would take for its answer.
+    test.each([
+      [206, HALF.toString()],
+      [206, "{}"],
+      [203, FILE.toString()],
+      [204, ""],
+    ])("is refused if its status is %i, with %j", async (status, body) => {
+      api.for("person-a").sends(CALL, status, body);
+
+      expect(await errorOf(download(callerOf()))).toBeInstanceOf(
+        ApiUnreachable,
+      );
+      expect(lines()).toMatchObject([{ status, failure: "unreadable" }]);
+    });
+
+    test("breaks off if nothing told that it is shorter", async () => {
+      api.for("person-a").answers(CALL, HALF, IN_PIECES);
+      const { body } = await download(callerOf());
+
+      expect(await errorOf(buffer(body))).toBeInstanceOf(ApiUnreachable);
+      expect(lines()).toMatchObject([{ status: 200, failure: "unreadable" }]);
+    });
+
+    test("breaks off if nothing told that it is longer, and nothing more is passed on", async () => {
+      api.for("person-a").answers(CALL, LONGER, IN_PIECES);
+      // The first half is the whole file.
+      const held = api.holdBody(CALL);
+      const { body } = await download(callerOf());
+      const reader = body.getReader();
+      const got: Uint8Array[] = [];
+      const reading = errorOf(
+        (async () => {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) return;
+            got.push(value);
+            held.release();
+          }
+        })(),
+      );
+
+      expect(await reading).toBeInstanceOf(ApiUnreachable);
+      expect(Buffer.concat(got)).toEqual(FILE);
+      expect(lines()).toMatchObject([{ status: 200, failure: "unreadable" }]);
+    });
+
+    test("isn't what a whole file in pieces is", async () => {
+      api.for("person-a").answers(CALL, FILE, IN_PIECES);
+
+      expect(await buffer((await download(callerOf())).body)).toEqual(FILE);
+    });
+  });
+
+  test("that the browser gave up before its first byte ends with the browser's reason", async () => {
+    const held = api.hangAfterRequest(CALL);
+    const browser = new AbortController();
+    const answer = errorOf(download(callerOf(), browser.signal));
+    await held.reached;
+    browser.abort();
+
+    expect(await answer).toBe(browser.signal.reason);
+    await held.left;
+    expect(lines()).toMatchObject([{ status: null, failure: "cancelled" }]);
+  });
+
+  test("that the browser gave up in the middle ends the request", async () => {
+    const held = api.holdBody(CALL);
+    const browser = new AbortController();
+    const { body } = await download(callerOf(), browser.signal);
+    const rest = errorOf(buffer(body));
+    browser.abort();
+
+    await rest;
+    await held.left;
+    expect(lines()).toMatchObject([{ status: 200, failure: "cancelled" }]);
+  });
+
+  // As for a HEAD, whose body nobody reads.
+  test("that nobody wants to read ends the request", async () => {
+    const held = api.holdBody(CALL);
+    const { body } = await download(callerOf());
+    await body.cancel();
+
+    await held.left;
+    expect(lines()).toMatchObject([{ status: 200, failure: "cancelled" }]);
+  });
 });
 
 test("the log has the route as the contract writes it, and nothing of the request", async () => {
