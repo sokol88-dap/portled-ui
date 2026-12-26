@@ -11,6 +11,7 @@ export default [
     route("accounts/:accountId", "routes/account.tsx"),
     route("operations", "routes/operations.tsx"),
     route("operations/:operationId", "routes/operation.tsx"),
+    route("statements/:importId/file", "routes/statement.file.ts"),
     route("preferences/amounts", "routes/preferences.amounts.tsx"),
   ]),
   route("auth/sign-in", "routes/auth.sign-in.tsx"),

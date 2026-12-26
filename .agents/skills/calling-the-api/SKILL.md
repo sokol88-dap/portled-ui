@@ -10,7 +10,7 @@ The behaviour is defined in [architecture.md](../../../docs/architecture.md#sess
 ## Adding a call
 
 1. Find it in [the contract](../../../docs/architecture.md#the-contract). Its method, path, parameters and types come from there. `Calls` in `app/contract/api.ts` names it by the method and the path without `/api/v1`, such as `"GET /accounts/{account_id}"`, and so do the client and the stand-in.
-2. Add one function to the API client's module of its resource, such as `portfolio.ts` ([source layout](../../../docs/architecture.md#source-layout)), that takes a `CallerApi` first and names its kind: `read`, `change`, `upload` or `download`. The kind decides time limits and repeats. Never set them in the call. The one exception is in the [table](../../../docs/architecture.md#calls-to-portled-api): a commit is a change that may take longer. The compiler refuses files and a commit as a `read` or a `change`: the step that needs one adds it to `client.ts`.
+2. Add one function to the API client's module of its resource, such as `portfolio.ts` ([source layout](../../../docs/architecture.md#source-layout)), that takes a `CallerApi` first and names its kind: `read`, `change`, `upload` or `download`. The kind decides time limits and repeats. Never set them in the call. The one exception is in the [table](../../../docs/architecture.md#calls-to-portled-api): a commit is a change that may take longer. The compiler refuses a file and a commit as a `read` or a `change`. `upload` and the commit aren't there yet: the step that needs one adds it to `client.ts`, and to `leaving` in `app/routes/signed-in.tsx`, which gives a route each kind.
 3. Take and return the generated types. A list with `next_cursor` returns the page. A cursor holds no filter and belongs to its order, so send `order` and every filter again with it, `include_voided` too. Never fetch "all" in a loop without a limit.
 4. Test it in the server layer against `StandInApi`.
 5. A question that several people share, as for the [lists that are kept](../../../docs/architecture.md#lists-that-are-kept), takes no `request.signal`, and shares only `ApiUnreachable`. Any other failure is about the person whose token was used, so whoever waits asks again. Nothing about a person is ever shared or kept.
@@ -35,7 +35,7 @@ There is no function that takes a path, and nothing in this repository names `/i
 
 ## Results of a call
 
-- **A read** that gets no usable answer is `ApiUnreachable`, whatever the cause: no connection, a lost one, a time limit, any `5xx` but a `503` with a reason. A read never has an unknown outcome.
+- **A read or a download** that gets no usable answer is `ApiUnreachable`, whatever the cause: no connection, a lost one, a time limit, any `5xx` but a `503` with a reason. A read never has an unknown outcome.
 - **A change** is `ApiUnreachable` only if nothing was sent. The client notes whether undici began to write the request. **Never decide it by an error's code**: `EAI_AGAIN`, `EHOSTUNREACH` or an `AggregateError` are as good as `ECONNREFUSED`, and a time limit can end a call before there is a connection. Everything later is `OutcomeUnknown`: `ECONNRESET`, a time limit, those `5xx`. The person reads "nothing was saved" for the one, and must not for the other.
 - Only a read is repeated, once, after a failed connection. `fetch` repeats a request by itself after a `421`, so the client stops that.
 - **`NoTokenNow`**, for a read and a change: Keycloak can't be reached for a new token. Nothing was saved and the session stays, so never send the person to sign in for it. The token source throws it, and the client passes it on as it is.
@@ -46,7 +46,7 @@ There is no function that takes a path, and nothing in this repository names `/i
 ## Files
 
 - **Upload:** pass `request.body` on with its `Content-Type`, and count bytes on the way: ours is the limit of the whole body, the API's that of the file. No `formData()`, no `arrayBuffer()`, no temporary file. Ask for a token with at least 150 seconds left first.
-- **Download:** return the API's body as a stream. Set `Content-Disposition: attachment` and the content type ourselves, and take only the content types we know from the API. The gate has already set `nosniff` and `no-store`: set again, they would be sent twice.
+- **Download:** `download` answers once the first byte is there, so a failure until then is a page. It takes the `size` that the import states, and accepts only a `200` with exactly so many bytes: a stream that ends cleanly may still be short. Return its `body` as a stream, and never leave one unread: `cancel()` it. If it fails later, the answer has to break off, so never catch that error to end it. Ask for whatever else the answer needs before it. Set `Content-Disposition: attachment` and the content type ourselves, and take only the content types we know from the API. The gate has already set `nosniff` and `no-store`: set again, they would be sent twice.
 - A file name in a header is encoded (RFC 8187). It comes from a third party.
 
 ## Logs

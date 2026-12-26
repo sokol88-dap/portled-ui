@@ -1,7 +1,9 @@
 import { useContext } from "react";
+import { href, useLocation } from "react-router";
 
 import { AmountsHidden } from "../amounts/hidden";
 import { text } from "../text/text";
+import { searchOf, viewPath } from "../view/view";
 import { DocumentText } from "./document-text";
 import styles from "./evidence.module.css";
 
@@ -15,6 +17,8 @@ interface EvidenceProps {
   /** `null` if nobody said whether there are any. That isn't the same as none. */
   excerpts:
     | readonly {
+        /** The import whose file has it. */
+        importId: string;
         text: string;
         /** `null` if the ledger states none. */
         place: Place | null;
@@ -24,6 +28,7 @@ interface EvidenceProps {
 
 /** What supports a record: the words of the document, and where they stand. Without any it was entered by hand. */
 export function Evidence({ excerpts }: EvidenceProps) {
+  const search = searchOf(useLocation());
   if (excerpts === null || excerpts.length === 0)
     return (
       <p className={styles.quiet}>
@@ -42,6 +47,18 @@ export function Evidence({ excerpts }: EvidenceProps) {
             )}
           </p>
           <DocumentText>{excerpt.text}</DocumentText>
+          {/* No Link, which would fetch the file as data. If it can't be had there is a page, which keeps the date. */}
+          <a
+            href={viewPath(
+              href("/statements/:importId/file", {
+                importId: excerpt.importId,
+              }),
+              search,
+            )}
+            className={styles.file}
+          >
+            {text("evidence.open_file")}
+          </a>
         </li>
       ))}
     </ul>

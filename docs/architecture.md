@@ -149,7 +149,7 @@ A call of `api` that ends in `SessionEnded` ends the session and sends the brows
 - **What has to fit together comes from one answer**, because a change may lie between two. A total, its groups and its holdings, each with its latest statement and the difference, are one answer of the summary. So figures that have to agree never come from two answers. What doesn't have to agree may stand together: names from the catalog, and the opening balances among the operations of an account, because each of those rows is right by itself. The evidence of a statement comes from the list of balances, by the ID that the holding of the summary names, and never from "the latest" of that list. If no call gives what a screen has to show as one, that is a request to portled-api.
 
 - **The evidence of an operation** comes only with that one operation. So a list says nothing about it, and never asks for each row.
-- **An excerpt goes to the browser as its words and its place**, and nothing else. `file_url` is an address of portled-api, so it stays here, with the box around the excerpt and the ID of its import.
+- **An excerpt goes to the browser as its words, its place and the ID of its import**, and nothing else. The ID is for the link "Open file", which leads to [a route of ours](#files). `file_url` is an address of portled-api, so it stays here, with the box around the excerpt.
 
 ### What an older revision says
 
@@ -249,6 +249,7 @@ All are `HttpOnly`, `SameSite=Lax`, without `Domain`, and but for the second `Pa
 | Download | 2 s | 30 s to the first byte, then 30 s without progress | Never |
 
 - **In all** counts from the call to the end of the answer's body: the wait for a token and a repeat are part of it. A token source has a time limit of its own.
+- **A download** has no limit in all. Its first 30 seconds count from the call to the first byte, tokens included. After that each piece of the file has 30 seconds for itself, and they run only while this server waits for the API. A browser that takes its time doesn't end the file.
 - **A change is never repeated after a failure.** Only a `401` is followed by a second request, for a read and a change alike, because the API did nothing ([Renewing](#renewing)).
 - **Whether anything was sent** is what undici did, and not what an error says. The client notes when undici begins to write a request on a connection. If it never did, nothing was sent, whether the connection was refused, no address was found, or the time was over first. A list of error codes would miss some.
 - **Every answer is read to its end**, a refusal too, or its connection can't be used again. Redirects aren't followed.
@@ -260,13 +261,13 @@ What a call can end in:
 |---|---|---|
 | The answer | `2xx` | |
 | `ApiRefused`, for both | `4xx`, or `503` with a reason. Carries the status, `reason`, `fields`, the reason's details, and `Retry-After` if it was sent. Never the API's `message`. Without an envelope that can be read, a `4xx` is a general refusal: its `reason` is `null`. | [Refusals](#refusals) |
-| `ApiUnreachable`, for a read | No connection, a lost one, a time limit, any other `5xx`, or an answer that makes no sense, such as a redirect or a success that isn't JSON. The API answers `500` while PostgreSQL is down. | The ledger can't be reached |
+| `ApiUnreachable`, for a read and a download | No connection, a lost one, a time limit, any other `5xx`, or an answer that makes no sense, such as a redirect, a success that isn't JSON, or a file of another size. The API answers `500` while PostgreSQL is down. | The ledger can't be reached |
 | `ApiUnreachable`, for a change | No connection was made. **Nothing was sent.** | The ledger can't be reached. Nothing was saved. |
 | `OutcomeUnknown`, for a change only | The request was sent and no whole answer came, or one that is neither a success nor a refusal: any `5xx` but a `503` with a reason, a redirect, a success that isn't JSON. The API's `internal_server_error` says nothing about what was saved, so it counts here. | It isn't known whether this was saved. |
 | `SessionEnded` | A second `401`, or no token can be had | To sign-in, by [the caller](#the-caller) itself |
 | `NoTokenNow`, for both | There is no token now, because Keycloak can't be reached. **Nothing was saved**, and the session stays. The session throws it, and the client passes it on: the ledger wasn't asked, or had refused with `401`. | Signing in isn't possible now |
 
-- **A change doesn't get `request.signal`.** The browser aborts a request when a person moves on, and passing that on would turn a cancelled navigation into an unknown outcome. Reads and downloads do get it. A read that ends this way ends with the signal's own reason and with none of the results above.
+- **A change doesn't get `request.signal`.** The browser aborts a request when a person moves on, and passing that on would turn a cancelled navigation into an unknown outcome. Reads and downloads do get it. A read that ends this way, or a download before its first byte, ends with the signal's own reason and with none of the results above.
 - **An unknown field** in an answer is ignored, and an unknown value, such as a new `stage`, is shown in general words ([system ADR-0004](https://github.com/sokol88-dap/portled-platform/blob/main/docs/system/decisions/0004-public-api-contract-file.md)). So a type from an answer is always open, `"queued" | "review" | (string & {})`, and each `switch` over one has a `default`.
 
 ### Lists that are kept
@@ -283,7 +284,14 @@ What a call can end in:
 - **An upload is passed on as it arrives.** The browser's form holds exactly the fields that `POST /imports` takes, and leaves out an optional one that is empty, because the API refuses an empty `account_id` or `language` and nobody changes the body on the way. The action hands `request.body` and its `Content-Type` on. It never calls `request.formData()`, which would hold the file in memory. What the API doesn't take, the `Idempotency-Key`, travels in the query of our own URL.
 - It can't be repeated after a `401`, so it asks for a token with at least 150 seconds left.
 - **Two limits.** The API measures the file: more than 25 MB (26,214,400 bytes) gets its `413 file_too_large`. This server can't tell the file from the form around it, so it counts the whole body and stops at 25 MB plus 64 KB with a `413` of its own. A file that is a little too large is refused by the API at its very end. One that is much too large is stopped here, where a refusal in the middle of the body could break the connection before the API's answer arrives. Both read the same to a person. An operator who raises `PORTLED_MAX_UPLOAD_BYTES` in portled-api has to change this constant too.
-- **A download** is a resource route that passes the API's stream on. It sets `Content-Disposition: attachment` and the content type. [The gate](#response-headers) has already set `nosniff` and `no-store`, and a route that set them again would send them twice. The PDF page reads the same route.
+- **A download** is `/statements/:importId/file`, which passes the API's stream on. The PDF page reads the same route.
+  - **It answers in a middleware.** Without a component on the route a failure would be sent as JSON, and with one React Router would take the bytes of a loader for the data of a page. A middleware that returns a `Response` sends it as it is, and what it throws before `next()` is the layout's error page with its status. No loader has run then, so [the frame](#what-a-route-throws) has only the navigation and the button to sign out.
+  - **A request of React Router for its data gets no file**, but is led to the document with `redirectDocument`. The back button makes one, if the page of a failure was left by a link. The browser then saves the file or shows the failure anew. After a file the page that was there stays, with the file's address above it until the next link.
+  - **It sets two headers itself** and passes none of the API's on. `Content-Type` is the API's if it is CSV, XLS, XLSX or PDF, and otherwise `application/octet-stream`. Express adds `charset=utf-8` to `text/csv`, which changes nothing: a browser saves the bytes as they are. `Content-Disposition` is `attachment` with the name in the form of [RFC 8187](https://www.rfc-editor.org/rfc/rfc8187), `filename*=UTF-8''…`. [The gate](#response-headers) has already set `nosniff` and `no-store`, and a route that set them again would send them twice.
+  - **The name and the size come from `GET /imports/{import_id}`, which is asked first**, because the API sends the file without a name. If they can't be had, no file has begun that would have to be ended.
+  - **Only a `200` with exactly `size_bytes` bytes is the file.** Another status, such as `206`, or another `Content-Length` is refused before anything is passed on. Without a `Content-Length` the bytes are counted on the way, and the answer breaks off if they end too early or are too many. A clean end of the API's stream proves nothing by itself.
+  - **A failure before the first byte is a page.** After it the answer has begun, so a file that breaks off or stalls destroys the connection. A clean end would leave a short file that looks whole.
+  - **"Open file" is a plain link without the attribute `download`**, with which a browser could save the page of a failure under the name of the file. It keeps the chosen date, which the links on that page need.
 
 ### What a route throws
 
@@ -297,7 +305,7 @@ In production an `Error` reaches an `ErrorBoundary` without its class and its fi
 | `NoTokenNow` | `{problem: "sign_in_unavailable"}`, `503` | Signing in isn't possible now, and Try again |
 | Anything else | The error as it is | The general error page |
 
-**The error page stands in the frame**, so the date, the navigation and signing out stay. There is no frame around "No access", because there is nowhere to go. If the middleware itself fails, nothing is known of the person yet, and the frame has only the navigation and the button to sign out.
+**The error page stands in the frame**, so the date, the navigation and signing out stay. There is no frame around "No access", because there is nowhere to go. If a middleware fails, the layout's own or that of [a download](#files), no loader has run, and the frame has only the navigation and the button to sign out.
 
 Nothing else of the API's answer gets on. `handleError` isn't called for any of them but the last: the lines `api.request` and `session.renewed` say why.
 
@@ -499,7 +507,7 @@ JSON, one object a line, on standard output: `time`, `level`, `event`, `request_
 | Event | Fields |
 |---|---|
 | `http.request` | `method`, `path` without the query, `status`, `duration_ms`. `status` is `null` if the browser left before an answer. |
-| `api.request` | One for each request to portled-api that was sent or tried: `method`, `route` as the contract writes it, `status`, `null` if none came, `failure`, `duration_ms`, and `reason`, the code of a refusal. `failure` is `no_connection`, `connection_lost`, `time_limit`, `cancelled` if the browser left, `unreadable` for a success that isn't JSON, or `null`. |
+| `api.request` | One for each request to portled-api that was sent or tried, once it is over, and so for a download at the end of the file: `method`, `route` as the contract writes it, `status`, `null` if none came, `failure`, `duration_ms`, and `reason`, the code of a refusal. `failure` is `no_connection`, `connection_lost`, `time_limit`, `cancelled` if the browser left, `unreadable` for a success that isn't JSON or isn't the whole file, or `null`. |
 | `session.started` | None of its own |
 | `session.renewed` | One for each renewal that didn't end the session, with the `request_id` of the request that began it. `why` is `null` for new tokens, and otherwise `unreachable`, `lost` or `rejected`, as in the table of [Renewing](#renewing): no connection, an answer that was lost, another refusal. |
 | `session.ended` | `why`: `signed_out`, `replaced` by another sign-in of the same browser, `refused` by Keycloak, `not_accepted` by portled-api, or `expired`. No `request_id` if the sweep found it. |

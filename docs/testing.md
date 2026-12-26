@@ -62,7 +62,7 @@ They live in `tests/support/`, serve HTTP on a free port, and run in the test's 
 
 `StandInApi` of `tests/support/stand-in-api.ts`. `StandInApi.start()` gives one, and `api.url` is its address without `/api/v1`.
 
-- `api.for(person).answers("GET /portfolio/summary", body)` sets the body of the call's `2xx` answer for one person, or a function of the request that gives it. The last one counts. The person is the `sub` of the token, which the stand-in reads without checking it. `api-client.test.ts` makes up such a token itself. Such a function can throw a `Refusal(status, reason, details)` to refuse that one request. `refuses(call, status, reason, details, headers)` makes an error envelope, with headers such as `Retry-After` if they are given.
+- `api.for(person).answers("GET /portfolio/summary", body)` sets the body of the call's `2xx` answer for one person, or a function of the request that gives it. The last one counts. A third argument has headers that the contract lacks, such as the type of a file. With `transfer-encoding: chunked` among them nothing tells the length of the body. The person is the `sub` of the token, which the stand-in reads without checking it. `api-client.test.ts` makes up such a token itself. Such a function can throw a `Refusal(status, reason, details)` to refuse that one request. `refuses(call, status, reason, details, headers)` makes an error envelope, with headers such as `Retry-After` if they are given.
 - `api.for(person).sends(call, status, body, headers)` is for what the contract doesn't describe: a `500`, a proxy's `502`, a body that isn't JSON. It is sent as it is, and nothing checks it. The request still has to hold to the contract.
 - A call has the name that `Calls` in `app/contract/api.ts` gives it: the method, and the path without `/api/v1`. The compiler knows which answers each call has.
 - **What breaks the contract fails the test, once the test asks.** The request comes from another process, so nothing can be thrown at its sender. The stand-in notes what is wrong, answers `501` with the same words, and `api.check()` throws an error that names all of it, each with its call. **Call `api.check()` in `afterEach`**, and `api.stop()` in `afterAll`, which throws what nobody checked.
@@ -70,7 +70,7 @@ They live in `tests/support/`, serve HTTP on a free port, and run in the test's 
 - **An answer is checked too**: one that is given as a value where it is given, so that line throws, and one that a function gives once it is sent. It may not have a field that the contract lacks. The contract lets answers grow, but in a test such a field is a misspelt one, or one of a newer contract.
 - The contract is `docs/contracts/portled-api-v1.json`, read by Ajv in its 2020-12 form.
 - `api.requests(person)` lists what came in and held to the contract: call, path, query, headers without the token, body, and `connection`, the client's port, which is the same for two requests on one connection. A test counts requests with it, or checks an `Idempotency-Key`.
-- Failures of the connection. The last four meet the next request of a call, whoever sends it, and give a `reached` that resolves when it has come:
+- Failures of the connection. The last four meet the next request of a call, whoever sends it, and give a `reached` that resolves when it has come, and a `left` that resolves when its connection has closed. As long as the test doesn't close it, that shows that the client has given up:
 
   | Call | Does |
   |---|---|
@@ -82,13 +82,13 @@ They live in `tests/support/`, serve HTTP on a free port, and run in the test's 
 
 - `refusesToken(token)` answers `401 invalid_token` to each request with exactly this token, so the next one of the same person works.
 
-- **It speaks JSON only.** Preparing a download throws, and an upload counts as broken, until steps 2.3.1 and 4.1.1 need them.
+- **It sends JSON, and bytes for a file**, `answers("GET /imports/{import_id}/file", bytes)`. A refusal of that call is JSON. It takes JSON only: an upload counts as broken until step 4.1.1 needs it.
 - **It doesn't calculate.** If a test needs a balance after an entry, the test says what the balance is.
 - `tests/support/portfolio.ts` has one made-up portfolio that fits together: Bank A, Broker C and Broker D, Pension fund P, a wallet, and Bank E in Canada, with the amounts of the approved screens. `portfolio()` gives a new one each time. A test changes what it is about, and `holds(api, person, …)` has the stand-in answer with it. `nothing()` is what somebody has who has just come. The holdings are the same for whichever day is asked for. A step that uses more of the contract adds it there.
   - Each holding has its value and its key in each grouping, and the totals, the groups and the quotes stand beside them. All are written down: a test that changes the holdings also says what they come to, as far as it looks at it. The values are the same in whichever currency they are asked for.
   - **The total is 19,859.07**, and not the 19,859.08 of the approved screens. That is the sum of three rounded groups. The API rounds the exact sum once: 1,007.4074 + 15,866.6667 + 2,985 = 19,859.0741.
   - **The operations are written down for each account**, page by page and the newest first, and the openings beside them. The list without an account is that of `""`. The stand-in leaves out of a page what the other filters don't match, and works nothing else out. `operation`, `leg` and `opening` make one. An operation without legs is a voided one. `cursorOf(1)` is the cursor of the second page, and the ledger refuses one that no page has. An account that the portfolio lacks is `not_found`.
-  - **What the ledger says of one operation** is in `details`: `detail` makes it, with `revision` and `excerpt` for its versions and its evidence. An operation that is only in a list was entered by hand. `statements` has the balances that a holding names by their ID, and `recorded` makes one.
+  - **What the ledger says of one operation** is in `details`: `detail` makes it, with `revision` and `excerpt` for its versions and its evidence. An operation that is only in a list was entered by hand. Every `excerpt` is from one import, `STATEMENT`, and `hasFile(api, person, {name, type, bytes})` gives that its file. `statements` has the balances that a holding names by their ID, and `recorded` makes one.
   - **The currencies and countries are the same for every test.** The server under test keeps the first answer for a day and gives it to everyone, so a test with a list of its own would change others or see nothing of it. A test about the lists starts a server of its own, as `tests/server/reference-lists.test.ts` does.
 
 ### Keycloak

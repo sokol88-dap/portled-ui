@@ -1,6 +1,8 @@
 // From an amount to the words of the statement: the panel beside the list of holdings, the page of an operation, and the
 // list of all operations.
 
+import { readFile } from "node:fs/promises";
+
 import { expect, type Locator, type Page } from "@playwright/test";
 
 import type { OperationDetail } from "../../app/contract/api";
@@ -20,6 +22,7 @@ import {
   detail,
   excerpt,
   FILES,
+  hasFile,
   held,
   holds,
   id,
@@ -32,6 +35,7 @@ import {
   portfolio,
   recorded,
   revision,
+  STATEMENT,
   statement,
 } from "../support/portfolio";
 import {
@@ -50,6 +54,7 @@ const ON = "on=2026-10-31";
 const CHOSEN = "31 Oct 2026";
 const why = (account: string, asset: string, more = "") =>
   `/why/${account}/${asset}?${ON}${more}`;
+const OPEN = text("evidence.open_file");
 const DEPOSIT = why(ACCOUNT.deposit, ASSET.gel);
 const operationAt = (number: number) => `/operations/${id(number)}?${ON}`;
 
@@ -260,7 +265,7 @@ test.describe("the panel", () => {
     // From the statement of a wallet, and with nothing that has moved it since.
     await open(page, why(ACCOUNT.wallet, ASSET.ether));
     expect((await rows(page))[0]).toBe(
-      `12 Sep 2026; ${text("operation.opening")}; Export of the wallet; ${text("evidence.row", { row: 2 })}; ETH 0.995; ${text("operation.starts_here")}; 0.995 Ether`,
+      `12 Sep 2026; ${text("operation.opening")}; Export of the wallet; ${text("evidence.row", { row: 2 })}; ETH 0.995; ${OPEN}; ${text("operation.starts_here")}; 0.995 Ether`,
     );
     await checkScreen(page);
   });
@@ -891,11 +896,11 @@ test.describe("an operation", () => {
       `${sent}; ${text("lot.unresolved")}`,
     ]);
     expect(await linesOf(part(page, text("operation.evidence")))).toEqual([
-      `${text("evidence.page", { page: 3 })}; EXCO 400; to Broker D`,
-      `${text("evidence.sheet_cells", { sheet: "Fees", cells: "A7:D7" })}; Fee 1.50`,
-      `${text("evidence.rows", { first: 7, last: 9 })}; row`,
-      `${text("evidence.sheet", { sheet: "Fees" })}; sheet`,
-      `${text("evidence.no_place")}; nowhere`,
+      `${text("evidence.page", { page: 3 })}; EXCO 400; to Broker D; ${OPEN}`,
+      `${text("evidence.sheet_cells", { sheet: "Fees", cells: "A7:D7" })}; Fee 1.50; ${OPEN}`,
+      `${text("evidence.rows", { first: 7, last: 9 })}; row; ${OPEN}`,
+      `${text("evidence.sheet", { sheet: "Fees" })}; sheet; ${OPEN}`,
+      `${text("evidence.no_place")}; nowhere; ${OPEN}`,
     ]);
     expect(await linesOf(part(page, text("operation.history")))).toEqual([
       `${text("revision.original")}; ${text("revision.at", { number: 1, moment: "1 Nov 2026, 09:05 UTC" })}`,
@@ -1865,8 +1870,103 @@ test("the browser never hears where portled-api has a file", async ({
   // The excerpt is there, so the answers are the right ones.
   expect(answers.filter((it) => it.includes("Interest 20.00"))).toHaveLength(2);
   for (const answer of answers)
-    for (const secret of [FILES, "file_url", "/api/v1", "bbox", id(90)])
+    for (const secret of [FILES, "file_url", "/api/v1", "bbox"])
       expect(answer).not.toContain(secret);
+});
+
+test.describe("the file behind an excerpt", () => {
+  const FILE = "GET /imports/{import_id}/file";
+  const CSV = {
+    name: "Выписка 2026-10.csv",
+    type: "text/csv",
+    bytes: Buffer.from("31.10.2026;Interest;20.00\r\n"),
+  };
+
+  for (const { where, path } of [
+    { where: "the panel", path: DEPOSIT },
+    { where: "an operation", path: operationAt(45) },
+  ])
+    test(`is saved from ${where}, and the page stays`, async ({
+      page,
+      api,
+      person,
+    }) => {
+      holds(api, person, portfolio());
+      hasFile(api, person, CSV);
+      await open(page, path);
+      const address = page.url();
+      const saved = page.waitForEvent("download");
+      await link(page, OPEN).click();
+
+      const file = await saved;
+      expect(file.suggestedFilename()).toBe(CSV.name);
+      expect(await readFile(await file.path())).toEqual(CSV.bytes);
+      expect(page.url()).toBe(address);
+      await expect(title(page)).toBeVisible();
+      await checkScreen(page);
+    });
+
+  for (const [reason, status] of [
+    ["original_unavailable", 409],
+    ["object_store_unavailable", 503],
+  ] as const)
+    test(`is a page in words for ${reason}, which leads on`, async ({
+      page,
+      api,
+      person,
+    }) => {
+      holds(api, person, portfolio());
+      hasFile(api, person, CSV);
+      api.for(person.subject).refuses(FILE, status, reason);
+      await open(page, operationAt(45));
+      const answer = page.waitForResponse(`**/statements/${STATEMENT}/file?*`);
+      await link(page, OPEN).click();
+
+      expect((await answer).status()).toBe(status);
+      await expect(title(page)).toHaveText(text("error.general"));
+      await expect(page.getByText(reasonText(reason))).toBeVisible();
+      await untilHydrated(page);
+      await checkScreen(page);
+      // The chosen date goes along.
+      await expect(link(page, text("assets.title"))).toHaveAttribute(
+        "href",
+        `/?${ON}`,
+      );
+
+      hasFile(api, person, CSV);
+      const saved = page.waitForEvent("download");
+      await link(page, text("action.try_again")).click();
+      expect((await saved).suggestedFilename()).toBe(CSV.name);
+    });
+
+  test("is saved with the back button too, once it can be had again", async ({
+    page,
+    api,
+    person,
+  }) => {
+    holds(api, person, portfolio());
+    hasFile(api, person, CSV);
+    api.for(person.subject).refuses(FILE, 503, "object_store_unavailable");
+    await open(page, operationAt(45));
+    await link(page, OPEN).click();
+    await expect(title(page)).toHaveText(text("error.general"));
+    await untilHydrated(page);
+    // Without a new document, so the back button makes React Router ask.
+    await link(page, text("assets.title")).click();
+    await expect(title(page)).toHaveText(text("assets.title"));
+
+    hasFile(api, person, CSV);
+    const saved = page.waitForEvent("download");
+    await page.goBack();
+    const file = await saved;
+    expect(file.suggestedFilename()).toBe(CSV.name);
+    expect(await readFile(await file.path())).toEqual(CSV.bytes);
+    // A download brings no page, so the one that was there stays, and it leads on.
+    await expect(title(page)).toHaveText(text("assets.title"));
+    await checkScreen(page);
+    await link(page, text("accounts.title")).click();
+    await expect(title(page)).toHaveText(text("accounts.title"));
+  });
 });
 
 test("names and amounts of any length stay in their place at every width", async ({

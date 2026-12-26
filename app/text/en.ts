@@ -349,6 +349,7 @@ export const en = {
   "evidence.row": "Row {row}",
   "evidence.rows": "Rows {first} to {last}",
   "evidence.no_place": "Its place in the document isn't stated",
+  "evidence.open_file": "Open file",
 
   "why.title": "Why this amount",
   "why.known": "Why {amount} {unit}?",

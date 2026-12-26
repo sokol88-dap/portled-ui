@@ -4,6 +4,8 @@
 import type { RecordEvidence } from "../../contract/api";
 
 export interface Excerpt {
+  /** The import whose file has it. */
+  importId: string;
   text: string;
   /** `null` if the ledger states none. */
   place:
@@ -19,7 +21,11 @@ export function excerptsOf(
   evidence: readonly RecordEvidence[] | undefined,
 ): Excerpt[] | null {
   return (
-    evidence?.map((it) => ({ text: it.excerpt, place: placeOf(it) })) ?? null
+    evidence?.map((it) => ({
+      importId: it.import_id,
+      text: it.excerpt,
+      place: placeOf(it),
+    })) ?? null
   );
 }
 
