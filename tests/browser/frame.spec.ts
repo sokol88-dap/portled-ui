@@ -580,6 +580,7 @@ test("on a phone the navigation lies at the bottom, and hides nothing of the pag
     text("accounts.title"),
     text("operations.title"),
     text("frame.rates"),
+    text("settings.title"),
   ]);
   const wide = await link.last().boundingBox();
   expect(wide?.y).toBeLessThan(100);
@@ -587,6 +588,12 @@ test("on a phone the navigation lies at the bottom, and hides nothing of the pag
   await page.setViewportSize({ width: 360, height: 640 });
   const bar = await navigation.boundingBox();
   expect(bar).toMatchObject({ x: 0, width: 360 });
+  // Each is there whole.
+  for (const one of await link.all()) {
+    const box = await one.boundingBox();
+    expect(box?.x).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 360) + (box?.width ?? 0)).toBeLessThanOrEqual(360);
+  }
   expect((bar?.y ?? 0) + (bar?.height ?? 0)).toBe(640);
   await page.evaluate(() => {
     scrollTo(0, document.documentElement.scrollHeight);

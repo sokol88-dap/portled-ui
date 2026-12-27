@@ -54,6 +54,98 @@ export const areSame = (one: Values, other: Values) =>
     (name) => valueOf(one, name) === valueOf(other, name),
   );
 
+/** Before the name of a field: what the form showed there, before anybody changed it. */
+const WAS = "_was.";
+
+/** The values of a form that changes something, with what it shows beside what will be typed. */
+export function withWas(shown: Values): Values {
+  const was = Object.entries(shown).map(([name, value]) => [
+    `${WAS}${name}`,
+    value,
+  ]);
+  return { ...shown, ...(Object.fromEntries(was) as Values) };
+}
+
+/** Whether the field has something that can be sent, and something else than the form showed there. */
+function isChanged(values: Values, name: string): boolean {
+  const value = valueOf(values, name);
+  return value !== "" && value !== valueOf(values, `${WAS}${name}`);
+}
+
+/**
+ * The values of a form that changes something, now that it shows `shown`: a field that nobody has changed has the present
+ * value, and its `_was.` is the present one. So nothing old passes for what is there, and what was there before can be
+ * chosen again. A field that a marked version has changed stays as it is, with its `_was.`. The values of any other form
+ * are given back as they are.
+ */
+export function shownAnew(
+  values: Values,
+  shown: Values,
+  marked: readonly Version[] = [],
+): Values {
+  const anew = Object.entries(shown)
+    .filter(
+      ([was]) =>
+        was.startsWith(WAS) &&
+        !marked.some((it) => isChanged(it.values, was.slice(WAS.length))),
+    )
+    .flatMap(([was, now]) => {
+      const name = was.slice(WAS.length);
+      const isUntouched = valueOf(values, name) === valueOf(values, was);
+      return [was, ...(isUntouched ? [name] : [])].map(
+        (it) => [it, now] as const,
+      );
+    })
+    .filter(([name, now]) => valueOf(values, name) !== now);
+  return anew.length === 0
+    ? values
+    : { ...values, ...(Object.fromEntries(anew) as Values) };
+}
+
+/**
+ * What stands in the fields: `initial` until somebody types. A form that changes something then shows what is there now in
+ * each field that nobody has changed. Without a mark that is what the page was loaded with. With one the ledger may have
+ * something else by now, so only what a look-up has found counts, which is `lookedUp`, by the names of the fields.
+ */
+export function inFields(
+  typed: Values | null,
+  marked: readonly Version[],
+  initial: Values,
+  lookedUp?: Values,
+): Values {
+  if (typed === null) return initial;
+  if (marked.length === 0) return shownAnew(typed, initial);
+  return lookedUp === undefined
+    ? typed
+    : shownAnew(typed, withWas(lookedUp), marked);
+}
+
+/**
+ * What a change sends of these names: each that says something else than the form showed, or than a marked version has
+ * sent, which the ledger may have by now. What a version only showed doesn't count. An empty one is never sent. `marked`
+ * may have `values` themselves.
+ */
+export function changedIn(
+  values: Values,
+  marked: readonly Version[],
+  names: readonly string[],
+): Values {
+  const changed = names.filter((name) => {
+    const value = valueOf(values, name);
+    return (
+      isChanged(values, name) ||
+      (value !== "" &&
+        marked.some(
+          (it) =>
+            isChanged(it.values, name) && valueOf(it.values, name) !== value,
+        ))
+    );
+  });
+  return Object.fromEntries(
+    changed.map((name) => [name, valueOf(values, name)]),
+  );
+}
+
 /** Whether the paths of the amounts have this one. There a `*` stands for a place in a list: "fees.*.quantity". */
 export function isAmount(name: string, amounts: readonly string[]): boolean {
   return amounts.includes(name.replace(/(?<=\.)\d+(?=\.|$)/g, "*"));

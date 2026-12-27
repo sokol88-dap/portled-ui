@@ -33,6 +33,7 @@ import styles from "./form.module.css";
 import { written } from "./submission";
 import {
   areSame,
+  inFields,
   isAmount,
   valueOf,
   type Values,
@@ -57,6 +58,8 @@ export interface FormProps<Current> {
     current: Current,
     marked: readonly Version[],
   ) => { there: readonly string[]; content: ReactNode };
+  /** For a form that changes something: what a look-up has found, by the names of the fields. */
+  fieldsNow?: (current: Current) => Values;
   children: (fields: Fields) => ReactNode;
 }
 
@@ -256,12 +259,20 @@ function OpenedForm<Current>({
   labels,
   submitLabel,
   showCurrent,
+  fieldsNow,
   onDiscard,
   children,
 }: FormProps<Current> & { address: string; onDiscard: () => void }) {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
-  const draft = useDraft(person, address, initial);
+  /** The last answer about what the ledger holds. */
+  const [known, setKnown] = useState<{
+    id: string;
+    current: Current;
+    marked: readonly Version[];
+  } | null>(null);
+  const lookedUp = known === null ? undefined : fieldsNow?.(known.current);
+  const draft = useDraft(person, address, initial, lookedUp);
   const { values } = draft;
   const form = useRef<HTMLFormElement>(null);
   const summary = useRef<HTMLDivElement>(null);
@@ -272,12 +283,6 @@ function OpenedForm<Current>({
     draft.marked.length === 0 ? null : lookUp(draft.marked),
   );
   const [stopped, setStopped] = useState<Stopped | null>(null);
-  /** The last answer about what the ledger holds. */
-  const [known, setKnown] = useState<{
-    id: string;
-    current: Current;
-    marked: readonly Version[];
-  } | null>(null);
 
   const isUnderWay = sent !== null && sent.id !== endedId;
   // React Router keeps the answer to the submission before. `null` for a submission that has ended without one, too.
@@ -306,11 +311,12 @@ function OpenedForm<Current>({
     known !== null && marked.length > 0 && (isSettled || isSaving)
       ? showCurrent(known.current, known.marked)
       : null;
-  /** Whether what stands in the fields is what the ledger has. */
+  /** Whether what stands in the fields is what the ledger has. A version is read as the fields are. */
   const isThere =
     known?.marked.some(
       (version) =>
-        current?.there.includes(version.id) && areSame(version.values, values),
+        current?.there.includes(version.id) &&
+        areSame(inFields(version.values, marked, initial, lookedUp), values),
     ) ?? false;
 
   const send = (next: Sent) => {
@@ -490,7 +496,10 @@ function OpenedForm<Current>({
 }
 
 /** After a save: in the place of the form in the history, with the day of the entry for the note on the next page. */
-const wayOn = (saved: BusinessDate) => ({ replace: true, state: { saved } });
+const wayOn = (saved: BusinessDate | null) => ({
+  replace: true,
+  state: { saved },
+});
 
 export const NOT_SENT = {
   signed_out: "form.signed_out",

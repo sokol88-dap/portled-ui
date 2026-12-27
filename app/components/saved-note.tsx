@@ -15,17 +15,18 @@ import styles from "./saved-note.module.css";
 
 /**
  * Says on the page after a form that it was saved. The form puts the day of the entry into the state of the history
- * entry, so the note is there again after a reload. The server never has that state, so the first rendering is without
- * it. `on` is the day that the page shows.
+ * entry, or `null` for what is of no day, so the note is there again after a reload. The server never has that state, so
+ * the first rendering is without it. `on` is the day that the page shows.
  */
 export function SavedNote({ on }: { on: Day | null }) {
   const location = useLocation();
-  const day = useHydrated() ? savedDay(location.state) : null;
+  const saved = useHydrated() ? savedIn(location.state) : null;
+  const day = saved?.day ?? null;
   const isLater = day !== null && on !== null && daysBetween(on, day) > 0;
   return (
-    <div className={day === null ? undefined : styles.note}>
+    <div className={saved === null ? undefined : styles.note}>
       <Message tone="note">
-        {day !== null &&
+        {saved !== null &&
           (isLater ? (
             <div className={styles.later}>
               <p>
@@ -62,9 +63,12 @@ export function SavedNote({ on }: { on: Day | null }) {
 }
 
 /** The history belongs to the browser, so its state can be anything. */
-function savedDay(state: unknown): Day | null {
+function savedIn(state: unknown): { day: Day | null } | null {
   if (typeof state !== "object" || state === null || !("saved" in state))
     return null;
   const { saved } = state;
-  return typeof saved === "string" && isCalendarDate(saved) ? saved : null;
+  if (saved === null) return { day: null };
+  return typeof saved === "string" && isCalendarDate(saved)
+    ? { day: saved }
+    : null;
 }

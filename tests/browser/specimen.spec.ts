@@ -39,6 +39,10 @@ test("a refused field is announced with its reason", async ({ page }) => {
       caption("fields.amount_refusal", { held: "1,000.00", day: "1 Oct 2026" }),
       caption("fields.amount_hint"),
     ],
+    [
+      page.getByRole("checkbox", { name: caption("fields.switch_refused") }),
+      caption("fields.switch_refusal"),
+    ],
   ] as const;
   for (const [field, reason, hint] of refused) {
     await expect(field).toHaveAttribute("aria-invalid", "true");

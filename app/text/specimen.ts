@@ -51,6 +51,12 @@ export const specimen = {
   "fields.locked_choice": "Account, while it is being saved",
   "fields.disabled": "Institution",
   "fields.disabled_value": "Bank A",
+  "fields.switch": "Allow interest on interest",
+  "fields.switch_hint": "As the contract states it",
+  "fields.switch_refused": "Allow paying in more",
+  "fields.switch_refusal": "The terms don't allow that.",
+  "fields.switch_locked": "A switch, while it is being saved",
+  "fields.switch_disabled": "A switch that can't be used",
 
   "choice.label": "Group by",
   "choice.country": "Country",

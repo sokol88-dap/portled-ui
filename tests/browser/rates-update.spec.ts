@@ -492,7 +492,7 @@ for (const { fate, isThere } of [
     const current = lost.getByRole("group");
     await expect(current).toContainText(sentence("CAD", "0.72", "USD"));
     await expect(current).toContainText(
-      text(isThere ? "rate.is_there" : "rate.not_there"),
+      text(isThere ? "form.is_there" : "form.not_there"),
     );
     await expect(lookAgain(page)).toBeVisible();
     await expect(saveAgain(page)).toHaveCount(isThere ? 1 : 0);
@@ -547,7 +547,7 @@ for (const { then, rub, total, isOld } of [
     await save(page).click();
 
     await expect(row(page, CAD).getByRole("group")).toContainText(
-      text("rate.is_there"),
+      text("form.is_there"),
     );
     if (rub !== "")
       await expect(row(page, RUB).getByRole("alert")).toContainText(
@@ -587,7 +587,7 @@ for (const { common, change, on, changed } of [
     record(mine, CAD_BODY);
     await save(page).click();
     await expect(row(page, CAD).getByRole("group")).toContainText(
-      text("rate.is_there"),
+      text("form.is_there"),
     );
 
     // For the sake of another row.
@@ -641,7 +641,7 @@ test("if the look-up of a row fails, only another look is offered for it", async
 
   holds(api, person, mine);
   await lookAgain(page).click();
-  await expect(lost.getByRole("group")).toContainText(text("rate.not_there"));
+  await expect(lost.getByRole("group")).toContainText(text("form.not_there"));
   await expect(done(page)).toBeEnabled();
   await expect(rate(page, "CAD", "USD")).toBeEditable();
 });
@@ -659,7 +659,7 @@ test("after a second lost answer, a row that couldn't be looked up isn't saved a
   record(mine, CAD_BODY);
   await save(page).click();
   const lost = row(page, CAD);
-  await expect(lost.getByRole("group")).toContainText(text("rate.is_there"));
+  await expect(lost.getByRole("group")).toContainText(text("form.is_there"));
 
   api.for(person.subject).sends("GET /quotes", 500, "{}");
   api.closeAfterRequest(POST);
@@ -779,7 +779,7 @@ test("a reload while a row is under way looks that row up, and sends nothing by 
   await expect(done(page)).toBeDisabled();
   look.release();
   await expect(row(page, GEL).getByRole("group")).toContainText(
-    text("rate.not_there"),
+    text("form.not_there"),
   );
   await expect(rate(page, "USD", "GEL")).toHaveValue("2.75");
   await isSaved(page, CAD, sentence("CAD", "0.72", "USD"));
@@ -814,7 +814,7 @@ test("the session is gone after the first row: the rest waits, and is there afte
   await expect(page).toHaveURL(UPDATE);
   await isSaved(page, CAD, sentence("CAD", "0.72", "USD"));
   await expect(row(page, GEL).getByRole("group")).toContainText(
-    text("rate.not_there"),
+    text("form.not_there"),
   );
   await expect(rate(page, "USD", "RUB")).toHaveValue("91");
   expect(sentBy(api, person)).toEqual([CAD_BODY]);
@@ -1312,6 +1312,6 @@ test("a look-up that ends without an answer leaves the rows as they are, and can
   await keycloak.reset();
   keycloak.signsIn(person);
   await lookAgain(page).click();
-  await expect(lost.getByRole("group")).toContainText(text("rate.not_there"));
+  await expect(lost.getByRole("group")).toContainText(text("form.not_there"));
   await expect(rate(page, "CAD", "USD")).toBeEditable();
 });

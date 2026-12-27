@@ -18,10 +18,14 @@ import {
   written,
 } from "../../app/forms/submission";
 import {
+  changedIn,
+  inFields,
   readValues,
   readVersions,
+  shownAnew,
   toBody,
   type Values,
+  withWas,
 } from "../../app/forms/values";
 
 const A = "0193a6d0-0000-7000-8000-000000000011";
@@ -435,4 +439,147 @@ test.each([
   ["/accounts/new", "?currency=CAD", "/accounts/new?currency=CAD"],
 ])("the form at %s%s is %s", (pathname, search, address) => {
   expect(formAddress({ pathname, search })).toBe(address);
+});
+
+describe("what a change sends", () => {
+  const NAMES = ["name", "country"];
+  const shown = { "_was.name": "Bank A", "_was.country": "GE" };
+  const values = (name: string, country: string): Values => ({
+    name,
+    country,
+    ...shown,
+  });
+
+  test("is what differs from what the form showed", () => {
+    expect(changedIn(values("Bank A Group", "GE"), [], NAMES)).toEqual({
+      name: "Bank A Group",
+    });
+    expect(changedIn(values("Bank A", "GE"), [], NAMES)).toEqual({});
+  });
+
+  test("is also what an earlier version that may have been saved says otherwise", () => {
+    const marked = [{ id: "v1", values: values("Bank A Group", "GE") }];
+    expect(changedIn(values("Bank A", "CA"), marked, NAMES)).toEqual({
+      name: "Bank A",
+      country: "CA",
+    });
+  });
+
+  test("is never an empty value", () => {
+    expect(changedIn(values("", "GE"), [], NAMES)).toEqual({});
+    const marked = [{ id: "v1", values: values("Bank F", "GE") }];
+    expect(changedIn(values("", "GE"), marked, NAMES)).toEqual({});
+  });
+});
+
+describe("what a restored form that changes something shows", () => {
+  const typed: Values = {
+    name: "Bank A Group",
+    type: "bank",
+    "_was.name": "Bank A",
+    "_was.type": "bank",
+  };
+  const now = withWas({ name: "Bank A (old)", type: "broker" });
+
+  test("is the present value where nothing was typed, and what was typed elsewhere", () => {
+    expect(shownAnew(typed, now)).toEqual({
+      name: "Bank A Group",
+      type: "broker",
+      "_was.name": "Bank A (old)",
+      "_was.type": "broker",
+    });
+  });
+
+  test("is what was typed for a form that only records something", () => {
+    const values = { price: "0.72", source: "Bank A" };
+    // The same object, so that nothing seems to have changed.
+    expect(shownAnew(values, { price: "", quoted_on: "2026-10-31" })).toBe(
+      values,
+    );
+  });
+});
+
+describe("a change with a marked version", () => {
+  const NAMES = ["currency", "consent"];
+  const loaded = withWas({ currency: "USD", consent: "false" });
+  /** The consent was changed and sent, and no answer came. */
+  const first = { ...loaded, consent: "true" };
+  const marked = [{ id: "v1", values: first }];
+  /** What the look-up finds: the currency was changed somewhere else. */
+  const found = { currency: "RUB", consent: "false" };
+
+  test("shows what was typed until a look-up has answered", () => {
+    expect(inFields(first, marked, loaded)).toBe(first);
+  });
+
+  test("shows what the look-up found where neither the person nor a marked version changed anything", () => {
+    expect(inFields(first, marked, loaded, found)).toEqual({
+      currency: "RUB",
+      consent: "true",
+      "_was.currency": "RUB",
+      "_was.consent": "false",
+    });
+  });
+
+  test("keeps in its field what was typed or sent", () => {
+    const typed = { ...first, currency: "GEL" };
+    expect(inFields(typed, marked, loaded, found)).toMatchObject({
+      currency: "GEL",
+      consent: "true",
+    });
+    // Also once the ledger has something else there.
+    const later = { currency: "RUB", consent: "true" };
+    expect(inFields(first, marked, loaded, later)).toMatchObject({
+      consent: "true",
+      "_was.consent": "false",
+    });
+  });
+
+  test("never sends a field that nobody changed", () => {
+    const shown = inFields(first, marked, loaded, found);
+    expect(changedIn(shown, marked, NAMES)).toEqual({ consent: "true" });
+  });
+
+  test("sends the old value of such a field once it is chosen again", () => {
+    const shown = inFields(first, marked, loaded, found);
+    expect(changedIn({ ...shown, currency: "USD" }, marked, NAMES)).toEqual({
+      currency: "USD",
+      consent: "true",
+    });
+  });
+
+  test("sends going back to the old value of what a version has sent", () => {
+    const shown = inFields(first, marked, loaded, found);
+    expect(changedIn({ ...shown, consent: "false" }, marked, NAMES)).toEqual({
+      consent: "false",
+    });
+  });
+
+  test("says of each version what it has sent, also after a later one", () => {
+    const shown = inFields(first, marked, loaded, found);
+    const second = { id: "v2", values: { ...shown, currency: "USD" } };
+    const all = [...marked, second];
+    expect(changedIn(first, [], NAMES)).toEqual({ consent: "true" });
+    expect(changedIn(second.values, marked, NAMES)).toEqual({
+      currency: "USD",
+      consent: "true",
+    });
+    // The currency that the second one sent stays, whatever a later look-up finds.
+    expect(inFields(second.values, all, loaded, found)).toMatchObject({
+      currency: "USD",
+    });
+  });
+
+  test("shows what the page was loaded with where there is no mark", () => {
+    const now = withWas({ currency: "RUB", consent: "false" });
+    expect(inFields(first, [], now)).toMatchObject({ currency: "RUB" });
+    expect(inFields(null, [], now)).toBe(now);
+  });
+
+  test("leaves a form that only records something as it is", () => {
+    const values = { price: "0.72" };
+    const sent = [{ id: "v1", values }];
+    expect(inFields(values, sent, { price: "" }, { price: "1" })).toBe(values);
+    expect(inFields(values, sent, { price: "" })).toBe(values);
+  });
 });

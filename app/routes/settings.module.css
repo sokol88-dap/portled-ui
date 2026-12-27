@@ -1,0 +1,28 @@
+.institutions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  max-width: 32rem;
+}
+
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  /* A name can be one long word. */
+  overflow-wrap: anywhere;
+}
+
+/* The whole height of a line is pressed. */
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+}
+
+.quiet {
+  color: var(--text-quiet);
+}

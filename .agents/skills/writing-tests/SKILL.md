@@ -40,7 +40,7 @@ With [`StandInKeycloak`](../../../docs/testing.md#keycloak) do the same, and cal
 
 ## A browser test
 
-Take `test` from `tests/browser/test.ts`, which starts the server, and `open` and `checkScreen` from `tests/browser/screen.ts` ([testing.md](../../../docs/testing.md#the-browser-layer)). A page is opened with `open(page, path)`, never with `page.goto`: a click before React has the page does nothing, and the test fails now and then. A test that names the fixture `person` signs in by itself. A component is tested on the specimen, with `test.use({ specimen: true })`.
+Take `test` from `tests/browser/test.ts`, which starts the server, and `open` and `checkScreen` from `tests/browser/screen.ts` ([testing.md](../../../docs/testing.md#the-browser-layer)). A page is opened with `open(page, path)`, never with `page.goto`: a click before React has the page does nothing, and the test fails now and then. A test that names the fixture `person` signs in by itself. A component is tested on the specimen, with `test.use({ specimen: true })`. To restart the server or to move its clock, take one of your own from `ownServer` of `tests/browser/own-server.ts`.
 
 ## An end-to-end test
 

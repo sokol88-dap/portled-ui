@@ -10,6 +10,7 @@ import { Amount } from "../components/amount";
 import { AmountField } from "../components/amount-field";
 import { BusinessDate } from "../components/business-date";
 import { Button, LinkButton } from "../components/button";
+import { CheckboxField } from "../components/checkbox-field";
 import { Choice } from "../components/choice";
 import { DateField } from "../components/date-field";
 import { Dialog } from "../components/dialog";
@@ -291,6 +292,22 @@ function Fields() {
           defaultValue={LONG_NAME}
           refusal={LONG_NAME}
         />
+        <CheckboxField
+          label={caption("fields.switch")}
+          hint={caption("fields.switch_hint")}
+        />
+        <CheckboxField
+          label={caption("fields.switch_refused")}
+          defaultChecked
+          refusal={caption("fields.switch_refusal")}
+        />
+        <CheckboxField
+          label={caption("fields.switch_locked")}
+          checked
+          readOnly
+        />
+        <CheckboxField label={caption("fields.switch_disabled")} disabled />
+        <CheckboxField label={LONG_NAME} hint={LONG_NAME} refusal={LONG_NAME} />
       </div>
     </Section>
   );

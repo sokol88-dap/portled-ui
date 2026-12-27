@@ -179,6 +179,13 @@ export const WORDS = {
     brokerage: "account.brokerage",
     pension: "account.pension",
   },
+  InstitutionType: {
+    bank: "institution.type_bank",
+    broker: "institution.type_broker",
+    exchange: "institution.type_exchange",
+    pension_provider: "institution.type_pension_provider",
+    other: "institution.type_other",
+  },
   Compounding: {
     none: "terms.compounding_none",
     daily: "terms.compounding_daily",
@@ -240,6 +247,7 @@ export const WORDS = {
 const GENERAL = {
   OperationType: "operation.unknown",
   AccountKind: "account.kind_unknown",
+  InstitutionType: "institution.type_unknown",
   Compounding: "terms.unknown",
   Renewal: "terms.unknown",
   EarlyWithdrawal: "terms.unknown",

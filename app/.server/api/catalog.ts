@@ -5,8 +5,11 @@ import type {
   Asset,
   AssetClassInput,
   Institution,
+  InstitutionChanges,
+  NewInstitution,
   PortfolioSummary,
   Settings,
+  SettingsChanges,
 } from "../../contract/api";
 import type { CallerApi } from "./client";
 
@@ -38,6 +41,37 @@ export function institutions(
   return api.read("GET /institutions", { query: {}, signal });
 }
 
+export function institution(
+  api: CallerApi,
+  institution_id: string,
+  signal: AbortSignal,
+): Promise<Institution> {
+  return api.read("GET /institutions/{institution_id}", {
+    path: { institution_id },
+    signal,
+  });
+}
+
+/** Sent again it makes another one: the call takes no `Idempotency-Key`. */
+export function createInstitution(
+  api: CallerApi,
+  body: NewInstitution,
+): Promise<Institution> {
+  return api.change("POST /institutions", { body });
+}
+
+/** What the body lacks stays as it is, and nothing can be cleared. */
+export function changeInstitution(
+  api: CallerApi,
+  institution_id: string,
+  body: InstitutionChanges,
+): Promise<Institution> {
+  return api.change("PATCH /institutions/{institution_id}", {
+    path: { institution_id },
+    body,
+  });
+}
+
 /** All of them, or those of one class. */
 export function assets(
   api: CallerApi,
@@ -52,4 +86,12 @@ export function settings(
   signal: AbortSignal,
 ): Promise<Settings> {
   return api.read("GET /settings", { signal });
+}
+
+/** What the body lacks stays as it is, and nothing can be cleared. */
+export function changeSettings(
+  api: CallerApi,
+  body: SettingsChanges,
+): Promise<Settings> {
+  return api.change("PATCH /settings", { body });
 }

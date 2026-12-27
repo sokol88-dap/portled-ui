@@ -81,10 +81,14 @@ export const CURRENCIES: Currency[] = [
   { code: "USD", name: "US Dollar", minor_units: 2 },
   { code: "XAU", name: "Gold", minor_units: null },
 ];
-const COUNTRIES: Country[] = [
+/** By code, as the API lists them. Some are of no institution and no account. */
+export const COUNTRIES: Country[] = [
+  { code: "AD", name: "Andorra" },
   { code: "CA", name: "Canada" },
   { code: "GE", name: "Georgia" },
+  { code: "JP", name: "Japan" },
   { code: "RU", name: "Russian Federation" },
+  { code: "ZW", name: "Zimbabwe" },
 ];
 
 export function day(written: string): BusinessDate {
@@ -848,11 +852,19 @@ export function holds(
   { subject }: { subject: string },
   portfolio: Portfolio,
 ): void {
-  const { settings, institutions, accounts, assets, openings, statements } =
-    portfolio;
+  const { accounts, assets, openings, statements } = portfolio;
   const person = api.for(subject);
-  person.answers("GET /settings", settings);
-  person.answers("GET /institutions", institutions);
+  // What a test changes in them is what the ledger has from then on.
+  person.answers("GET /settings", () => portfolio.settings);
+  person.answers("GET /institutions", () => portfolio.institutions);
+  person.answers("GET /institutions/{institution_id}", ({ path }) => {
+    const { institutions } = portfolio;
+    const institution = institutions.find(
+      (it) => it.id === path.institution_id,
+    );
+    if (institution === undefined) throw new Refusal(404, "not_found");
+    return institution;
+  });
   person.answers("GET /accounts", accounts);
   person.answers("GET /accounts/{account_id}", ({ path }) => {
     const account = accounts.find((it) => it.id === path.account_id);

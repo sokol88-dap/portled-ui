@@ -6,7 +6,13 @@ import { isRouteErrorResponse } from "react-router";
 
 import { now } from "../dates/timestamp";
 import { queryOf } from "../view/view";
-import { readValues, readVersions, type Values, type Version } from "./values";
+import {
+  inFields,
+  readValues,
+  readVersions,
+  type Values,
+  type Version,
+} from "./values";
 
 /** Every draft in `sessionStorage` has a key that begins with it. */
 export const DRAFT_PREFIX = "portled-ui:draft:";
@@ -152,12 +158,14 @@ export interface Draft {
 
 /**
  * The draft of one opened form. The component that calls this may exist in the browser alone, and has the person and the
- * address in its `key`. `initial` stands in the fields until somebody types.
+ * address in its `key`. `initial` stands in the fields until somebody types. `inFields` says what stands there then, and
+ * `lookedUp` is what the last look-up has found in the fields of a change.
  */
 export function useDraft(
   person: string,
   address: string,
   initial: Values,
+  lookedUp?: Values,
 ): Draft {
   const [opening] = useState(
     () => new Opening(`${DRAFT_PREFIX}${person}:${address}`),
@@ -168,10 +176,10 @@ export function useDraft(
   );
   return {
     ...state,
-    values: values ?? initial,
+    values: inFields(values, state.marked, initial, lookedUp),
     hasEnded: opening.hasEnded,
     change: opening.change,
-    mark: (sent) => opening.mark(initial, sent),
+    mark: (sent) => opening.mark({ initial, lookedUp }, sent),
     unmark: opening.unmark,
     save: opening.save,
     clear: opening.clear,
@@ -224,13 +232,14 @@ class Opening {
   };
 
   readonly mark = (
-    initial: Values,
+    { initial, lookedUp }: { initial: Values; lookedUp: Values | undefined },
     sent?: Values,
   ): ReturnType<Draft["mark"]> => {
     if (this.hasEnded()) return "signed_out";
-    const values = this.#state.values ?? initial;
+    const { marked: before } = this.#state;
+    const values = inFields(this.#state.values, before, initial, lookedUp);
     const version = { id: crypto.randomUUID(), values: sent ?? values };
-    const marked = [...this.#state.marked, version];
+    const marked = [...before, version];
     const kept = this.#write({ values, marked, saved: this.#state.saved });
     this.#becomes(kept ? { values, kept, marked } : { kept });
     return kept ? version : "not_kept";
