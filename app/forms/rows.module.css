@@ -1,0 +1,32 @@
+/* Around what can't be used before the browser has the page. It takes no room of its own. */
+.all {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Not a grid, where an empty region would still have a gap of its own. */
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  /* A name can be one long word. */
+  overflow-wrap: anywhere;
+}
+
+/* The regions are always on the page, and one that says nothing takes no room. */
+.row > [role]:not(:has(*)) {
+  margin-top: calc(-1 * var(--space-2));
+}
+
+/* A fact, and no warning. */
+.quiet {
+  color: var(--text-quiet);
+}

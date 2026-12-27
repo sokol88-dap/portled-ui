@@ -431,6 +431,29 @@ export const en = {
   "list.none_match": "No operation matches.",
   "list.refused": "Nothing is listed until this is chosen anew.",
 
+  "update.all": "Update all",
+  "update.title": "Update all rates and prices",
+  "update.help":
+    "Type what your source states. A row that you leave empty isn't sent.",
+  "update.source_hint":
+    "Where you found them. It counts for each row without a source of its own.",
+  "update.rate_heading": "{asset} in {currency}",
+  "update.own_source_rate": "Own source for {asset} in {currency}",
+  "update.own_source_price": "Own source for the price of {asset}",
+  "update.currency_of": "Currency of the price of {asset}",
+  "update.last": "Last: 1 {asset} = {price} {currency}, of {day}",
+  "update.none": "There is none on or before {day}.",
+  "update.nothing": "There is no rate or price to update on {day}.",
+  "update.total": "The total on {day}",
+  "update.lacks": "{name}: {reason}",
+
+  "rows.done": "Done",
+  "rows.done_help": "Done empties the rows. What isn't saved is lost.",
+  "rows.nothing": "Nothing was sent, because no row has a number to send.",
+  "rows.stopped": "The rows that weren't sent are still here.",
+  "rows.read_before":
+    "This was read before the last save. Load the page again to see it now.",
+
   "form.save": "Save",
   "form.save_again": "Save again anyway",
   "form.discard": "Discard",

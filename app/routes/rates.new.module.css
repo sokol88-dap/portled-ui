@@ -4,26 +4,3 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
 }
-
-.version {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-1);
-  padding: var(--space-3);
-  border: 1px solid var(--edge);
-  border-radius: var(--radius);
-}
-
-/* A fact, and no warning. */
-.quiet {
-  color: var(--text-quiet);
-}
-
-.quotes {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}

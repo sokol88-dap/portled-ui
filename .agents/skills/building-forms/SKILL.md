@@ -1,6 +1,6 @@
 ---
 name: building-forms
-description: How to build a form in portled-ui that keeps what was typed, shows each refusal of portled-api beside its field, survives a sign-in and a restart, and never records something twice. Covers field names, drafts, the Idempotency-Key, unknown outcomes and FormAnswer. Use when adding or changing any form or action that changes data, including review decisions and uploads.
+description: How to build a form, or a page with a request for each row, in portled-ui that keeps what was typed, shows each refusal of portled-api beside its field, survives a sign-in and a restart, and never records something twice. Covers field names, drafts, the Idempotency-Key, unknown outcomes and FormAnswer. Use when adding or changing any form or action that changes data, including review decisions and uploads.
 ---
 
 # Building forms
@@ -16,11 +16,23 @@ Look at `app/routes/rates.new.tsx`, the first form, before you write another one
 | `Form` in `app/forms/form.tsx` | Everything that is the same for each form: the draft, the marks, one submission at a time, the look-up, the summary, the focus. A route gives it the fields, `required`, `amounts`, `labels`, `back`, and `showCurrent`, which puts what the ledger holds now into words. |
 | `readSubmission`, `toBody` | The action's side: who sent what, and the request made of the names |
 | `refused`, `otherPerson`, `unreachable`, `unknown` in `app/forms/answer.ts` | The answers with their status. `saved` is returned as it is. |
+| `Rows` in `app/forms/rows.tsx` | A [page with several requests](#a-page-with-several-requests) |
 
-- **One `Form` for each address**, because the draft belongs to the person and the address. Two of them on one page overwrite each other's text and marks. A page with several requests has one draft with a mark for each row, and shares the types and the checks.
+- **One `Form` for each address**, because the draft belongs to the person and the address. Two of them on one page overwrite each other's text and marks. A [page with several requests](#a-page-with-several-requests) uses `Rows`.
 - The fields are controlled: spread `field(name)` into `<TextField>`, `<AmountField>`, `<DateField>` or `<SelectField>`. Change several at once with one `change(next)`, and never with two. It does nothing while the form is locked, during a save and until every mark is settled, so don't keep a value in a state of your own.
 - The first rendering has `initial` in disabled fields. So `initial` holds nothing that only the browser knows.
 - **What the change is about comes from the address, and never from the values.** They come from the browser's storage and can name another record. Take from them only the names that the form has.
+
+## A page with several requests
+
+Look at `app/routes/rates.update.tsx` before you write another one, and read [what `Rows` does](../../../docs/architecture.md#a-page-with-several-requests). It knows nothing of what a row is about. The route gives it the rows, each with its `key`, `about`, `fields` and `required`, and:
+
+- **`rowOf`**, which makes the row of a version again. It has to work for a row that the loader no longer lists, and return `null` for values that name nothing, because storage can hold anything. One thing has one `key`: an asset's price is one row, with or without a currency.
+- **`amounts`**, without which a row counts as empty and isn't sent.
+- **`about`**, the request's names for what the row is about. **The action checks them** against what the person has before it sends anything, and throws `notFound(id)` for anything else. Here alone the values say what a change is about.
+- A field of a row may have a common name, such as `source`: filled in, it replaces the common one for that row.
+
+The action is that of a form: `readSubmission`, the same answers, and for a look-up (`values: null`) it only reads.
 
 ## Fields
 

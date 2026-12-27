@@ -63,3 +63,7 @@
     text-align: left;
   }
 }
+
+.update {
+  composes: button from "../components/button.module.css";
+}
