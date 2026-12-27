@@ -403,7 +403,7 @@ The skills are complete already: they came with the design. This step proves the
 - Unknown quantities are listed apart: no rate helps there, a statement does.
 - The list on the assets screen leads here.
 
-**Files.** `app/routes/rates.tsx`, `app/.server/screens/rates.ts`, `app/routes/home.tsx`, `tests/browser/rates.spec.ts`
+**Files.** `app/routes/rates.tsx`, `app/.server/screens/rates.ts`, `app/.server/screens/names.ts`, `app/components/holding.tsx`, `app/components/frame.tsx`, `app/routes/home.tsx`, `tests/browser/rates.spec.ts`
 
 **Tests to write first.** `rates.spec.ts`: a currency without a rate that holds back two accounts; a share without a price; a share whose price has no rate; an old quote; nothing missing.
 

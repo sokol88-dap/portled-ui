@@ -579,6 +579,7 @@ test("on a phone the navigation lies at the bottom, and hides nothing of the pag
     text("assets.title"),
     text("accounts.title"),
     text("operations.title"),
+    text("frame.rates"),
   ]);
   const wide = await link.last().boundingBox();
   expect(wide?.y).toBeLessThan(100);

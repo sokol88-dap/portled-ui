@@ -55,6 +55,7 @@ export const en = {
     "What you typed and didn't save is gone from this browser. Until Keycloak's own session ends, this browser may get in again without a password. Try again to end that one too.",
 
   "frame.screens": "Screens",
+  "frame.rates": "Rates",
   "frame.person": "Signed in as {name}",
   "view.date": "Date",
   "view.currency": "Currency",
@@ -144,6 +145,24 @@ export const en = {
     "There is no rate from the currency of its price into {into} on or before {day}.",
   "unvalued.unclear":
     "The ledger gives no value, for a reason that Portled doesn't know yet.",
+
+  "rates.title": "Rates and prices",
+  "rates.missing": "Missing for {day}, in {into}",
+  "rates.none_missing":
+    "Nothing is missing. Each holding has a value in {into}.",
+  "rates.none_missing_known":
+    "Nothing that is held in a known quantity lacks a rate or a price.",
+  "rates.holds_back": "What it holds back",
+  "rates.unclear": "For another reason",
+  "rates.unknown": "How much isn't known",
+  "rates.unknown_help":
+    "The ledger has no balance to count from by this day, so no rate and no price helps here. A statement does.",
+  "rates.in_use": "In use on {day}",
+  "rates.none_in_use": "No rate or price is in use.",
+  "rates.quote": "1 {asset} = {price} {currency}",
+  "rates.of": "Of {day}",
+  "rates.old.one": "Of {day}, 1 day old",
+  "rates.old.other": "Of {day}, {count} days old",
 
   "known.statement": "From the statement of {day}",
   "known.older_statement": "From an older statement, of {day}",

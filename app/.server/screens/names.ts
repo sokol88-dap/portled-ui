@@ -8,6 +8,7 @@ import type {
   Institution,
   SummaryHolding,
 } from "../../contract/api";
+import type { BusinessDate } from "../../dates/business-date";
 
 /** A name is `null` if the catalog didn't have it: its answer is another reading than that of the holdings. */
 export interface Place {
@@ -21,6 +22,18 @@ export interface Unit {
   name: string | null;
   isCurrency: boolean;
   minorUnits: number | null;
+}
+
+/** What is held somewhere, as every list of holdings shows it. */
+export interface Held {
+  id: string;
+  /** What its amount leads to: the operations of an account and an asset, or the transfer that holds the units. */
+  source: { accountId: string; assetId: string } | { operationId: string };
+  /** An account, or the two that it is on its way between. */
+  place: Place | { from: Place; to: Place; sentOn: BusinessDate };
+  unit: Unit;
+  /** `null` if the history of the holding begins later. That isn't zero. */
+  quantity: SummaryHolding["quantity"];
 }
 
 export type Names = ReturnType<typeof namesOf>;
@@ -62,6 +75,32 @@ export function namesOf({
     };
   };
   return { minorUnitsOf, placeOf, unitOf };
+}
+
+export function heldOf(
+  { holder, asset_id, quantity }: SummaryHolding,
+  { placeOf, unitOf }: Pick<Names, "placeOf" | "unitOf">,
+): Held {
+  const unit = unitOf(asset_id);
+  if (holder.kind === "transit")
+    return {
+      id: `${holder.operation_id} ${asset_id}`,
+      source: { operationId: holder.operation_id },
+      place: {
+        from: placeOf(holder.from_account_id),
+        to: placeOf(holder.to_account_id),
+        sentOn: holder.sent_on,
+      },
+      unit,
+      quantity,
+    };
+  return {
+    id: `${holder.account_id} ${asset_id}`,
+    source: { accountId: holder.account_id, assetId: asset_id },
+    place: placeOf(holder.account_id),
+    unit,
+    quantity,
+  };
 }
 
 /** Where the units of each transfer that is under way go to, as the holdings of a day have it. */

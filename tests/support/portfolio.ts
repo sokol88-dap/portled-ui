@@ -694,13 +694,14 @@ export function quote(
   quote_currency: string,
   price: string,
   date: string,
+  source = "manual",
 ): QuoteUsed {
   return {
     asset_id,
     quote_currency,
     price: amount(price),
     date: day(date),
-    source: "manual",
+    source,
   };
 }
 
