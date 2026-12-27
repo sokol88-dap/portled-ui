@@ -79,6 +79,21 @@ export function viewPath(path: string, search: URLSearchParams): string {
   return pathname + queryOf(next);
 }
 
+/**
+ * The path to a form, which leads back to this page once it is done. The date and the currency aren't in what it leads
+ * back to: one that is chosen while the form is open counts there too.
+ */
+export function entryPath(
+  path: string,
+  { pathname, search }: { pathname: string; search: string },
+): string {
+  const [form = "", query = ""] = path.split("?");
+  const next = new URLSearchParams(query);
+  const back = changedView(new URLSearchParams(search), { on: null, in: null });
+  next.set("return_to", pathname + back);
+  return form + queryOf(next);
+}
+
 /** The query of this screen with another date or currency, and with all else as it is. `null` takes one out. */
 export function changedView(
   search: URLSearchParams,

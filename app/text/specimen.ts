@@ -42,6 +42,13 @@ export const specimen = {
   "fields.amount_refused": "Amount out",
   "fields.amount_typed": "ten",
   "fields.amount_refusal": "The account held {held} GEL on {day}.",
+  "fields.rate": "What 1 CAD is worth in USD",
+  "fields.rate_long": "What one of something with a long name is worth",
+  "fields.rate_before": "1 CAD =",
+  "fields.rate_after": "USD",
+  "fields.locked": "Amount, while it is being saved",
+  "fields.locked_value": "1300.50",
+  "fields.locked_choice": "Account, while it is being saved",
   "fields.disabled": "Institution",
   "fields.disabled_value": "Bank A",
 

@@ -1,0 +1,537 @@
+// The form that every change goes through (docs/architecture.md, "Forms"). It keeps what was typed, sends one submission
+// at a time, and never sends a version again by itself.
+
+import {
+  type ChangeEvent,
+  type ReactNode,
+  startTransition,
+  type SubmitEvent,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import {
+  useFetcher,
+  useLocation,
+  useNavigate,
+  useRevalidator,
+} from "react-router";
+
+import { parseTyped } from "../amounts/amount";
+import { Button, LinkButton } from "../components/button";
+import { TimeOfError } from "../components/error-page";
+import { useHydrated } from "../components/hydrated";
+import { Message } from "../components/message";
+import type { BusinessDate } from "../dates/business-date";
+import { reasonText } from "../text/codes";
+import { text } from "../text/text";
+import type { FormAnswer, Refused } from "./answer";
+import { type Draft, formAddress, useDraft } from "./drafts";
+import styles from "./form.module.css";
+import { written } from "./submission";
+import { isAmount, valueOf, type Values, type Version } from "./values";
+
+export interface FormProps<Current> {
+  /** For whom it is rendered. */
+  person: string;
+  initial: Values;
+  /** The paths that have to be filled in. */
+  required: readonly string[];
+  /** The paths that are amounts, with a `*` for a place in a list. */
+  amounts: readonly string[];
+  /** Where Discard, and "it is there already", lead. */
+  back: string;
+  /** What a path without a field is called at the top. */
+  labels: Readonly<Record<string, string>>;
+  submitLabel: string;
+  /** What the ledger holds now of each marked version, in words. `there` has the IDs of those that it holds. */
+  showCurrent: (
+    current: Current,
+    marked: readonly Version[],
+  ) => { there: readonly string[]; content: ReactNode };
+  children: (fields: Fields) => ReactNode;
+}
+
+export interface Fields {
+  values: Values;
+  /** Replaces all values at once. Does nothing while the form is locked. */
+  change: (next: Values) => void;
+  /** For `<TextField>`, `<AmountField>`, `<DateField>` and `<SelectField>`. */
+  field: (name: string) => FieldBinding;
+}
+
+interface FieldBinding {
+  name: string;
+  value: string;
+  onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void;
+  refusal: ReactNode;
+  readOnly: boolean;
+}
+
+/**
+ * One for each address, because the draft belongs to the person and the address: two of them on one page would overwrite
+ * each other's text and marks. A page with several requests has one draft for all of them.
+ */
+export function Form<Current>(props: FormProps<Current>) {
+  const { person, initial, submitLabel, children } = props;
+  const address = formAddress(useLocation());
+  const [discarded, setDiscarded] = useState(0);
+  if (useHydrated())
+    return (
+      <OpenedForm
+        // Another person, or another form, shares nothing with this one: no text, no mark and no answer.
+        key={JSON.stringify([person, address, discarded])}
+        {...props}
+        address={address}
+        onDiscard={() => {
+          setDiscarded((count) => count + 1);
+        }}
+      />
+    );
+  // Only the browser knows the draft. Until it is there, nobody can type what it would replace.
+  return (
+    <form className={styles.form}>
+      <fieldset disabled className={styles.fields}>
+        <Bound values={initial} change={nothing} refusalOf={nothing} readOnly>
+          {children}
+        </Bound>
+      </fieldset>
+      <div className={styles.actions}>
+        <Button type="submit" primary disabled>
+          {submitLabel}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** Gives the fields of the page what stands in them. */
+function Bound({
+  values,
+  change,
+  refusalOf,
+  readOnly,
+  children,
+}: Pick<Fields, "values" | "change"> & {
+  refusalOf: (name: string) => ReactNode;
+  readOnly: boolean;
+  children: (fields: Fields) => ReactNode;
+}) {
+  return children({
+    values,
+    change,
+    field: (name) => ({
+      name,
+      value: valueOf(values, name),
+      onChange: ({ currentTarget: { value } }) => {
+        change({ ...values, [name]: value });
+      },
+      refusal: refusalOf(name),
+      readOnly,
+    }),
+  });
+}
+
+const nothing = () => undefined;
+
+/** What is sent: a save, or a question about the marked versions. */
+interface Sent {
+  id: string;
+  /** `null` for a question. */
+  values: Values | null;
+  marked: readonly Version[];
+}
+
+const lookUp = (marked: readonly Version[]): Sent => ({
+  id: crypto.randomUUID(),
+  values: null,
+  marked,
+});
+
+/** Why nothing was sent: what is wrong with the fields as they were then, or what holds for the whole form. */
+interface Stopped {
+  values: Values;
+  problems: Readonly<Record<string, string>>;
+  reason: Exclude<ReturnType<Draft["mark"]>, Version> | null;
+}
+
+/** It exists in the browser alone, and so its first rendering can have the draft. */
+function OpenedForm<Current>({
+  person,
+  address,
+  initial,
+  required,
+  amounts,
+  back,
+  labels,
+  submitLabel,
+  showCurrent,
+  onDiscard,
+  children,
+}: FormProps<Current> & { address: string; onDiscard: () => void }) {
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  const { revalidate } = useRevalidator();
+  const draft = useDraft(person, address, initial);
+  const { values } = draft;
+  const form = useRef<HTMLFormElement>(null);
+  const summary = useRef<HTMLDivElement>(null);
+  const currentId = useId();
+  /** The ID of the submission that is under way. Not a state, which would come a rendering too late for a second click. */
+  const sending = useRef<string | null>(null);
+  /** Whether the form is still on the page. An answer can come after the person has gone to another one. */
+  const isOpen = useRef(false);
+  useEffect(() => {
+    isOpen.current = true;
+    return () => {
+      isOpen.current = false;
+    };
+  }, []);
+  const [sent, setSent] = useState<Sent | null>(() =>
+    // A mark from before means that nobody knows what became of that version.
+    draft.marked.length === 0 ? null : lookUp(draft.marked),
+  );
+  const [endedId, setEndedId] = useState<string | null>(null);
+  const [stopped, setStopped] = useState<Stopped | null>(null);
+  /** The last answer about what the ledger holds. */
+  const [known, setKnown] = useState<{
+    id: string;
+    current: Current;
+    marked: readonly Version[];
+  } | null>(null);
+  const fetcher = useFetcher();
+
+  const isUnderWay = sent !== null && sent.id !== endedId;
+  // React Router keeps the answer to the submission before. `null` for a submission that has ended without one, too.
+  const latest = fetcher.data as FormAnswer<Current> | undefined;
+  const answer =
+    !isUnderWay && latest !== undefined && latest.id === sent?.id
+      ? latest
+      : null;
+  const found = answer?.state === "unknown" ? answer.current : null;
+  if (found !== null && sent !== null && known?.id !== sent.id)
+    setKnown({ id: sent.id, current: found, marked: sent.marked });
+
+  /** A definite answer clears the mark of its version. The draft hears of it a moment later. */
+  const marked =
+    answer === null || answer.state === "unknown"
+      ? draft.marked
+      : draft.marked.filter(({ id }) => id !== answer.id);
+  const isSettled = marked.every(({ id }) =>
+    known?.marked.some((version) => version.id === id),
+  );
+  const isSaving = isUnderWay && sent.values !== null;
+  const isOver = answer?.state === "saved" || answer?.state === "other_person";
+  const isLocked = isUnderWay || !isSettled;
+  /** Nothing may be sent before a look-up has succeeded. */
+  const isStuck = !isSettled && !isSaving;
+  const current =
+    known !== null && marked.length > 0 && (isSettled || isSaving)
+      ? showCurrent(known.current, known.marked)
+      : null;
+  /** Whether what stands in the fields is what the ledger has. */
+  const isThere =
+    known?.marked.some(
+      (version) =>
+        current?.there.includes(version.id) && areSame(version.values, values),
+    ) ?? false;
+
+  const post = (next: Sent) => {
+    sending.current = next.id;
+    void fetcher
+      .submit(written({ ...next, person }), {
+        method: "post",
+        action: pathname + search,
+        // The answer has all that the form shows, and after a save the form goes to a page that asks for everything anew.
+        defaultShouldRevalidate: false,
+      })
+      .finally(() => {
+        // Nobody takes the answer any more, and the page that is there may be from before the save. After a signing out it
+        // would lead to sign in.
+        if (!isOpen.current && next.values !== null && !draft.hasEnded())
+          void revalidate();
+        // After React Router's own update, which brings the answer.
+        startTransition(() => {
+          setEndedId(next.id);
+        });
+      });
+  };
+  const send = (next: Sent) => {
+    post(next);
+    setSent(next);
+    setStopped(null);
+  };
+
+  const focusOnReason = () => {
+    const refused = form.current?.querySelector<HTMLElement>(
+      '[aria-invalid="true"]',
+    );
+    (refused ?? summary.current)?.focus();
+  };
+  const take = useEffectEvent(() => {
+    // Also the first rendering comes here, before anything was sent.
+    if (endedId === null || endedId !== sending.current) return;
+    sending.current = null;
+    if (answer?.state === "saved") {
+      // The other way round the draft would outlive the save.
+      draft.clear();
+      // Without a session every page of ours leads to sign in, and that would take the place of the signing out.
+      if (!draft.hasEnded()) void navigate(answer.to, wayOn(answer.on));
+      return;
+    }
+    // An unknown outcome leaves the marks, and so does a submission that ended without an answer.
+    if (answer !== null && answer.state !== "unknown") draft.unmark(answer.id);
+    focusOnReason();
+  });
+  useEffect(() => {
+    take();
+  }, [endedId]);
+  const begin = useEffectEvent(() => {
+    if (sent !== null && sending.current === null) post(sent);
+  });
+  useEffect(() => {
+    begin();
+  }, []);
+  const showWhyStopped = useEffectEvent(focusOnReason);
+  useEffect(() => {
+    if (stopped !== null) showWhyStopped();
+  }, [stopped]);
+
+  const change = (next: Values) => {
+    if (sending.current === null && !isLocked) draft.change(next);
+  };
+  /** All of it is one event, so that no second one finds a gap. */
+  const save = () => {
+    if (sending.current !== null || isLocked || isOver) return;
+    const problems = problemsIn(values, required, amounts);
+    if (Object.keys(problems).length > 0) {
+      setStopped({ values, problems, reason: null });
+      return;
+    }
+    const version = draft.mark();
+    if (typeof version === "string") {
+      setStopped({ values, problems: {}, reason: version });
+      return;
+    }
+    send({ ...version, marked: [...marked, version] });
+  };
+  const submit = (event: SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    // Enter in a field must not record again what the ledger has. That takes the button for it.
+    if (!isThere) save();
+  };
+  const lookAgain = () => {
+    if (sending.current === null) send(lookUp(marked));
+  };
+  const leave = () => {
+    if (sending.current !== null || isLocked) return;
+    draft.clear();
+    onDiscard();
+    void navigate(back, { replace: true });
+  };
+
+  /** It is about what stood there then, and says nothing about what was typed since. */
+  const refusalOf = (name: string): string | null => {
+    const about = stopped ?? sent;
+    if (
+      about?.values == null ||
+      valueOf(about.values, name) !== valueOf(values, name)
+    )
+      return null;
+    if (stopped !== null) return valueOf(stopped.problems, name) || null;
+    if (answer?.state !== "refused" || !Object.hasOwn(answer.fields, name))
+      return null;
+    return answer.fields[name]?.map(reasonText).join(" ") ?? null;
+  };
+
+  return (
+    // The browser's own words about a field would come before ours, and in its own language.
+    <form ref={form} onSubmit={submit} noValidate className={styles.form}>
+      <div className={styles.messages}>
+        <div ref={summary} tabIndex={-1}>
+          <Message tone="error">
+            {stopped !== null
+              ? stopped.reason !== null && text(NOT_SENT[stopped.reason])
+              : answer !== null
+                ? whatHappened(answer, labels)
+                : sent !== null && !isUnderWay && text("form.unknown")}
+          </Message>
+        </div>
+        <Message tone="note">
+          {isUnderWay && !isSaving
+            ? text("form.finding_out")
+            : answer?.state === "saved" && text("form.saved")}
+        </Message>
+        <Message tone="note">
+          {!isOver && draft.restored && text("form.restored")}
+        </Message>
+        <Message tone="note">
+          {!isOver && !draft.kept && text("form.not_kept")}
+        </Message>
+      </div>
+      {isOver ? (
+        <div>
+          {answer.state === "saved" ? (
+            <LinkButton to={answer.to} {...wayOn(answer.on)}>
+              {text("form.go_on")}
+            </LinkButton>
+          ) : (
+            // The whole page, with its frame, comes back for whoever is signed in now.
+            <LinkButton to={pathname + search} reloadDocument>
+              {text("form.open_again")}
+            </LinkButton>
+          )}
+        </div>
+      ) : (
+        <>
+          {current !== null && (
+            <section className={styles.current} aria-labelledby={currentId}>
+              <h2 id={currentId}>{text("form.current")}</h2>
+              {current.content}
+            </section>
+          )}
+          <div className={styles.fields}>
+            <Bound
+              values={values}
+              change={change}
+              refusalOf={refusalOf}
+              readOnly={isLocked}
+            >
+              {children}
+            </Bound>
+          </div>
+          <div className={styles.actions}>
+            {isThere && (
+              <Button primary onClick={leave}>
+                {text("form.go_back")}
+              </Button>
+            )}
+            {/* Neither is disabled while it saves, or it would lose the focus. */}
+            {isThere ? (
+              // No submit button, and an element of its own, so that neither Enter nor a click on Save gets here.
+              <Button key="again" onClick={save} disabled={isStuck}>
+                {text("form.save_again")}
+              </Button>
+            ) : (
+              <Button key="save" type="submit" primary disabled={isStuck}>
+                {submitLabel}
+              </Button>
+            )}
+            {marked.length > 0 && !isSaving && (
+              <Button onClick={lookAgain}>{text("form.look_again")}</Button>
+            )}
+            <Button onClick={leave} disabled={isLocked}>
+              {text("form.discard")}
+            </Button>
+          </div>
+          {/* Below the buttons, or they would move under the second click of a double one. */}
+          <Message tone="note">{isSaving && text("form.saving")}</Message>
+        </>
+      )}
+    </form>
+  );
+}
+
+/** After a save: in the place of the form in the history, with the day of the entry for the note on the next page. */
+const wayOn = (saved: BusinessDate) => ({ replace: true, state: { saved } });
+
+const NOT_SENT = {
+  signed_out: "form.signed_out",
+  not_kept: "form.not_noted",
+} as const;
+
+const TYPED = {
+  empty: "typed.empty",
+  other_digits: "typed.other_digits",
+  letters: "typed.letters",
+  sign: "typed.sign",
+  comma_without_point: "typed.comma_without_point",
+  comma_after_point: "typed.comma_after_point",
+  unreadable: "typed.unreadable",
+} as const;
+
+/** What spares a round trip, and nothing that is a rule of the API: a field that is needed, and an amount to be read. */
+function problemsIn(
+  values: Values,
+  required: readonly string[],
+  amounts: readonly string[],
+): Record<string, string> {
+  const problems: Record<string, string> = {};
+  for (const name of new Set([...required, ...Object.keys(values)])) {
+    const value = valueOf(values, name);
+    const isEmpty = value.trim() === "";
+    if (isEmpty && !required.includes(name)) continue;
+    const typed = isAmount(name, amounts) ? parseTyped(value) : null;
+    if (typed?.ok === false) problems[name] = text(TYPED[typed.reason]);
+    else if (isEmpty) problems[name] = reasonText("missing");
+  }
+  return problems;
+}
+
+/** A name that one of the two lacks is as good as an empty one: the request is the same. */
+const areSame = (one: Values, other: Values) =>
+  Object.keys({ ...one, ...other }).every(
+    (name) => valueOf(one, name) === valueOf(other, name),
+  );
+
+/** The reason at the top. After a save there is none. */
+function whatHappened<Current>(
+  answer: FormAnswer<Current>,
+  labels: FormProps<Current>["labels"],
+): ReactNode {
+  switch (answer.state) {
+    case "saved":
+      return null;
+    case "refused":
+      return <Refusal key={answer.id} {...answer} labels={labels} />;
+    case "other_person":
+      return text("form.other_person");
+    case "unreachable":
+      return text(
+        answer.why === "ledger" ? "form.unreachable" : "form.no_sign_in",
+      );
+    case "unknown":
+      return (
+        <>
+          <p>{text("form.unknown")}</p>
+          {answer.current === null && <p>{text("form.not_asked")}</p>}
+        </>
+      );
+  }
+}
+
+/** What the API's refusal says beside its fields. Nothing of it is left out. */
+export function Refusal({
+  reason,
+  retryAfter,
+  others,
+  labels,
+}: Pick<Refused, "reason" | "retryAfter" | "others"> & {
+  labels: Readonly<Record<string, string>>;
+}) {
+  const sentence = reasonText(reason ?? "");
+  return (
+    <>
+      <p>{sentence}</p>
+      {others.length > 0 && (
+        <ul className={styles.others}>
+          {others.map(({ path, reason }, index) => (
+            <li key={index}>
+              {text("form.labelled", {
+                label: valueOf(labels, path) || text("form.other_path"),
+                reason: reasonText(reason),
+              })}
+            </li>
+          ))}
+        </ul>
+      )}
+      {retryAfter !== null && (
+        <p>{text("ledger.wait", { seconds: retryAfter })}</p>
+      )}
+      {/* The time finds the line in the log, for a reason that has no sentence of its own. */}
+      {sentence === text("reason.unknown") && <TimeOfError />}
+    </>
+  );
+}

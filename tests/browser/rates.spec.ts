@@ -46,6 +46,8 @@ const noRate = (from: string, into = "USD") =>
   text("unvalued.rate", { from, into, day: CHOSEN });
 const NO_PRICE = text("unvalued.price", { day: CHOSEN });
 const HOLDS_BACK = text("rates.holds_back");
+const ADD_RATE = text("rate.add_rate");
+const ADD_PRICE = text("rate.add_price");
 const CALCULATED = text("known.calculated");
 const NOT_YET = text("known.not_yet");
 const priced = (asset: string, price: string, currency: string) =>
@@ -93,6 +95,7 @@ test("a currency without a rate stands with the quantities that it holds back at
   expect(await linesOf(missing(page))).toEqual([
     "CAD, Canadian Dollar",
     noRate("CAD"),
+    ADD_RATE,
     HOLDS_BACK,
     "Bank A, Current",
     "50.50 CAD",
@@ -138,12 +141,14 @@ test("an asset without a price stands under its own name", async ({
   expect(await linesOf(missing(page))).toEqual([
     "Ether",
     NO_PRICE,
+    ADD_PRICE,
     HOLDS_BACK,
     "Wallet 1",
     "0.995 Ether",
     CALCULATED,
     "Example Co",
     NO_PRICE,
+    ADD_PRICE,
     HOLDS_BACK,
     "Broker C, Shares",
     "600 Example Co",
@@ -170,12 +175,14 @@ test("a share whose price has no rate stands under the currency of its price, be
   expect(lines).toEqual([
     "CAD, Canadian Dollar",
     noRate("CAD", "GEL"),
+    ADD_RATE,
     HOLDS_BACK,
     "Bank E, Savings",
     "3,400.00 CAD",
     CALCULATED,
     "RUB, Russian Ruble",
     noRate("RUB", "GEL"),
+    ADD_RATE,
     HOLDS_BACK,
     "Broker C, Shares",
     "600 Example Co",
@@ -462,6 +469,7 @@ test("a quantity that isn't known stands apart, and nothing says that the total 
   expect(await linesOf(missing(page))).toEqual([
     "CAD, Canadian Dollar",
     noRate("CAD"),
+    ADD_RATE,
     HOLDS_BACK,
     "Bank E, Savings",
     "3,400.00 CAD",
@@ -558,6 +566,7 @@ test("units on their way stand with both accounts and the day, and lead to their
   expect(await linesOf(missing(page))).toEqual([
     "RUB, Russian Ruble",
     noRate("RUB"),
+    ADD_RATE,
     HOLDS_BACK,
     "Broker C, Shares",
     "600 Example Co",
@@ -610,6 +619,7 @@ test("each quantity says how well it is known, and never passes for a current on
   expect(await linesOf(missing(page))).toEqual([
     "RUB, Russian Ruble",
     noRate("RUB"),
+    ADD_RATE,
     HOLDS_BACK,
     "Bank A, Current",
     "50.00 RUB",
@@ -943,9 +953,44 @@ test("what the catalog has no name for is there all the same", async ({
   await expect(inUse(page)).toContainText(
     priced(text("holding.asset_unnamed"), "3,000.5", "ABC"),
   );
+  // Nothing can be entered for what the lists don't have.
+  await expect(page.getByRole("link", { name: ADD_RATE })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: ADD_PRICE })).toHaveCount(0);
   // The ID is in the address of a link, and nowhere else.
   expect(await markup(page)).not.toMatch(/undefined|>[^<]*0193a6d0/);
   await checkScreen(page);
+});
+
+test("what is missing leads to its form, and from there back with the date and the currency", async ({
+  page,
+  api,
+  person,
+}) => {
+  holds(api, person, {
+    ...portfolio(),
+    holdings: [
+      ETHER,
+      CAD,
+      // The answer names the currency that its price is in.
+      held(ACCOUNT.brokerC, ASSET.share, "600", null),
+      notKnownYet(ACCOUNT.pension, ASSET.usd),
+    ],
+  });
+  await open(page, `${ON}&in=GEL`);
+  const at = "&return_to=%2Frates&on=2026-10-31&in=GEL";
+  const addresses = (name: string) =>
+    page
+      .getByRole("main")
+      .getByRole("link", { name, exact: true })
+      .evaluateAll((all) => all.map((it) => it.getAttribute("href")));
+  expect(await addresses(ADD_RATE)).toEqual([
+    `/rates/new?currency=CAD&quote_currency=GEL${at}`,
+    `/rates/new?currency=RUB&quote_currency=GEL${at}`,
+  ]);
+  expect(await addresses(ADD_PRICE)).toEqual([
+    `/rates/new?asset_id=${ASSET.ether}${at}`,
+  ]);
+  await expect(unknown(page)).toBeVisible();
 });
 
 test("names of 100 letters wrap", async ({ page, api, person }) => {

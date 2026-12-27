@@ -1,7 +1,7 @@
 import type { BusinessDate } from "../dates/business-date";
 import { type ControlProps, Field, type FieldProps } from "./field";
 
-type DateFieldProps = FieldProps &
+type DateFieldProps = Omit<FieldProps, "before" | "after"> &
   // No field has a last day: an entry after the chosen date is taken.
   Omit<ControlProps<"input">, "type" | "max" | "defaultValue"> & {
     defaultValue?: BusinessDate | undefined;

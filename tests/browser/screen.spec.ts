@@ -85,3 +85,81 @@ for (const { rule, body, says } of [
     if (says === undefined) await checkScreen(page);
     else await expect(checkScreen(page)).rejects.toThrow(says);
   });
+
+test.describe("an action that refuses", () => {
+  const LINE = "the server responded with a status of";
+
+  for (const { what, asked, refused, passes } of [
+    {
+      what: "passes if the test names its status",
+      asked: ["POST /example.data"],
+      refused: 422,
+      passes: true,
+    },
+    {
+      what: "passes each time",
+      asked: ["POST /example.data?on=1", "POST /example.data"],
+      refused: 422,
+      passes: true,
+    },
+    {
+      what: "fails without the option",
+      asked: ["POST /example.data"],
+      refused: undefined,
+      passes: false,
+    },
+    {
+      what: "fails with another status",
+      asked: ["POST /example.data"],
+      refused: 409,
+      passes: false,
+    },
+    {
+      what: "fails for another page",
+      asked: ["POST /other.data"],
+      refused: 422,
+      passes: false,
+    },
+    {
+      what: "fails for a GET",
+      asked: ["GET /example.data"],
+      refused: 422,
+      passes: false,
+    },
+    {
+      what: "fails for a GET beside it",
+      asked: ["POST /example.data", "GET /example.data"],
+      refused: 422,
+      passes: false,
+    },
+  ])
+    test(what, async ({ page }) => {
+      await page.route("**/*.data*", (route) =>
+        route.fulfill({ status: 422, body: "" }),
+      );
+      await page.route("**/example", (route) =>
+        route.fulfill({
+          contentType: "text/html",
+          body: '<!doctype html><html lang="en"><head><title>Example</title></head><body><main><h1>Example</h1><button>Save</button></main></body></html>',
+        }),
+      );
+      await page.goto("/example");
+      for (const one of asked) {
+        const [method = "", path = ""] = one.split(" ");
+        const line = page.waitForEvent("console");
+        await page.evaluate(
+          async ([method, path]) => {
+            await fetch(path, { method });
+          },
+          [method, path] as const,
+        );
+        await line;
+      }
+      const checked = checkScreen(
+        page,
+        refused === undefined ? {} : { refused },
+      );
+      if (passes) await checked;
+      else await expect(checked).rejects.toThrow(LINE);
+    });
+});

@@ -18,6 +18,7 @@ import type { CallerApi } from "../api/client";
 import { portfolioSummary } from "../api/portfolio";
 import { countries } from "../api/reference";
 import { byKey, type Held, heldOf, namesOf } from "./names";
+import { missingQuote, type QuoteEntry } from "./quote-entry";
 
 type Day = PortfolioSummary["as_of"];
 
@@ -34,6 +35,8 @@ export interface Holding extends Held {
   /** In the currency of the summary, or `null` with the reason. */
   value: SummaryHolding["value"];
   reason: SummaryHolding["reason"];
+  /** The rate or the price that gives it one, if it can be entered. */
+  entry: QuoteEntry | null;
   history: HistoryStatus;
   /** The day of the statement that the quantity was taken from. */
   observedOn: Day | null;
@@ -122,12 +125,24 @@ export async function assetsOn(
   });
 
   const holdingOf = (one: SummaryHolding): Holding => {
-    const { holder } = one;
+    const { holder, reason } = one;
+    const place = heldOf(one, known);
+    const { unit } = place;
     return {
-      ...heldOf(one, known),
+      ...place,
       availability: one.availability,
       value: one.value,
-      reason: one.reason,
+      reason,
+      entry: missingQuote(
+        {
+          reason,
+          assetId: one.asset_id,
+          // This answer doesn't say which currency the price of a security is in.
+          code: unit.isCurrency ? unit.name : null,
+        },
+        summary.currency,
+        { assets: assetList, listed },
+      ),
       history: one.history_status,
       observedOn: one.observation?.observed_on ?? null,
       statement: statementOf(one),

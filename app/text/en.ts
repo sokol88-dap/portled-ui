@@ -164,6 +164,34 @@ export const en = {
   "rates.old.one": "Of {day}, 1 day old",
   "rates.old.other": "Of {day}, {count} days old",
 
+  "rate.title": "Enter a rate",
+  "rate.title_price": "Enter a price",
+  "rate.title_any": "Enter a rate or a price",
+  "rate.add_rate": "Add this rate",
+  "rate.add_price": "Add this price",
+  "rate.worth": "What 1 {asset} is worth in {currency}",
+  "rate.worth_price": "What 1 {asset} is worth",
+  "rate.worth_label": "The number",
+  "rate.gap": "1 {asset} =",
+  "rate.turn": "Turn round",
+  "rate.turned":
+    "Type the number anew. Turning it round would be a calculation, and what counts is what your source states.",
+  "rate.currency": "Currency",
+  "rate.other_currency": "The other currency",
+  "rate.asset": "What is priced",
+  "rate.choose_currency": "Choose a currency",
+  "rate.day": "Day",
+  "rate.source": "Source",
+  "rate.source_hint": "Where you found it, such as the website of a bank",
+  "rate.to_save":
+    "This will be saved: 1 {asset} = {price} {currency}, on {day}",
+  "rate.sentence": "1 {asset} = {price} {currency}, on {day}",
+  "rate.unreadable": "An entry that Portled can't read any more",
+  "rate.is_there": "The ledger has it.",
+  "rate.not_there": "The ledger doesn't have it now.",
+  "rate.of_day": "What the ledger has of that day:",
+  "rate.none_of_day": "The ledger has nothing of that day.",
+
   "known.statement": "From the statement of {day}",
   "known.older_statement": "From an older statement, of {day}",
   "known.calculated": "Only calculated",
@@ -402,6 +430,44 @@ export const en = {
   "list.empty": "No operation is recorded yet.",
   "list.none_match": "No operation matches.",
   "list.refused": "Nothing is listed until this is chosen anew.",
+
+  "form.save": "Save",
+  "form.save_again": "Save again anyway",
+  "form.discard": "Discard",
+  "form.look_again": "Look again",
+  "form.go_back": "It is saved, go back",
+  "form.saving": "Saving",
+  "form.finding_out": "Finding out whether this was saved",
+  "form.restored": "This is what you typed before.",
+  "form.not_kept":
+    "This browser can't keep what you type. It is lost if you leave or reload this page.",
+  "form.not_noted":
+    "Nothing was sent, because this browser couldn't note it down first.",
+  "form.signed_out": "You are being signed out. Nothing was sent.",
+  "form.labelled": "{label}: {reason}",
+  "form.other_path": "Something that isn't on this form",
+  "form.unreachable": "The ledger can't be reached. Nothing was saved.",
+  "form.no_sign_in": "Signing in isn't possible now. Nothing was saved.",
+  "form.unknown": "It isn't known whether this was saved.",
+  "form.not_asked": "The ledger can't be asked now either.",
+  "form.current": "What the ledger holds now",
+  "form.other_person": "Someone else is signed in now. Nothing was saved.",
+  "form.open_again": "Open the form again",
+  "form.saved": "Saved",
+  "form.go_on": "Go on",
+  "form.not_counted":
+    "Saved. It is of {day}, so it isn't counted on {shown} yet.",
+
+  "typed.empty": "An amount is needed.",
+  "typed.other_digits": "Write it with the digits 0 to 9.",
+  "typed.letters": "Write digits only, without letters.",
+  "typed.sign": "Write it without a sign.",
+  "typed.comma_without_point":
+    "The comma could mean two things. Write 1300 or 1,300.00 for a thousand and three hundred, and 1.3 for one and three tenths.",
+  "typed.comma_after_point":
+    "Write the decimals after a point, such as 1300.50.",
+  "typed.unreadable":
+    "This can't be read as an amount. Write it as in 1300.50.",
 
   "ledger.unreachable": "The ledger can't be reached",
   "ledger.unreachable_help":

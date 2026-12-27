@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  entryPath,
   changedView,
   readView,
   searchOf,
@@ -96,6 +97,22 @@ describe("viewPath", () => {
       "/?group=country&on=2026-10-31&in=GEL",
     );
     expect(viewPath("/?on=2026-11-02", here)).toBe("/?on=2026-11-02&in=GEL");
+  });
+});
+
+describe("entryPath", () => {
+  test("leads back to the page as it is, but for the date and the currency", () => {
+    expect(
+      entryPath("/rates/new?currency=CAD&quote_currency=USD", {
+        pathname: "/why/1/2",
+        search: "?group=kind&closed=bank&on=2026-10-31&in=GEL",
+      }),
+    ).toBe(
+      "/rates/new?currency=CAD&quote_currency=USD&return_to=%2Fwhy%2F1%2F2%3Fgroup%3Dkind%26closed%3Dbank",
+    );
+    expect(entryPath("/rates/new", { pathname: "/", search: "" })).toBe(
+      "/rates/new?return_to=%2F",
+    );
   });
 });
 

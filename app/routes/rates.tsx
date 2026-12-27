@@ -14,6 +14,7 @@ import {
 import { format } from "../amounts/amount";
 import { BusinessDate } from "../components/business-date";
 import { DocumentText } from "../components/document-text";
+import { EntryLink } from "../components/entry-link";
 import { HeldUnits, HoldingPlace } from "../components/holding";
 import { HowKnown } from "../components/how-known";
 import { nameOfUnit, wordsOfPlace } from "../components/names";
@@ -181,6 +182,11 @@ function WhatIsMissing({ day, into, missing, unknown }: Rates) {
           <p>
             <Reason missing={entry} day={day} into={into} />
           </p>
+          {entry.entry !== null && (
+            <p>
+              <EntryLink entry={entry.entry} />
+            </p>
+          )}
           <p className={styles.quiet}>{text("rates.holds_back")}</p>
           <Holdings holdings={entry.holdings} day={day} />
         </div>

@@ -20,13 +20,14 @@ import { AmountsHidden } from "../amounts/hidden";
 import { LinkButton } from "../components/button";
 import { ErrorPage, errorTitle, FailurePage } from "../components/error-page";
 import { Frame } from "../components/frame";
+import { SavedNote } from "../components/saved-note";
 import { callerContext, requestIdContext, viewContext } from "../context";
 import { todayInUtc } from "../dates/business-date";
-import { useSigningOutElsewhere } from "../forms/drafts";
+import { useRefusedVersion, useSigningOutElsewhere } from "../forms/drafts";
 import { SignOutButton } from "../forms/sign-out-button";
 import { reasonText } from "../text/codes";
 import { text } from "../text/text";
-import { readView, withKnownCurrency } from "../view/view";
+import { readView, shownDay, withKnownCurrency } from "../view/view";
 import type { Route } from "./+types/signed-in";
 
 export const middleware: Route.MiddlewareFunction[] = [
@@ -105,6 +106,8 @@ export default function SignedIn({ loaderData }: Route.ComponentProps) {
   return (
     <AmountsHidden value={loaderData.amountsHidden}>
       <Frame data={loaderData} signOut={<SignOutButton />}>
+        {/* Always there, because a live region is heard only if it was on the page before its text. */}
+        <SavedNote on={shownDay(loaderData.view)} />
         <Outlet />
       </Frame>
     </AmountsHidden>
@@ -114,6 +117,7 @@ export default function SignedIn({ loaderData }: Route.ComponentProps) {
 /** The page of the failure in the frame, as far as anything is known for that. */
 export function ErrorBoundary({ error, loaderData }: Route.ErrorBoundaryProps) {
   useSigningOutElsewhere();
+  useRefusedVersion(error);
   // There is nothing to go to without access, and the page has the button to sign out.
   if (isNoAccess(error)) return <Failure error={error} />;
   return (
@@ -126,19 +130,17 @@ export function ErrorBoundary({ error, loaderData }: Route.ErrorBoundaryProps) {
 function Failure({ error }: { error: unknown }) {
   const { pathname, search } = useLocation();
   const problem = problemOf(error);
-  if (problem === null) return <ErrorPage error={error} />;
+  // As a document, because what failed may have been the server itself.
+  const again = (
+    <LinkButton to={pathname + search} reloadDocument>
+      {text("action.try_again")}
+    </LinkButton>
+  );
+  if (problem === null) return <ErrorPage error={error} again={again} />;
   return (
     <FailurePage
       title={titleOf(error)}
-      action={
-        isNoAccess(error) ? (
-          <SignOutButton />
-        ) : (
-          <LinkButton to={pathname + search} reloadDocument>
-            {text("action.try_again")}
-          </LinkButton>
-        )
-      }
+      action={isNoAccess(error) ? <SignOutButton /> : again}
     >
       <Explanation {...problem} />
     </FailurePage>

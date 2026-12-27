@@ -4,18 +4,33 @@ import { isRouteErrorResponse, useLocation } from "react-router";
 import { now } from "../dates/timestamp";
 import { Text, text } from "../text/text";
 import { LinkButton } from "./button";
+import styles from "./error-page.module.css";
 import { useHydrated } from "./hydrated";
 import { Page } from "./page";
 import { Timestamp } from "./timestamp";
 
-/** The page for whatever has no page of its own. It says nothing about the error, and nothing about a person. */
-export function ErrorPage({ error }: { error: unknown }) {
+/**
+ * The page for whatever has no page of its own. It says nothing about the error, and nothing about a person. `again` is a
+ * way back to what failed, which a page that isn't there has none of.
+ */
+export function ErrorPage({
+  error,
+  again,
+}: {
+  error: unknown;
+  again?: ReactNode;
+}) {
   const missing = isMissing(error);
   return (
     <FailurePage
       title={errorTitle(error)}
       timed={!missing}
-      action={<LinkButton to="/">{text("error.start")}</LinkButton>}
+      action={
+        <>
+          {!missing && again}
+          <LinkButton to="/">{text("error.start")}</LinkButton>
+        </>
+      }
     >
       {!missing && <p>{text("error.general_help")}</p>}
     </FailurePage>
@@ -53,13 +68,13 @@ export function FailurePage({
       {children}
       {/* If one failing page follows another, React Router keeps this component. The key gives each its time. */}
       {timed && hydrated && <TimeOfError key={key} />}
-      <div>{action}</div>
+      <div className={styles.actions}>{action}</div>
     </Page>
   );
 }
 
-/** Only the browser renders it, because the server's clock would say another time than the browser's. */
-function TimeOfError() {
+/** When it came. Only the browser renders it, because the server's clock would say another time than the browser's. */
+export function TimeOfError() {
   const [moment] = useState(now);
   return (
     <p>

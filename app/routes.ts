@@ -12,6 +12,7 @@ export default [
     route("operations", "routes/operations.tsx"),
     route("operations/:operationId", "routes/operation.tsx"),
     route("rates", "routes/rates.tsx"),
+    route("rates/new", "routes/rates.new.tsx"),
     route("statements/:importId/file", "routes/statement.file.ts"),
     route("preferences/amounts", "routes/preferences.amounts.tsx"),
   ]),

@@ -423,7 +423,7 @@ The skills are complete already: they came with the design. This step proves the
 - After saving: back to where the person came from, with the total as it is now. The form's entry in the history is replaced.
 - **The version is marked in the draft before it is sent**, and only a definite answer clears the mark. An unknown outcome, and a form that opens with a mark, read the quotes of that day and asset first and say whether the rate is there. Only then is Save offered. `POST /quotes` takes no key, so sending it again blindly would record it twice.
 
-**Files.** `app/forms/*`, `app/routes/rates.new.tsx`, `app/.server/api/portfolio.ts`, `tests/unit/forms.test.ts`, `tests/browser/rate-entry.spec.ts`, `tests/server/form-answers.test.ts`
+**Files.** `app/forms/*`, `app/routes/rates.new.tsx`, `app/.server/api/portfolio.ts`, `app/.server/api/page-failure.ts`, `app/.server/screens/quote-entry.ts`, `app/.server/screens/frame.ts`, `app/.server/screens/rates.ts`, `app/.server/screens/assets.ts`, `app/routes/rates.tsx`, `app/routes/home.tsx`, `app/routes/signed-in.tsx`, `app/view/view.ts`, `app/components/entry-link.tsx`, `app/components/saved-note.tsx`, `app/components/currency-options.tsx`, `app/components/field.tsx`, `app/components/error-page.tsx`, `tests/unit/forms.test.ts`, `tests/browser/rate-entry.spec.ts`, `tests/browser/screen.ts`, `tests/server/form-answers.test.ts`, `tests/support/portfolio.ts`, `tests/e2e/rate-entry.spec.ts`
 
 **Tests to write first.**
 - `forms.test.ts`: names to a body with lists; a refusal of a path that isn't on the form goes to the top.

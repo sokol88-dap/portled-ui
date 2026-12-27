@@ -21,7 +21,7 @@ How a request travels is in [architecture.md](../../../docs/architecture.md#the-
 
 ## Loaders
 
-- **Fetch only in loaders**, never in `useEffect`. The exceptions are the PDF page and nothing else.
+- **Fetch only in loaders**, never in `useEffect`. There are two exceptions: the PDF page, and the look-up of a form that opens with a mark, which `Form` sends from an effect because only the browser knows the mark.
 - Return what the screen shows, field by field. Everything returned is written into the page and can be read there.
 - Use the `url` argument. `request.url` contains `.data` and React Router's own parameters.
 - Pass `request.signal` to reads and downloads.
@@ -33,6 +33,7 @@ How a request travels is in [architecture.md](../../../docs/architecture.md#the-
 - One action does one thing. Read the form with the shared form helpers, send the change, answer with a `FormAnswer`. The only further calls are those that `building-forms` asks for, after an unknown outcome or a reused key.
 - **Never pass `request.signal` to a change.** The browser aborts requests when a person moves on, and the change would have an unknown outcome.
 - **After a success an action of a form with a draft returns `saved` with the address to go to.** It never redirects: the shared `Form` has to clear the draft first, and then goes there and replaces the history entry, so that a reload sends nothing. Only an action without a draft, such as signing out or hiding amounts, answers with `redirect`. If it leads back to the page that it was sent from, its form has `navigate={false}` and it answers with `replace`: then the page keeps its address if the request fails, and gets no second entry in the history.
+- **An action that has sent a change throws `pageFailure(error, id)` for a `403` or a `404`**, with the ID of the version that it sent ([what a route throws](../../../docs/architecture.md#what-a-route-throws)).
 - **An answer with a `4xx` or `5xx` status doesn't make the loaders run again.** That keeps the form as it is. If the screen has to show new facts, such as a newer revision, the action reads them and returns them.
 - An action of an upload never calls `request.formData()`: that holds the file in memory (`calling-the-api`).
 
@@ -42,7 +43,7 @@ How a request travels is in [architecture.md](../../../docs/architecture.md#the-
 - **Links between screens with amounts use `ViewLink`, and the address in `saved` or in a redirect comes from `viewPath`**. Both keep `on` and `in`. A plain `Link` loses the chosen date.
 - Change a search parameter without dropping the others: `changedView` does it for the date and the currency.
 - Build paths with `href("/accounts/:accountId", {accountId})`. The compiler then knows them.
-- `return_to`, and every other target that comes from outside, goes through `safeReturnTo`.
+- `return_to`, and every other target that comes from outside, goes through `safeReturnTo`. A link to a form is made with `entryPath`. A form never leads back to itself: compare the path with `matchRoutes`, because `/Rates/new/` and `/rates/ne%77` are the same route.
 - A link that changes one thing of the query starts from `useNextSearch()` of `app/view/next-search.ts`. The query of the page alone undoes a choice that is still being asked for.
 - **A link, a form or a `navigate` that changes only a part of its screen has `preventScrollReset`.** Without it the page jumps to its top ([the place on a page](../../../docs/architecture.md#the-place-on-a-page)).
 - To another origin, or to a path that answers with a redirect to one, use `redirectDocument`. A download is a plain `<a>`, not a `Link`, which would fetch it as data. It has no attribute `download`, with which a browser could save an error page as the file. Its address comes from `viewPath`, so that the error page keeps the date.

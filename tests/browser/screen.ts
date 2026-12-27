@@ -5,22 +5,32 @@ import { expect, type Page, type Response, test } from "@playwright/test";
 
 const WIDTHS = [1280, 360];
 
-/** What the browser said about each page: its console and the errors that nobody caught. */
-const complaints = new WeakMap<Page, { text: string; url?: string }[]>();
+/** What the browser said about each page, its console and the errors that nobody caught, and what its actions got. */
+interface Heard {
+  complaints: { text: string; url?: string }[];
+  /** The answers to each `POST`. */
+  answers: { status: number; url: string }[];
+}
+const heard = new WeakMap<Page, Heard>();
 
 /** Has to run before the page opens anything. The `page` of test.ts does it. */
 export function listen(page: Page): void {
-  const heard: { text: string; url?: string }[] = [];
-  complaints.set(page, heard);
+  const complaints: Heard["complaints"] = [];
+  const answers: Heard["answers"] = [];
+  heard.set(page, { complaints, answers });
   // What the content security policy blocks is here too, as an error.
   page.on("console", (message) => {
-    heard.push({
+    complaints.push({
       text: `${message.type()}: ${message.text()}`,
       url: message.location().url,
     });
   });
   page.on("pageerror", (error) => {
-    heard.push({ text: `uncaught: ${error.message}` });
+    complaints.push({ text: `uncaught: ${error.message}` });
+  });
+  page.on("response", (response) => {
+    if (response.request().method() === "POST")
+      answers.push({ status: response.status(), url: response.url() });
   });
 }
 
@@ -45,8 +55,14 @@ export async function untilHydrated(page: Page): Promise<void> {
 /**
  * The screen as it is now, in both colour schemes and at both widths: axe, no sideways scrolling, every action reached
  * with Tab, and nothing on the console since the page was made. With a dialog open it checks the dialog's actions.
+ *
+ * The browser writes a line about each refused answer of an action. `refused` is the status that the test expects: as many
+ * lines of it pass as this page's own action has answered with it.
  */
-export async function checkScreen(page: Page): Promise<void> {
+export async function checkScreen(
+  page: Page,
+  { refused = 0 }: { refused?: number } = {},
+): Promise<void> {
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 800 });
     for (const colorScheme of ["light", "dark"] as const) {
@@ -71,19 +87,24 @@ export async function checkScreen(page: Page): Promise<void> {
     });
   }
 
-  const heard = complaints.get(page);
-  if (heard === undefined) throw new Error("Use the test of test.ts");
-  // The browser also names the status of an error page there, which is what such a page is for.
-  const ownStatus = (url?: string) => url === page.url();
+  const said = heard.get(page);
+  if (said === undefined) throw new Error("Use the test of test.ts");
+  const here = page.url();
+  const action = `${new URL(here).pathname}.data`;
+  const isOfAction = (url = here) => new URL(url).pathname === action;
+  let expected = said.answers.filter(
+    ({ status, url }) => status === refused && isOfAction(url),
+  ).length;
+  const left = said.complaints.filter(({ text, url }) => {
+    if (!text.startsWith("error: Failed to load resource")) return true;
+    // The browser also names the status of an error page there, which is what such a page is for.
+    if (url === here) return false;
+    if (!isOfAction(url) || !text.includes(`a status of ${refused} `))
+      return true;
+    return expected-- <= 0;
+  });
   expect(
-    heard
-      .filter(
-        ({ text, url }) =>
-          !(
-            text.startsWith("error: Failed to load resource") && ownStatus(url)
-          ),
-      )
-      .map(({ text }) => text),
+    left.map(({ text }) => text),
     "the console",
   ).toEqual([]);
 }
