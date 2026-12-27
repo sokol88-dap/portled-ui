@@ -7,6 +7,9 @@ export interface FieldProps {
   hint?: ReactNode;
   /** Why the value isn't taken. */
   refusal?: ReactNode;
+  /** Words on the line of the control, such as "1 CAD =" and "USD". The label says it all, so nobody hears them. */
+  before?: ReactNode;
+  after?: ReactNode;
 }
 
 /** What a native control takes from the caller. The rest comes from its field. */
@@ -27,11 +30,20 @@ export function Field({
   label,
   hint,
   refusal,
+  before,
+  after,
   children,
 }: FieldProps & { children: (ties: Ties) => ReactNode }) {
   const id = useId();
   const refusalId = refusal ? `${id}-refusal` : "";
   const hintId = hint ? `${id}-hint` : "";
+  const control = children({
+    id,
+    className: styles.control,
+    // The refusal is heard first.
+    "aria-describedby": `${refusalId} ${hintId}`.trim() || undefined,
+    "aria-invalid": refusal ? true : undefined,
+  });
   return (
     <div className={styles.field}>
       <label className={styles.label} htmlFor={id}>
@@ -42,13 +54,15 @@ export function Field({
           {hint}
         </div>
       )}
-      {children({
-        id,
-        className: styles.control,
-        // The refusal is heard first.
-        "aria-describedby": `${refusalId} ${hintId}`.trim() || undefined,
-        "aria-invalid": refusal ? true : undefined,
-      })}
+      {before || after ? (
+        <div className={styles.line}>
+          {before && <span aria-hidden="true">{before}</span>}
+          {control}
+          {after && <span aria-hidden="true">{after}</span>}
+        </div>
+      ) : (
+        control
+      )}
       {refusal && (
         <div id={refusalId} className={styles.refusal}>
           {refusal}

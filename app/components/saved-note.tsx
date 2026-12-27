@@ -1,0 +1,70 @@
+import { useLocation } from "react-router";
+
+import {
+  type BusinessDate as Day,
+  daysBetween,
+  isCalendarDate,
+} from "../dates/business-date";
+import { Text, text } from "../text/text";
+import { changedView } from "../view/view";
+import { BusinessDate } from "./business-date";
+import { LinkButton } from "./button";
+import { useHydrated } from "./hydrated";
+import { Message } from "./message";
+import styles from "./saved-note.module.css";
+
+/**
+ * Says on the page after a form that it was saved. The form puts the day of the entry into the state of the history
+ * entry, so the note is there again after a reload. The server never has that state, so the first rendering is without
+ * it. `on` is the day that the page shows.
+ */
+export function SavedNote({ on }: { on: Day | null }) {
+  const location = useLocation();
+  const day = useHydrated() ? savedDay(location.state) : null;
+  const isLater = day !== null && on !== null && daysBetween(on, day) > 0;
+  return (
+    <div className={day === null ? undefined : styles.note}>
+      <Message tone="note">
+        {day !== null &&
+          (isLater ? (
+            <div className={styles.later}>
+              <p>
+                <Text
+                  id="form.not_counted"
+                  values={{
+                    day: <BusinessDate date={day} />,
+                    shown: <BusinessDate date={on} />,
+                  }}
+                />
+              </p>
+              <LinkButton
+                to={{
+                  search: changedView(new URLSearchParams(location.search), {
+                    on: day,
+                  }),
+                }}
+              >
+                {/* The button is a flex box, which would drop the space before the day. */}
+                <span>
+                  <Text
+                    id="view.show_day"
+                    values={{ day: <BusinessDate date={day} /> }}
+                  />
+                </span>
+              </LinkButton>
+            </div>
+          ) : (
+            text("form.saved")
+          ))}
+      </Message>
+    </div>
+  );
+}
+
+/** The history belongs to the browser, so its state can be anything. */
+function savedDay(state: unknown): Day | null {
+  if (typeof state !== "object" || state === null || !("saved" in state))
+    return null;
+  const { saved } = state;
+  return typeof saved === "string" && isCalendarDate(saved) ? saved : null;
+}

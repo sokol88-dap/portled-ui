@@ -217,7 +217,7 @@ test("the total says that it is partial, why, what of it is available, and how o
   ).toBeVisible();
   await expect(main.getByText(text("assets.unanchored"))).toHaveCount(0);
   expect(await missing(page)).toEqual([
-    `Bank E, Savings; 3,400.00 CAD; ${text("unvalued.rate", { from: "CAD", into: "USD", day: CHOSEN })}`,
+    `Bank E, Savings; 3,400.00 CAD; ${text("unvalued.rate", { from: "CAD", into: "USD", day: CHOSEN })}; ${text("rate.add_rate")}`,
   ]);
   await expect(main).not.toContainText("NaN");
 });
@@ -430,11 +430,11 @@ test("says in words why each holding has no value", async ({
   await open(page, ON);
   const rate = { into: "USD", day: CHOSEN };
   const reasons = [
-    `Bank E, Savings; 3,400.00 CAD; ${text("unvalued.rate", { from: "CAD", ...rate })}`,
+    `Bank E, Savings; 3,400.00 CAD; ${text("unvalued.rate", { from: "CAD", ...rate })}; ${text("rate.add_rate")}`,
     // The ledger doesn't say here which currency the price is in.
     `Broker C, Shares; 600 Example Co; ${text("unvalued.price_rate", rate)}`,
     `Pension fund P, Savings plan; ${text("holding.unknown", { unit: "RUB" })}; ${text("unvalued.quantity")}`,
-    `Wallet 1; 0.995 Ether; ${text("unvalued.price", { day: CHOSEN })}`,
+    `Wallet 1; 0.995 Ether; ${text("unvalued.price", { day: CHOSEN })}; ${text("rate.add_price")}`,
   ];
   expect(await missing(page)).toEqual(reasons);
   await expect(
@@ -459,6 +459,52 @@ test("says in words why each holding has no value", async ({
   expect((await missing(page)).at(-1)).toBe(
     `Wallet 1; 0.995 Ether; ${text("unvalued.unclear")}`,
   );
+});
+
+test("what is missing leads to its form, and from there back to the list as it stands", async ({
+  page,
+  api,
+  person,
+}) => {
+  const all = portfolio();
+  const ether = {
+    ...held(ACCOUNT.wallet, ASSET.ether, "0.995", null),
+    reason: "missing_price" as const,
+  };
+  const holdings = [
+    held(ACCOUNT.canada, ASSET.cad, "3400", null),
+    ether,
+    onItsWay(ASSET.cad, "50", null, {
+      from: ACCOUNT.current,
+      to: ACCOUNT.canada,
+      sent_on: "2026-10-28",
+    }),
+  ];
+  holds(api, person, { ...all, holdings });
+  await open(page, `${ON}&in=GEL&group=kind&closed=wallet`);
+  const back =
+    "&return_to=%2F%3Fgroup%3Dkind%26closed%3Dwallet&on=2026-10-31&in=GEL";
+  const rate = `/rates/new?currency=CAD&quote_currency=GEL${back}`;
+  const addresses = (name: string) =>
+    link(page, name).evaluateAll((all) =>
+      all.map((it) => it.getAttribute("href")),
+    );
+  // Units on their way are like those at an account.
+  expect(await addresses(text("rate.add_rate"))).toEqual([rate, rate]);
+  expect(await addresses(text("rate.add_price"))).toEqual([
+    `/rates/new?asset_id=${ASSET.ether}${back}`,
+  ]);
+
+  // The list of the ledger has no such currency, and the catalog no such asset.
+  holds(api, person, {
+    ...all,
+    assets: [currency(ASSET.cad, "ABC", "Made up")],
+    holdings,
+  });
+  await open(page, ON);
+  await expect(page.getByText(text("assets.missing"))).toBeVisible();
+  await expect(link(page, text("rate.add_rate"))).toHaveCount(0);
+  await expect(link(page, text("rate.add_price"))).toHaveCount(0);
 });
 
 test("says how well each holding is known, and what isn't known in words", async ({

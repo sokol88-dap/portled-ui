@@ -12,6 +12,7 @@ import type { CallerApi } from "../api/client";
 import { portfolioSummary } from "../api/portfolio";
 import { type Holding, statementOf } from "./assets";
 import { byKey, heldOf, namesOf, type Unit } from "./names";
+import { missingQuote, type QuoteEntry } from "./quote-entry";
 
 type Day = PortfolioSummary["as_of"];
 
@@ -30,7 +31,11 @@ export interface HeldBack extends Pick<
 }
 
 /** What is missing, and what it holds back. A name is `null` if the catalog or the API's list has none. */
-export type Missing = { holdings: HeldBack[] } & (
+export type Missing = {
+  holdings: HeldBack[];
+  /** The rate or the price itself, if it can be entered. */
+  entry: QuoteEntry | null;
+} & (
   | { kind: "rate"; code: string; name: string | null }
   | { kind: "price"; name: string | null }
   /** The ledger doesn't say what is missing, or says it in a way that Portled doesn't know yet. */
@@ -96,10 +101,20 @@ export async function ratesOn(
     asset_id,
     group_key: code,
   }: SummaryHolding): [key: string, missing: Missing] => {
+    const entry = missingQuote(
+      { reason, assetId: asset_id, code },
+      summary.currency,
+      { assets: assetList, listed },
+    );
     if (reason === "missing_price")
       return [
         `price ${asset_id}`,
-        { kind: "price", name: names.unitOf(asset_id).name, holdings: [] },
+        {
+          kind: "price",
+          name: names.unitOf(asset_id).name,
+          entry,
+          holdings: [],
+        },
       ];
     if (reason === "missing_fx_rate" && code !== null)
       return [
@@ -108,10 +123,11 @@ export async function ratesOn(
           kind: "rate",
           code,
           name: currencies.get(code)?.name ?? null,
+          entry,
           holdings: [],
         },
       ];
-    return ["unclear", { kind: "unclear", holdings: [] }];
+    return ["unclear", { kind: "unclear", entry, holdings: [] }];
   };
 
   const missing = new Map<string, Missing>();

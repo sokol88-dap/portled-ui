@@ -22,6 +22,11 @@ test("a ledger that can't be reached", () => {
   });
 });
 
+test("what says nothing about a version names none", () => {
+  for (const error of [new ApiUnreachable(), new NoTokenNow()])
+    expect(JSON.stringify(pageFailure(error, "v1"))).not.toContain("v1");
+});
+
 test("no token now", () => {
   expect(pageFailure(new NoTokenNow())).toMatchObject({
     data: { problem: "sign_in_unavailable" },
@@ -59,6 +64,25 @@ describe("a refusal", () => {
       notFound(),
     ])
       expect(failure).toMatchObject({ data: null, init: { status: 404 } });
+  });
+
+  test("of a change names the version that it is about, also if nothing was found", () => {
+    expect(pageFailure(new ApiRefused(403, REFUSAL, null), "v1")).toMatchObject(
+      {
+        data: { problem: "refused", reason: REFUSAL.reason, version: "v1" },
+        init: { status: 403 },
+      },
+    );
+    expect(pageFailure(new ApiRefused(404, null, null), "v1")).toMatchObject({
+      data: { version: "v1" },
+      init: { status: 404 },
+    });
+  });
+
+  test("of a read names none", () => {
+    expect(
+      JSON.stringify(pageFailure(new ApiRefused(403, REFUSAL, null))),
+    ).not.toContain("version");
   });
 
   test.each([

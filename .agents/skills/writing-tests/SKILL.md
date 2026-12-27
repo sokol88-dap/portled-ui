@@ -59,6 +59,8 @@ One for a journey, in `tests/e2e/`, against [the real system](../../../docs/test
 - Failures are the main part here. For each call a screen makes: refused, unreachable, outcome unknown where it changes something.
 - Two things at once: hold the first at the stand-in, start the second, then let go. Never a pause.
 - A security rule has a test that breaks it: the wrong `Origin`, another `Host`, no cookie, another person's cookie.
+- After an action that was refused, `checkScreen(page, {refused: 422})` names the status that the test expects on the browser's console.
+- After a save wait for the address of the next page first. The form says "Saved" too, until that page is there.
 - End a screen's test with `checkScreen(page)`. It checks the page as it is, so call it again for another state, such as an open dialog.
 - With amounts hidden, search `markup(page)` for each made-up amount, and first show that the search finds them while they are visible. Compare the list with every number that the visible page shows, as `specimen.spec.ts` does, or one is forgotten unnoticed.
 

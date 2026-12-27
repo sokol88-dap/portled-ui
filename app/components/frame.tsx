@@ -14,6 +14,7 @@ import { changedView, shownDay, type View } from "../view/view";
 import { ViewLink } from "../view/view-link";
 import { Button, LinkButton } from "./button";
 import { BusinessDate } from "./business-date";
+import { type CurrencyChoice, CurrencyOptions } from "./currency-options";
 import { DateField } from "./date-field";
 import { useAddressValues } from "./form-values";
 import styles from "./frame.module.css";
@@ -28,16 +29,10 @@ interface FrameData {
   /** The person's own and all others, and the one that is taken without a choice. `null` if the ledger couldn't say. */
   currencies: {
     display: string;
-    own: readonly Choice[];
-    others: readonly Choice[];
+    own: readonly CurrencyChoice[];
+    others: readonly CurrencyChoice[];
   } | null;
   amountsHidden: boolean;
-}
-
-interface Choice {
-  code: string;
-  /** `null` if the ledger has none for it. */
-  name: string | null;
 }
 
 interface FrameProps {
@@ -181,14 +176,7 @@ function ViewForm({
               // Nobody can say which there are, but this one is chosen.
               view.in !== null && <option value={view.in}>{view.in}</option>
             ) : (
-              <>
-                <optgroup label={text("view.own_currencies")}>
-                  <Options of={currencies.own} />
-                </optgroup>
-                <optgroup label={text("view.other_currencies")}>
-                  <Options of={currencies.others} />
-                </optgroup>
-              </>
+              <CurrencyOptions {...currencies} />
             )}
           </SelectField>
         </div>
@@ -198,14 +186,6 @@ function ViewForm({
       </div>
     </form>
   );
-}
-
-function Options({ of }: { of: readonly Choice[] }) {
-  return of.map(({ code, name }) => (
-    <option key={code} value={code}>
-      {name === null ? code : text("currency.named", { code, name })}
-    </option>
-  ));
 }
 
 /**

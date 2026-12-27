@@ -7,11 +7,27 @@ description: How to build a form in portled-ui that keeps what was typed, shows 
 
 The reasons and the cases are in [ADR-0008](../../../docs/decisions/0008-forms-keep-their-key-and-their-text.md). The [source layout](../../../docs/architecture.md#source-layout) says where the shared parts named here live. Use them, don't write a second kind.
 
+## The parts
+
+Look at `app/routes/rates.new.tsx`, the first form, before you write another one.
+
+| Part | Does |
+|---|---|
+| `Form` in `app/forms/form.tsx` | Everything that is the same for each form: the draft, the marks, one submission at a time, the look-up, the summary, the focus. A route gives it the fields, `required`, `amounts`, `labels`, `back`, and `showCurrent`, which puts what the ledger holds now into words. |
+| `readSubmission`, `toBody` | The action's side: who sent what, and the request made of the names |
+| `refused`, `otherPerson`, `unreachable`, `unknown` in `app/forms/answer.ts` | The answers with their status. `saved` is returned as it is. |
+
+- **One `Form` for each address**, because the draft belongs to the person and the address. Two of them on one page overwrite each other's text and marks. A page with several requests has one draft with a mark for each row, and shares the types and the checks.
+- The fields are controlled: spread `field(name)` into `<TextField>`, `<AmountField>`, `<DateField>` or `<SelectField>`. Change several at once with one `change(next)`, and never with two. It does nothing while the form is locked, during a save and until every mark is settled, so don't keep a value in a state of your own.
+- The first rendering has `initial` in disabled fields. So `initial` holds nothing that only the browser knows.
+- **What the change is about comes from the address, and never from the values.** They come from the browser's storage and can name another record. Take from them only the names that the form has.
+
 ## Fields
 
 - **A field's `name` is the path of the API's field**: `quantity`, `debit.amount`, `fees.0.booked_on`. The refusal's `fields[].path` then finds it, and `toBody` builds the request from the names.
-- What only the form needs starts with `_`, such as `_key` and `_person`. `toBody` leaves it out.
+- What only the form needs starts with `_`, such as `_turned`. `toBody` leaves it out. `_id`, `_person`, `_marked` and `_look` are `Form`'s own, and only `app/forms/submission.ts` knows them.
 - An empty optional field is left out of the request. The API refuses `""`. In an upload nobody can take it out later, so the browser doesn't send it.
+- `toBody<QuoteRequest>(values, ["price"])` takes the paths of the amounts, with a `*` for a place in a list. The compiler knows them from the request. A row of a list is never dropped, also an empty one, or the paths of a refusal would name another row.
 - An amount is `<AmountField>`: `type="text"` with `inputMode="decimal"`, never `type="number"`, which rounds, takes `1e5` and changes with the mouse wheel. A date is `<DateField>`, without a maximum.
 - Check in the browser only what spares a round trip: required, a form of amount that can't be read. The API's rules stay with the API. Don't copy one, such as "received before sent".
 
@@ -19,6 +35,7 @@ The reasons and the cases are in [ADR-0008](../../../docs/decisions/0008-forms-k
 
 - Return `refused(error, fieldNames)`, with the API's status. It puts each reason beside its field, and what has no field on the screen at the top. **Nothing may be dropped.** Test a path that the form doesn't have.
 - Beside the field means: the text is in the field's `aria-describedby`, the field has `aria-invalid`, which the fields of `app/components/` do with what they get as `refusal`, and the focus moves to the first refused field, or to the summary.
+- **A `403` and a `404` are pages**, also for an action: `throw pageFailure(error, id)`, with the ID of the version, so that the error page clears its mark.
 - Say the details in words and with components: the shortfall as `<Amount>`, the day as `<BusinessDate>`.
 - `409 stale_revision` shows the newer state and keeps the text. Never repeat with the newer revision without asking.
 
@@ -34,7 +51,9 @@ For operations, corrections, uploads and commits:
 
 A form that opens with a mark settles it before Save is there:
 - with a key: send the **newest** marked version again, and say that the save is being finished. The oldest could record content that the person has corrected since. Two can't do that: an upload, whose file is gone, leads to the list of statements, and a commit reads the import and shows its state.
-- without a key: show the text and the current state. Send nothing by itself.
+- without a key: show the text and the current state. Send nothing by itself, and not at Enter in a field either once the ledger has what the fields say: saving again has a button of its own that is no submit button. `Form` asks the same action with `values: null`, and the action only reads then.
+
+**The look-up answers for each marked version by itself**, from that version's own values. Two lost answers can be about different days.
 
 **After a success** the action returns `saved` with the address to go to, never a redirect. `Form` removes the draft with its marks, then navigates and replaces the history entry.
 
@@ -44,8 +63,9 @@ Without a key, for accounts, institutions, assets, balances, rates, settings and
 
 ## Drafts
 
-- `useDraft` keeps the values and the key in `sessionStorage` under the person and the address. Clear it after a success and on Discard. Pressing the button to sign out clears all of them, in every tab through the `BroadcastChannel`, and nothing is written after that. A draft from before the last signing out is removed, not restored: a reopened tab can bring one back. Never keep a draft in `localStorage`.
-- Restoring says so: "This is what you typed before you were signed out."
+- `useDraft` keeps the values and the key in `sessionStorage` under the person and the address. `Form` clears it after a success and on Discard. Pressing the button to sign out clears all of them, in every tab through the `BroadcastChannel`, and nothing is written after that. A draft from before the last signing out is removed, not restored: a reopened tab can bring one back. Never keep a draft in `localStorage`.
+- **Storage can fail**, because it is full or blocked, and every access can throw. Then the text stays on the screen and the form says that it isn't kept. Without a stored mark nothing is sent.
+- Restoring says so: "This is what you typed before." It doesn't say whether it was saved: with a mark nobody knows that yet.
 - Every form carries `_person`, and the action refuses another one.
 
 ## Tests for each form
@@ -53,7 +73,8 @@ Without a key, for accounts, institutions, assets, balances, rates, settings and
 1. It saves, and the request has the right body. An amount arrives as typed, digit for digit.
 2. One refusal for a field, and one without a field.
 3. The API is unreachable, and the outcome is unknown.
-4. The session is gone when it is sent. After signing in, a form with a key finishes the save by itself, says so, and there is one record. A form without a key shows the text and the current state, and nothing was sent.
-5. A double click: the stand-in got one request. After the save, a reload and the back button send nothing.
-6. A reload while the save is under way, and a restart of the server then. With a key the newest version is sent again. Without one nothing is sent before the state was read.
-7. With a key: the answer lost, then the content changed. The API got the same key, then the earlier version, and the screen shows both.
+4. A `403` and a `404`: the page, and the draft with its text and without its mark.
+5. The session is gone when it is sent. After signing in, a form with a key finishes the save by itself, says so, and there is one record. A form without a key shows the text and the current state, and nothing was sent.
+6. A double click: the stand-in got one request. After the save, a reload and the back button send nothing.
+7. A reload while the save is under way, and a restart of the server then. With a key the newest version is sent again. Without one nothing is sent before the state was read.
+8. With a key: the answer lost, then the content changed. The API got the same key, then the earlier version, and the screen shows both.

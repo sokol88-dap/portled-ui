@@ -39,6 +39,7 @@ import {
   isCalendarDate,
 } from "../dates/business-date";
 import type { Timestamp as Moment } from "../dates/timestamp";
+import { Refusal } from "../forms/form";
 import { SignOutButton } from "../forms/sign-out-button";
 import { Caption, caption } from "../text/specimen";
 import styles from "./specimen.module.css";
@@ -260,6 +261,25 @@ function Fields() {
             />
           }
         />
+        <AmountField
+          label={caption("fields.rate")}
+          before={caption("fields.rate_before")}
+          after={caption("fields.rate_after")}
+        />
+        <AmountField
+          label={caption("fields.rate_long")}
+          before={LONG_NAME}
+          after={LONG_NAME}
+          refusal={LONG_NAME}
+        />
+        <AmountField
+          label={caption("fields.locked")}
+          defaultValue={caption("fields.locked_value")}
+          readOnly
+        />
+        <SelectField label={caption("fields.locked_choice")} readOnly>
+          {accounts}
+        </SelectField>
         <TextField
           label={caption("fields.disabled")}
           defaultValue={caption("fields.disabled_value")}
@@ -293,6 +313,17 @@ function Messages() {
         />
       </Message>
       <Message tone="error">{caption("messages.error")}</Message>
+      <Message tone="error">
+        <Refusal
+          reason="validation_error"
+          retryAfter="30"
+          others={[
+            { path: "currency", reason: "unknown_currency" },
+            { path: "somewhere", reason: "missing" },
+          ]}
+          labels={{ currency: LONG_NAME }}
+        />
+      </Message>
       <div className={styles.row}>
         <Button
           onClick={() => {

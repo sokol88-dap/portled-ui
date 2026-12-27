@@ -1,0 +1,13 @@
+/* As wide as the page below it, page.module.css. */
+.note {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-4) 0;
+}
+
+.later {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

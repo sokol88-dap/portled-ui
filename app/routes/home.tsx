@@ -30,6 +30,7 @@ import { type Decimal, isZero, same } from "../amounts/amount";
 import { Amount } from "../components/amount";
 import { BusinessDate } from "../components/business-date";
 import { LinkButton } from "../components/button";
+import { EntryLink } from "../components/entry-link";
 import { HeldUnits, HoldingPlace } from "../components/holding";
 import { HowKnown } from "../components/how-known";
 import { nameOfUnit, wordsOfPlace } from "../components/names";
@@ -675,6 +676,11 @@ function Missing({
                 </span>
               </ViewLink>
             </p>
+            {holding.entry !== null && (
+              <p>
+                <EntryLink entry={holding.entry} />
+              </p>
+            )}
           </li>
         ))}
       </ul>

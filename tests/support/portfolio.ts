@@ -16,6 +16,7 @@ import type {
   OperationDetail,
   OperationType,
   PortfolioSummary,
+  Quote,
   QuoteUsed,
   RecordEvidence,
   Revision,
@@ -41,6 +42,8 @@ export interface Portfolio {
   /** What the summary has in each grouping. */
   groups: Record<GroupBy, SummaryGroup[]>;
   quotes: QuoteUsed[];
+  /** What was recorded, as the list of quotes has it. The summary doesn't look at them: a test says what is in use. */
+  recordedQuotes: Quote[];
   /**
    * What the ledger lists for an account, the newest first and page by page, by the ID of the account. Without an
    * account it is the list of `""`.
@@ -187,6 +190,7 @@ export function nothing(): Portfolio {
     totals: totals("0.00", "0.00"),
     groups: { country: [], institution: [], account_kind: [], currency: [] },
     quotes: [],
+    recordedQuotes: [],
     operations: {},
     openings: [],
     statements: [],
@@ -392,6 +396,7 @@ export function portfolio(): Portfolio {
       quote(ASSET.share, "RUB", "1350.00", "2026-10-30"),
       quote(ASSET.ether, "USD", "3000.00", "2026-09-12"),
     ],
+    recordedQuotes: [],
     operations: {
       "": [[earned, saved, blocked, moved, paidIn, deposited, exchanged]],
       [ACCOUNT.current]: [[deposited, exchanged]],
@@ -705,6 +710,25 @@ export function quote(
   };
 }
 
+/** A quote as the ledger answers with it, once it is recorded, and as it lists it. */
+export function recordedQuote(
+  asset_id: string,
+  quote_currency: string,
+  price: string,
+  quoted_on: string,
+  source = "Bank A",
+): Quote {
+  return {
+    id: id(60),
+    asset_id,
+    quote_currency,
+    price: amount(price),
+    quoted_on: day(quoted_on),
+    source,
+    recorded_at: moment("2026-11-01T09:05:59.123456Z"),
+  };
+}
+
 /**
  * A holding that is anchored at the ledger, and its value, or `null` for want of a rate. All of it is available, unless
  * the test says otherwise.
@@ -861,6 +885,16 @@ export function holds(
   person.answers("GET /assets", ({ query }) =>
     assets.filter(
       (it) => query.class === undefined || it.class === query.class,
+    ),
+  );
+  person.answers("GET /quotes", ({ query }) =>
+    portfolio.recordedQuotes.filter(
+      (it) =>
+        (query.asset_id === undefined || it.asset_id === query.asset_id) &&
+        (query.quote_currency === undefined ||
+          it.quote_currency === query.quote_currency) &&
+        it.quoted_on >= (query.from_date ?? "") &&
+        it.quoted_on <= (query.to_date ?? "9999"),
     ),
   );
   person.answers("GET /currencies", CURRENCIES);

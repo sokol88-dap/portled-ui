@@ -22,20 +22,24 @@ export interface Currencies {
 }
 
 /** `null` if the ledger gives no answer now. The frame stands without them. */
-export async function currenciesOf(
+export function currenciesOf(
   api: CallerApi,
   signal: AbortSignal,
 ): Promise<Currencies | null> {
-  const answers = await ifAnswered(
-    Promise.all([
-      settings(api, signal),
-      // The ledger makes one the first time that somebody uses the currency.
-      assets(api, { class: "fiat" }, signal),
-      currencies(api),
-    ]),
-  );
-  if (answers === null) return null;
-  const [saved, fiat, listed] = answers;
+  return ifAnswered(currencyChoices(api, signal));
+}
+
+/** The person's own currencies and all others. It fails if the ledger gives no answer. */
+export async function currencyChoices(
+  api: CallerApi,
+  signal: AbortSignal,
+): Promise<Currencies> {
+  const [saved, fiat, listed] = await Promise.all([
+    settings(api, signal),
+    // The ledger makes one the first time that somebody uses the currency.
+    assets(api, { class: "fiat" }, signal),
+    currencies(api),
+  ]);
   const { display_currency, goal_currency, spending_currency } = saved;
   const used = new Set([
     display_currency,

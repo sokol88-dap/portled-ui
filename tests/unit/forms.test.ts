@@ -1,0 +1,438 @@
+// What app/forms/ does with values, without a browser: names to a request, a submission there and back, and an answer.
+
+import { describe, expect, test } from "vitest";
+
+import { ApiRefused } from "../../app/.server/api/results";
+import type { Decimal } from "../../app/amounts/amount";
+import type { FieldError, FxRequest } from "../../app/contract/api";
+import {
+  otherPerson,
+  refused,
+  unknown,
+  unreachable,
+} from "../../app/forms/answer";
+import { formAddress } from "../../app/forms/drafts";
+import {
+  readSubmission,
+  type Submission,
+  written,
+} from "../../app/forms/submission";
+import {
+  readValues,
+  readVersions,
+  toBody,
+  type Values,
+} from "../../app/forms/values";
+
+const A = "0193a6d0-0000-7000-8000-000000000011";
+const B = "0193a6d0-0000-7000-8000-000000000012";
+
+/** The form of step 3.4, on paper: an exchange whose two fees come from two accounts. */
+const EXCHANGE = {
+  "debit.account_id": A,
+  "debit.currency": "USD",
+  "debit.amount": "1,300.50",
+  "debit.booked_on": "2026-10-01",
+  "credit.account_id": B,
+  "credit.currency": "GEL",
+  "credit.amount": "3511.35",
+  "credit.booked_on": "2026-10-02",
+};
+const FEES = {
+  "fees.0.account_id": A,
+  "fees.0.currency": "USD",
+  "fees.0.quantity": "5.00",
+  "fees.0.booked_on": "2026-10-01",
+  "fees.1.account_id": B,
+  "fees.1.currency": "GEL",
+  "fees.1.quantity": "2.50",
+  "fees.1.booked_on": "2026-10-02",
+};
+const AMOUNTS = ["debit.amount", "credit.amount", "fees.*.quantity"] as const;
+
+/** The compiler compares the names of the amounts, and what is expected, with the contract. */
+const exchange = (values: Values) =>
+  toBody<Omit<FxRequest, "type">>(values, AMOUNTS);
+/** For names that no contract has. */
+const body = (values: Values, amounts: readonly string[] = []) =>
+  toBody<Record<string, Decimal>>(values, amounts);
+
+describe("names become a request", () => {
+  test("flat ones", () => {
+    expect(body({ price: "0.72", quoted_on: "2026-10-31" }, ["price"])).toEqual(
+      { price: "0.72", quoted_on: "2026-10-31" },
+    );
+  });
+
+  test("an exchange with two fees", () => {
+    expect(exchange({ ...EXCHANGE, ...FEES })).toEqual({
+      debit: {
+        account_id: A,
+        currency: "USD",
+        amount: "1300.50",
+        booked_on: "2026-10-01",
+      },
+      credit: {
+        account_id: B,
+        currency: "GEL",
+        amount: "3511.35",
+        booked_on: "2026-10-02",
+      },
+      fees: [
+        {
+          account_id: A,
+          currency: "USD",
+          quantity: "5.00",
+          booked_on: "2026-10-01",
+        },
+        {
+          account_id: B,
+          currency: "GEL",
+          quantity: "2.50",
+          booked_on: "2026-10-02",
+        },
+      ],
+    });
+  });
+
+  test("once the first fee was taken out, the other one alone is sent", () => {
+    const left = {
+      ...EXCHANGE,
+      "fees.0.account_id": B,
+      "fees.0.currency": "GEL",
+      "fees.0.quantity": "2.50",
+      "fees.0.booked_on": "2026-10-02",
+    };
+    expect(exchange(left).fees).toEqual([
+      {
+        account_id: B,
+        currency: "GEL",
+        quantity: "2.50",
+        booked_on: "2026-10-02",
+      },
+    ]);
+  });
+
+  test("a list has its rows by their places, and not in the order of the names", () => {
+    expect(body({ "fees.1.a": "second", "fees.0.a": "first" }, [])).toEqual({
+      fees: [{ a: "first" }, { a: "second" }],
+    });
+  });
+
+  test("an empty value is left out, and an empty row keeps its place", () => {
+    expect(
+      body(
+        { note: "", "fees.0.quantity": "", "fees.1.quantity": "2.50" },
+        AMOUNTS,
+      ),
+    ).toEqual({ fees: [{}, { quantity: "2.50" }] });
+  });
+
+  test("a name with _ is left out at any depth", () => {
+    expect(
+      body(
+        { _turned: "yes", "fees.0._open": "yes", "fees.0.a": "1", b: "2" },
+        [],
+      ),
+    ).toEqual({ fees: [{ a: "1" }], b: "2" });
+  });
+
+  test("no name changes a prototype", () => {
+    // As it comes from storage, where they are names like any other.
+    const values = readValues(
+      JSON.parse('{"__proto__.price":"1","constructor.prototype.price":"2"}'),
+    );
+    expect(JSON.stringify(body(values ?? {}))).toBe(
+      '{"constructor":{"prototype":{"price":"2"}}}',
+    );
+    expect(({} as Record<string, unknown>).price).toBeUndefined();
+  });
+
+  test.each([
+    ["a gap", { "fees.0.a": "1", "fees.2.a": "3" }],
+    ["no first row", { "fees.1.a": "1" }],
+    ["a place that is written in another way", { "fees.00.a": "1" }],
+    ["a place beside a name", { "fees.0.a": "1", "fees.b": "2" }],
+    ["a value where a list is", { "fees.0.a": "1", fees: "2" }],
+  ])("%s in a list is a mistake of ours", (_, values) => {
+    expect(() => body(values, [])).toThrow();
+  });
+
+  test.each([
+    ["1,300.50", "1300.50"],
+    [" 1 300.500000000000000001 ", "1300.500000000000000001"],
+    ["0.720", "0.720"],
+    // Nobody can read these, so the ledger is to refuse them.
+    ["1,300", "1,300"],
+    ["ten", "ten"],
+    ["-5", "-5"],
+  ])("an amount typed as %j is sent as %j", (typed, sent) => {
+    expect(body({ price: typed }, ["price"])).toEqual({ price: sent });
+    // Elsewhere it is no amount.
+    expect(body({ source: typed }, ["price"])).toEqual({ source: typed });
+  });
+});
+
+const VERSION = { id: "v1", values: { price: "0.72", _turned: "yes" } };
+
+describe("what comes from storage or from a request", () => {
+  test("is taken if a form has written it", () => {
+    expect(readValues(VERSION.values)).toEqual(VERSION.values);
+    expect(readValues({})).toEqual({});
+    expect(readVersions([VERSION])).toEqual([VERSION]);
+    expect(readVersions([])).toEqual([]);
+  });
+
+  test.each([
+    [null],
+    [undefined],
+    ["text"],
+    [5],
+    [["0.72"]],
+    [{ price: 0.72 }],
+    [{ price: null }],
+    [{ price: { amount: "0.72" } }],
+  ])("%j is no record of values", (found) => {
+    expect(readValues(found)).toBeNull();
+  });
+
+  test.each([
+    [null],
+    [{}],
+    ["[]"],
+    [[null]],
+    [[{ values: {} }]],
+    [[{ id: "v1" }]],
+    [[{ id: 1, values: {} }]],
+    [[{ id: "", values: {} }]],
+    [[{ id: "v1", values: { price: 1 } }]],
+    [[VERSION, { id: "v2" }]],
+  ])("%j is no list of versions", (found) => {
+    expect(readVersions(found)).toBeNull();
+  });
+});
+
+describe("a refusal", () => {
+  const refusal = (fields: FieldError[], retryAfter: string | null = null) =>
+    new ApiRefused(
+      422,
+      { reason: "validation_error", message: "For the log", fields },
+      retryAfter,
+    );
+
+  test("stands at its field, with every reason", () => {
+    const answer = refused(
+      "v1",
+      refusal([
+        { path: "price", reason: "not_positive" },
+        { path: "price", reason: "scale_exceeded" },
+        { path: "fees.1.quantity", reason: "invalid_decimal" },
+      ]),
+      ["price", "fees.0.quantity", "fees.1.quantity"],
+    );
+    expect(answer.data).toEqual({
+      id: "v1",
+      state: "refused",
+      reason: "validation_error",
+      retryAfter: null,
+      fields: {
+        price: ["not_positive", "scale_exceeded"],
+        "fees.1.quantity": ["invalid_decimal"],
+      },
+      others: [],
+    });
+    expect(answer.init).toEqual({ status: 422 });
+  });
+
+  test("of a path that isn't on the form goes to the top, and nothing is dropped", () => {
+    const { data } = refused(
+      "v1",
+      refusal([
+        { path: "fees", reason: "too_long" },
+        { path: "constructor", reason: "missing" },
+        { path: "price", reason: "not_positive" },
+        { path: "", reason: "ambiguous_asset" },
+      ]),
+      ["price", "fees.0.quantity"],
+    );
+    expect(data).toMatchObject({
+      fields: { price: ["not_positive"] },
+      others: [
+        { path: "fees", reason: "too_long" },
+        { path: "constructor", reason: "missing" },
+        { path: "", reason: "ambiguous_asset" },
+      ],
+    });
+  });
+
+  test("may name no field and no reason, and keeps its status and the time to wait", () => {
+    const answer = refused("v1", new ApiRefused(503, null, "30"), ["price"]);
+    expect(answer.data).toEqual({
+      id: "v1",
+      state: "refused",
+      reason: null,
+      retryAfter: "30",
+      fields: {},
+      others: [],
+    });
+    expect(answer.init).toEqual({ status: 503 });
+    // The header may be a date too.
+    const date = refused(
+      "v1",
+      refusal([], "Fri, 25 Dec 2026 10:00:00 GMT"),
+      [],
+    );
+    expect(date.data).toMatchObject({ retryAfter: null });
+  });
+});
+
+test("the other answers have a status that keeps the loaders from running", () => {
+  expect(otherPerson("v1")).toMatchObject({
+    data: { id: "v1", state: "other_person" },
+    init: { status: 409 },
+  });
+  expect(unreachable("v1", "sign_in")).toMatchObject({
+    data: { id: "v1", state: "unreachable", why: "sign_in" },
+    init: { status: 503 },
+  });
+  expect(unknown("v1", ["0.72"], 502)).toMatchObject({
+    data: { id: "v1", state: "unknown", current: ["0.72"] },
+    init: { status: 502 },
+  });
+});
+
+describe("a submission", () => {
+  const SAVE: Submission = {
+    id: "v2",
+    person: A,
+    values: { price: "1,300.50", source: "Bank A, 31 Oct\n– №1", _turned: "" },
+    marked: [VERSION, { id: "v2", values: { price: "1,300.50" } }],
+  };
+  const LOOK: Submission = { ...SAVE, id: "look", values: null };
+
+  test.each([
+    ["a save", SAVE],
+    ["a look-up", LOOK],
+  ])("%s arrives as it was sent", (_, submission) => {
+    expect(readSubmission(written(submission))).toEqual(submission);
+  });
+
+  test("a marked version makes the same body again", () => {
+    const { marked } = readSubmission(written(LOOK));
+    expect(marked.map(({ values }) => body(values, ["price"]))).toEqual([
+      { price: "0.72" },
+      { price: "1300.50" },
+    ]);
+  });
+
+  test("a value can't pass for what the form says about itself", () => {
+    const sent = { ...SAVE, values: { price: "1", _person: B, _look: "yes" } };
+    expect(readSubmission(written(sent))).toEqual({
+      ...SAVE,
+      values: { price: "1" },
+    });
+  });
+
+  const changed = (
+    change: (form: FormData) => void,
+    submission: Submission = SAVE,
+  ) => {
+    const form = written(submission);
+    change(form);
+    return form;
+  };
+  test.each<[string, FormData]>([
+    ["nothing", new FormData()],
+    [
+      "no ID",
+      changed((it) => {
+        it.delete("_id");
+      }),
+    ],
+    [
+      "an empty ID",
+      changed((it) => {
+        it.set("_id", "");
+      }),
+    ],
+    [
+      "no person",
+      changed((it) => {
+        it.delete("_person");
+      }),
+    ],
+    [
+      "two people",
+      changed((it) => {
+        it.append("_person", B);
+      }),
+    ],
+    [
+      "no marks",
+      changed((it) => {
+        it.delete("_marked");
+      }),
+    ],
+    [
+      "marks that nobody can read",
+      changed((it) => {
+        it.set("_marked", "[{");
+      }),
+    ],
+    [
+      "marks of another form",
+      changed((it) => {
+        it.set("_marked", "{}");
+      }),
+    ],
+    [
+      "a save without its mark",
+      changed((it) => {
+        it.set("_marked", "[]");
+      }),
+    ],
+    [
+      "a file",
+      changed((it) => {
+        it.set("price", new File(["1"], "a.txt"));
+      }),
+    ],
+    [
+      "a value twice",
+      changed((it) => {
+        it.append("price", "2");
+      }),
+    ],
+    [
+      "a look-up with values",
+      changed((it) => {
+        it.set("price", "1");
+      }, LOOK),
+    ],
+    [
+      "a look-up of nothing",
+      changed((it) => {
+        it.set("_marked", "[]");
+      }, LOOK),
+    ],
+  ])("%s is what no form sends", (_, form) => {
+    expect(() => readSubmission(form)).toThrow(
+      expect.objectContaining({ data: null, init: { status: 400 } }),
+    );
+  });
+});
+
+test.each([
+  ["/rates/new", "", "/rates/new"],
+  [
+    "/rates/new",
+    "?currency=CAD&quote_currency=USD&return_to=%2Frates&on=2026-10-31&in=GEL",
+    "/rates/new?currency=CAD&quote_currency=USD",
+  ],
+  ["/rates/new", "?on=2026-10-31", "/rates/new"],
+  // Everything else says which form it is.
+  ["/rates/new", "?asset_id=1&once=on", "/rates/new?asset_id=1&once=on"],
+  ["/accounts/new", "?currency=CAD", "/accounts/new?currency=CAD"],
+])("the form at %s%s is %s", (pathname, search, address) => {
+  expect(formAddress({ pathname, search })).toBe(address);
+});

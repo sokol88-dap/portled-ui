@@ -42,12 +42,12 @@ A directory exists only once a step puts code in it.
 | `app/entry.server.tsx`, `app/entry.client.tsx` | Rendering with the nonce, and hydration. The second also listens for a [signing out](#ending) in another tab. | What a route may, but `app/entry.client.tsx` nothing of `app/.server` |
 | `app/context.ts` | The React Router contexts: the nonce, the request ID, the [caller](#the-caller), the [chosen date and currency](#the-chosen-date-and-currency). | types |
 | `app/routes/` | Route modules: `loader`, `action`, `middleware`, `meta` and the screen. Thin. | `app/context.ts`, everything below |
-| `app/components/` | Components that several screens use, each with its CSS Module, `<Amount>`, `<BusinessDate>`, `<HoldingPlace>` and `<HeldUnits>`, `<HowKnown>`, `<OperationRow>`, `<Evidence>` and `<History>` among them, `<Panel>`, a screen [beside another one](#the-panel-in-the-address), and `<Frame>`, what stands around every screen of a signed-in person. | `text`, `amounts`, `dates`, `view` |
+| `app/components/` | Components that several screens use, each with its CSS Module, `<EntryLink>` to the form for what is missing and `<SavedNote>` on the page after a form, `<Amount>`, `<BusinessDate>`, `<HoldingPlace>` and `<HeldUnits>`, `<HowKnown>`, `<OperationRow>`, `<Evidence>` and `<History>` among them, `<Panel>`, a screen [beside another one](#the-panel-in-the-address), and `<Frame>`, what stands around every screen of a signed-in person. | `text`, `amounts`, `dates`, `view` |
 | `app/styles/` | `tokens.css`, every colour, size and space, and `base.css`, the look of native elements ([ADR-0004](decisions/0004-native-elements-and-css-modules.md)). Only `app/root.tsx` imports them. | nothing of the app |
 | `app/text/` | `en.ts`, the catalog of all text, and `text.ts`, which reads it: `text()` and `<Text>`. `codes.ts` has the sentence for each code of the API, `reasonText`, `failureText` and `issueText`, and `wordFor` the words for a value of its enumerations, such as a type of operation. `specimen.ts` is the catalog of the specimen, because `en.ts` ships. | nothing of the app |
 | `app/amounts/`, `app/dates/` | Decimal strings, business dates and moments: their types and format, and `AmountsHidden`, the context that says whether amounts are hidden ([ADR-0005](decisions/0005-amounts-and-dates-are-strings.md)). | `text` |
-| `app/view/` | The chosen date and currency: `readView` reads them from the address, `shownDay` says which day is shown, `ViewLink` and `viewPath` keep them on the way to another screen, and `changedView` changes them on this one. `withKnownCurrency` refuses a currency that the API's list lacks. `grouping.ts` has [the list in the address](#the-list-in-the-address), `paging.ts` [the page in the address](#the-page-in-the-address), and `filters.ts` [the filters in the address](#the-filters-in-the-address). `useNextSearch` gives the query that a link changes one thing of, also while a navigation is under way. | `dates`, `text` |
-| `app/forms/` | What every form shares: fields, refusals, drafts, the key ([ADR-0008](decisions/0008-forms-keep-their-key-and-their-text.md)). Also the forms of one kind of operation, and the button to sign out, because it clears the drafts. | `text`, `amounts`, `dates`, `view`, `components` |
+| `app/view/` | The chosen date and currency: `readView` reads them from the address, `shownDay` says which day is shown, `ViewLink` and `viewPath` keep them on the way to another screen, and `changedView` changes them on this one. `entryPath` leads to a form that comes back here. `withKnownCurrency` refuses a currency that the API's list lacks. `grouping.ts` has [the list in the address](#the-list-in-the-address), `paging.ts` [the page in the address](#the-page-in-the-address), and `filters.ts` [the filters in the address](#the-filters-in-the-address). `useNextSearch` gives the query that a link changes one thing of, also while a navigation is under way. | `dates`, `text` |
+| `app/forms/` | What every form shares ([Forms](#forms)): `values.ts`, the names and the request that they become, `submission.ts`, what is sent beside them, `answer.ts`, `drafts.ts`, and `form.tsx` with `Form`. The key comes with step 3.3 ([ADR-0008](decisions/0008-forms-keep-their-key-and-their-text.md)). Also the forms of one kind of operation, and the button to sign out, because it clears the drafts. | `text`, `amounts`, `dates`, `view`, `components` |
 | `app/pdf/` | The PDF page ([ADR-0009](decisions/0009-pdf-pages-on-a-canvas.md)). The only place that turns a string into a number to draw with. | `components` |
 | `app/contract/api.ts` | Types generated from the contract file ([ADR-0002](decisions/0002-types-from-the-contract-by-our-own-script.md)). Never edited. | The types of `amounts` and `dates`, and nothing else |
 | `app/.server/` | Everything that must not reach the browser. The build fails when browser code imports it. | `node:*`, libraries, `contract` |
@@ -55,7 +55,7 @@ A directory exists only once a step puts code in it.
 | `app/.server/http/` | The parts of the gate. | |
 | `app/.server/identity/` | Keycloak, the sessions, the sign-ins under way, the cookies. The only code that sees a token. | `openid-client` |
 | `app/.server/api/` | The API client: one transport in `client.ts`, the ways in which a call can fail in `results.ts`, and typed functions per resource. It asks a `TokenSource` for tokens, an interface that the session implements without importing it. | `undici`, `identity` |
-| `app/.server/screens/` | What one screen needs when that takes several calls, put together. `names.ts` finds the names for the IDs of an answer, and says of a holding where it is, how much it is and what its amount leads to, `operation-rows.ts` makes the rows of a list of operations, `opening-pages.ts` says on which page of them an opening balance stands, `evidence.ts` takes from an excerpt what may reach the browser, and `stated.ts` reads what an operation states from its `facts` or from [the payload of a revision](#what-an-older-revision-says). | `api`, `amounts`, `dates` |
+| `app/.server/screens/` | What one screen needs when that takes several calls, put together. `names.ts` finds the names for the IDs of an answer, and says of a holding where it is, how much it is and what its amount leads to, `operation-rows.ts` makes the rows of a list of operations, `opening-pages.ts` says on which page of them an opening balance stands, `evidence.ts` takes from an excerpt what may reach the browser, `quote-entry.ts` says which rate or price an address or a missing value names, and which quotes are there already, and `stated.ts` reads what an operation states from its `facts` or from [the payload of a revision](#what-an-older-revision-says). | `api`, `amounts`, `dates` |
 | `scripts/` | `checks`, the type generator, `check-skills.ts`, `e2e`, the demo portfolio. TypeScript files are run by Node.js directly. | |
 | `tests/` | [testing.md](testing.md) | |
 | `deploy/docker/` | Dockerfile, Compose project, health check. | |
@@ -225,6 +225,8 @@ While Keycloak can't be reached and the access token has expired, a page says th
   3. It sends the browser to the end-session endpoint with `client_id` and `post_logout_redirect_uri`, which leads back to `/signed-out`. It never sends an `id_token_hint`, because that would hand the ID token to the browser. Keycloak asks a question only if another application still shares the session of this browser. That is portled-api's documentation page after a sign-in there, or `portled-cli` after its device code was approved in this browser.
 - **Step 2 also shows whether Keycloak is there.** It gets two seconds in all, the wait for a renewal included. A renewal or a revocation that takes longer goes on behind the answer. Any answer, a refusal too, leads on to step 3. Without one the browser isn't sent to a dead address but to `/signed-out`, which says that the person is signed out here, that Keycloak couldn't be told, and that this browser may get in again without a password until Keycloak's own session ends. It offers to try again. Without a refresh token to revoke, as in that second try, the server asks for the discovery document instead. Keycloak's session was never revoked then, so it asks a question.
 - **All drafts are removed when the button is pressed**, before the request leaves. So the button can be pressed only once the page is hydrated. The other tabs of this browser hear it through a `BroadcastChannel`, whatever page they show: `app/entry.client.tsx` listens once for each page. They remove theirs and write no more. A page under the signed-in layout also goes to `/signed-out`, so nothing about the person stays on the screen either. A page outside it, such as a `404`, says nothing about anyone and stays. `/signed-out` removes the drafts of its tab once more. A browser can bring a closed tab back together with its `sessionStorage`, and no message reaches a closed tab. So signing out also writes its time to `localStorage`, the time and nothing else, and a draft that is older is removed instead of restored.
+- **Without a time of signing out no draft counts.** A browser can refuse to write it, because it is full or blocks its storage. Then signing out removes the old one, which needs no room, and a draft that comes back later is removed too. A form that opens and finds no time writes the present one before it writes a draft. Each part of this is tried by itself, so none that fails stops another, nor the request to sign out.
+- **A form that was open when somebody signed out writes nothing any more**, also while Keycloak's page doesn't answer, and also for an answer that comes late. Such an answer leads nowhere and asks for nothing either: without a session that would end at sign in, and take the place of the signing out. A form that is opened after a new sign-in writes again.
 - **A restart** ends every session. The next request goes through Keycloak and comes back, usually without a question.
 
 ### Cookies
@@ -300,10 +302,14 @@ In production an `Error` reaches an `ErrorBoundary` without its class and its fi
 | Error | What the layout's error page gets | What it says |
 |---|---|---|
 | `ApiUnreachable` | `{problem: "unreachable"}`, `503` | The ledger can't be reached, and Try again |
-| `ApiRefused` with `404` | `null`, `404` | "Not found", and nothing more, with a link to the start page. A route throws the same, `notFound()`, for an ID that can't be one, and doesn't ask the ledger. |
-| Any other `ApiRefused` | `{problem: "refused", reason, retryAfter}` with the API's status. `retryAfter` is the header `Retry-After` if it is a whole number of seconds, and otherwise `null`. | For `403` "No access" with the reason, and the button to sign out. Otherwise the reason, the time to wait if there is one, and Try again. |
+| `ApiRefused` with `404` | `null`, `404`. From an action `{version}`. | "Not found", and nothing more, with a link to the start page. A route throws the same, `notFound()`, for an ID that can't be one, and doesn't ask the ledger. |
+| Any other `ApiRefused` | `{problem: "refused", reason, retryAfter}` with the API's status. `retryAfter` is the header `Retry-After` if it is a whole number of seconds, and otherwise `null`. From an action `version` too. | For `403` "No access" with the reason, and the button to sign out. Otherwise the reason, the time to wait if there is one, and Try again. |
 | `NoTokenNow` | `{problem: "sign_in_unavailable"}`, `503` | Signing in isn't possible now, and Try again |
-| Anything else | The error as it is | The general error page |
+| Anything else | The error as it is | The general error page, and Try again |
+
+**Try again loads the address as a document**, because what failed may have been this server: when it restarts during a save, the fetch of the action fails, and React Router shows the general page and leaves the address as it is. Then the way leads back to the form, and [the mark in the draft](#forms) does the rest. "Not found" has no Try again.
+
+**An action passes the ID of the version that it has sent**, `pageFailure(error, id)`. A refusal is a definite answer about it, so the error page clears its mark with `useRefusedVersion`, and the text stays for the next opening. The page says nothing more than without it. The other failures say nothing about a version, so they carry none.
 
 **The error page stands in the frame**, so the date, the navigation and signing out stay. There is no frame around "No access", because there is nowhere to go. If a middleware fails, the layout's own or that of [a download](#files), no loader has run, and the frame has only the navigation and the button to sign out.
 
@@ -328,10 +334,21 @@ The API's `reason` becomes words from the catalog, never its `message`.
 
 - **Beside the field.** A form field's `name` is the path of the API's field, such as `debit.amount` or `fees.0.quantity`. So `fields[].path` finds its field without a table. A path that no field on the screen has is shown at the top of the form, with the label of what it names. Nothing is dropped.
 - **At the top.** A reason without a field, with its details in words: the shortfall with its day, the operations that a change would break, the newer revision.
-- **As a page.** `403` says who to ask and offers signing out. `404` says "not found" and nothing more.
+- **As a page.** `403` says who to ask and offers signing out. `404` says "not found" and nothing more. That holds for an action too: it throws the page, and [the mark of the version goes](#what-a-route-throws).
 - **Unknown codes** get a general sentence with the time, which finds the line in the log.
+- **A refusal is about what was sent.** Once the field says something else, its reason goes.
 
-What an action answers, `FormAnswer` in `app/forms/answer.ts`, has one of four states: `saved`, `refused`, `unreachable`, `unknown`. `saved` carries the address to go to ([Forms](#forms)). After `unknown`, a change without an `Idempotency-Key` reads the current state in the same action, and the answer says what it found.
+What an action answers, `FormAnswer` in `app/forms/answer.ts`, has the ID of the submission and one of five states:
+
+| State | Status | Means |
+|---|---|---|
+| `saved` | `200` | It is recorded. Has the address to go to and the day of the entry ([Forms](#forms)). |
+| `refused` | The API's | Nothing was saved. Has the reasons by field, and those that no field has. |
+| `other_person` | `409` | Someone else is signed in now than the person the form was opened by. Nothing was asked or sent. |
+| `unreachable` | `503` | Nothing was saved: the ledger, or Keycloak for a new token, can't be reached |
+| `unknown` | `502` after a change. After a look-up `200`, or `503` if the ledger gave no answer. | Nobody knows whether it was saved. Has what the ledger holds now, or `null`. |
+
+ After `unknown`, a change without an `Idempotency-Key` reads the current state in the same action, and the answer says what it found.
 
 ## Amounts and dates
 
@@ -349,7 +366,7 @@ The API's today is the current date in UTC, and so is the interface's. East of G
 - Without a chosen date, the screens show today in UTC, and forms start with it.
 - After hydration the browser compares its own calendar day with it, as long as no date is chosen. If they differ, a line at the date control says, for example, "Where you are it is already 25 Dec 2026. This shows 24 Dec 2026, today in UTC", or in the west "it is still 23 Dec 2026", with a link that chooses the local day.
 - The middleware of the layout asks for today once for each request, so that the frame and the screen in it have the same one at midnight too.
-- No date field has a maximum. An entry dated after the chosen date is saved, and the message says that it isn't counted there yet, with a link to its day.
+- No date field has a maximum. An entry dated after the chosen date is saved, and the message says that it isn't counted there yet, with a link to its day. That is `<SavedNote>`, which the layout has above every screen. It reads the day from the state of the history entry, so it is there again after a reload of that page.
 - A timestamp, such as when a file was uploaded, is a moment and not a business date. It is rendered in UTC, which it names, and changes to the browser's zone after hydration.
 
 ### The chosen date and currency
@@ -439,15 +456,31 @@ Operations come a page at a time, the newest first: on the page of an account, i
 
 ## Forms
 
-[ADR-0008](decisions/0008-forms-keep-their-key-and-their-text.md) has the reasons and the cases.
+[ADR-0008](decisions/0008-forms-keep-their-key-and-their-text.md) has the reasons and the cases. `Form` of `app/forms/form.tsx` does what stands here for every form.
 
-- **One key for each opened form**, for what takes an `Idempotency-Key`. It is made when the form opens, and changes only after a success. If an answer was lost and the content has changed since, the API's `idempotency_key_reused` means that an earlier version was saved. The action then sends the marked versions again with the same key. The API repeats its stored answer and records nothing, and so the form learns what was saved.
-- **One submission at a time** for every form. A second click while one is under way does nothing. For what takes no key, this is the only protection against a double click, so it holds from the first event on and not only once the button has changed.
+- **One key for each opened form**, for what takes an `Idempotency-Key`. It is made when the form opens, and changes only after a success. If an answer was lost and the content has changed since, the API's `idempotency_key_reused` means that an earlier version was saved. The action then sends the marked versions again with the same key. The API repeats its stored answer and records nothing, and so the form learns what was saved. Step 3.3 builds it.
+- **One submission at a time** for every form. A second click while one is under way does nothing. For what takes no key, this is the only protection against a double click, so it holds from the first event on and not only once the button has changed. The button isn't disabled meanwhile, so the focus stays.
 - **What is typed is kept** in the tab's `sessionStorage`, under the person and the form's address, with the key. It is removed when the form is saved or discarded, and when the button to sign out is pressed in any tab. It is restored after a reload, a sign-in and a restart of the server, and the form says so. A file can't be kept: it has to be chosen again.
+- **The form's address** is its path and its query without `on`, `in` and `return_to`, which say where a person looks from. So another date at the top leaves the text and the marks where they are. **There is one `Form` for each address**, because two of them would overwrite each other's draft. A page with several requests has one draft with a mark for each.
+- **Nobody types before the draft is there.** Only the browser knows it, so until the page is hydrated the fields are disabled. After that they are controlled.
 - **A version counts as sent before the request leaves.** The form marks it in the draft first, and only a definite answer about that version clears the mark. So a reload in the middle of a save, or a restart of this server, leaves a mark behind. A form that opens with a mark settles it before it offers anything else: with a key it sends the newest marked version again, without one it looks up the current state.
-- **A save ends in the browser.** The action answers `saved` with the address to go to, and not with a redirect, because only the form can clear its draft. The shared `Form` removes the draft with its marks, and then goes there and replaces the form's entry in the history. So a reload or the back button sends nothing again. Actions of forms without a draft, such as signing out and hiding amounts, redirect.
+- **If the browser can't keep the text**, because its storage is full or blocked, the form says so, and what is typed stays on the screen. If it can't write the mark, nothing is sent: a reload would forget that the version was.
+- **A save ends in the browser.** The action answers `saved` with the address to go to, and not with a redirect, because only the form can clear its draft. The shared `Form` removes the draft with its marks, and then goes there and replaces the form's entry in the history. So a reload or the back button sends nothing again. If the person has gone to another page before the answer, nothing leads them away from it, and that page asks for its data again. Actions of forms without a draft, such as signing out and hiding amounts, redirect.
 - **If the session is gone when Save is pressed**, the browser is sent to sign in. That is no answer about the version, so its mark stays, and the form does after the sign-in what it does with every mark. With a key it finishes the save by itself, and says so. Without one it shows the text and the current state, and waits for the person.
 - **Each form names the person it was opened by.** If another person has signed in since, the action refuses it.
+- **Two answers end a form for good:** `saved`, and `other_person`. Its fields leave the page. After the first a link leads on, in case another navigation came between. After the second a link loads the page anew for whoever is signed in, and the draft stays under the first person's ID.
+
+**A form without a key, once nobody knows whether a version was saved:**
+
+| What is known | What the form offers |
+|---|---|
+| A look-up is under way | Nothing. The fields can be read and not changed. |
+| The ledger couldn't be asked, or the submission ended without an answer | "Look again", and nothing else |
+| What the ledger holds now | Each marked version with its own sentence, whether it is there, and what else is. The fields can be changed again. If a version that is there is just what the fields say, "It is saved, go back" is the main button, and "Save again anyway" stands beside it. Only a press of that button saves again, and Enter in a field does nothing. Otherwise Save. |
+
+- The look-up is a submission to the same action, which then only reads. So one code path answers after a lost answer and after a reload.
+- A request that the ledger is still working on can be recorded a moment after it was asked. So the form says "now", and offers to look again. A person decides.
+- `Form` sends with `useFetcher`, so the history has no entry for it. If another navigation begins meanwhile, React Router drops a redirect that comes as the answer. The submission then ends without one, and its mark stays.
 
 ## Response headers
 

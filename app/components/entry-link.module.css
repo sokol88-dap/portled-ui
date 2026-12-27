@@ -1,0 +1,6 @@
+/* The whole height of a line is pressed. */
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+}
