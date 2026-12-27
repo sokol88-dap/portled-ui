@@ -28,9 +28,13 @@ export function isId(written: string): boolean {
   return UUID.test(written);
 }
 
-/** What a route throws for an address that leads to nothing of this person. It says no more, also not whose it may be. */
-export function notFound() {
-  return data(null, { status: 404 });
+/**
+ * What a route throws for an address, or a change, that leads to nothing of this person. It says no more, also not whose it
+ * may be. An action gives the version that it has read, so the page can clear its mark.
+ */
+export function notFound(version?: string) {
+  const about: AboutVersion | null = version === undefined ? null : { version };
+  return data(about, { status: 404 });
 }
 
 /**
@@ -50,8 +54,7 @@ export function pageFailure(error: unknown, version?: string): unknown {
   if (error instanceof ApiRefused) {
     const { status, reason, retryAfter } = error;
     const about: AboutVersion = version === undefined ? {} : { version };
-    if (status === 404)
-      return version === undefined ? notFound() : data(about, { status });
+    if (status === 404) return notFound(version);
     // The header may be a date too.
     const seconds = /^\d+$/.test(retryAfter ?? "") ? retryAfter : null;
     return data<PageProblem & AboutVersion>(

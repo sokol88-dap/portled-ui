@@ -1,9 +1,9 @@
 // A rate or a price that a person enters: which one an address or a missing value names, and which quotes are there
 // already. What is priced is decided here and in the address, and never by what was typed.
 
-import { type Decimal, same } from "../../amounts/amount";
+import { type Decimal, parseTyped, same } from "../../amounts/amount";
 import type { Asset, Currency, Quote } from "../../contract/api";
-import type { BusinessDate } from "../../dates/business-date";
+import { type BusinessDate, isCalendarDate } from "../../dates/business-date";
 import { assets } from "../api/catalog";
 import type { CallerApi } from "../api/client";
 import { isId } from "../api/page-failure";
@@ -41,7 +41,7 @@ export function missingQuote(
 }
 
 /** Both have to be in the API's list. The person may never have used either. */
-function ifRate(rate: Rate, listed: readonly Currency[]): Rate | null {
+export function ifRate(rate: Rate, listed: readonly Currency[]): Rate | null {
   const { currency, quoteCurrency } = rate;
   const isListed = (asked: string) => listed.some(({ code }) => code === asked);
   return currency !== quoteCurrency &&
@@ -52,14 +52,35 @@ function ifRate(rate: Rate, listed: readonly Currency[]): Rate | null {
 }
 
 /** It has to be the person's own, and no currency: that has a rate. */
-function ifPriced(assetId: string, own: readonly Asset[]): Price | null {
+export function ifPriced(assetId: string, own: readonly Asset[]): Price | null {
   const asset = own.find(({ id }) => id === assetId);
   // A `fiat_code` that is undefined is that of no asset at all.
   return asset?.fiat_code === null ? { assetId } : null;
 }
 
 /** Whether it has the form of a currency's code. Only the ledger knows which there are. */
-export const isCode = (written: string) => /^[A-Z]{3}$/.test(written);
+const isCode = (written: string) => /^[A-Z]{3}$/.test(written);
+
+/**
+ * Whether a request names a quote that the person can record: the rate of one listed currency in another one, or the price
+ * of an asset of their own, which is no currency, in a listed one. For what comes from the browser, and can name anything.
+ * It takes the request's names, which have either `currency` or `asset_id`.
+ */
+export async function canRecord(
+  api: CallerApi,
+  request: Readonly<Record<string, string>>,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const { currency = "", asset_id = "", quote_currency = "" } = request;
+  const listed = await currencies(api);
+  if (asset_id === "")
+    return ifRate({ currency, quoteCurrency: quote_currency }, listed) !== null;
+  return (
+    currency === "" &&
+    listed.some(({ code }) => code === quote_currency) &&
+    ifPriced(asset_id, await assets(api, {}, signal)) !== null
+  );
+}
 
 /** What the address names, by its form alone, or `null` if that can be no rate and no price. */
 export function entryIn(search: URLSearchParams): QuoteEntry | null {
@@ -123,7 +144,7 @@ const minorUnitsOf = (listed: readonly Currency[]) =>
   );
 
 /** A quote that may have been recorded, as it was sent. */
-export type QuoteAsked = ({ currency: string } | Price) & {
+type QuoteAsked = ({ currency: string } | Price) & {
   /** Which one the answer is about. */
   id: string;
   quoteCurrency: string;
@@ -180,4 +201,29 @@ export async function quotesThere(
       };
     }),
   );
+}
+
+/** What the ledger holds now of one version that was sent. */
+export type Found = Omit<QuotesFound, "id"> & { version: string };
+
+/** A version by the names of the request that it was sent as. */
+export interface SentAs {
+  id: string;
+  values: Readonly<Record<string, string>>;
+}
+
+/** The quote that a version may have recorded, or `null` if no request can be made of it. */
+export function askedOf({ id, values }: SentAs): QuoteAsked | null {
+  const {
+    currency = "",
+    asset_id = "",
+    quote_currency: quoteCurrency = "",
+    quoted_on: day = "",
+    source = "",
+  } = values;
+  const price = parseTyped(values.price ?? "");
+  if (!price.ok || !isCalendarDate(day) || !isCode(quoteCurrency)) return null;
+  const rest = { id, quoteCurrency, day, price: price.amount, source };
+  if (isId(asset_id)) return { ...rest, assetId: asset_id };
+  return isCode(currency) ? { ...rest, currency } : null;
 }

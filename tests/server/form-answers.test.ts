@@ -119,7 +119,8 @@ const TYPE = { "content-type": "application/x-www-form-urlencoded" };
 /** As the browser writes it: a form of text alone. */
 const encoded = (submission: Submission) =>
   `${new URLSearchParams([...written(submission)].map(([name, value]) => [name, typeof value === "string" ? value : ""]))}`;
-const dataOf = (address: string) => address.replace("/new", "/new.data");
+const dataOf = (address: string) =>
+  address.replace(/\/(new|update)(?=\?|$)/, "/$1.data");
 
 /** Sends it as React Router does, and reads what the action has returned or thrown. */
 async function answerTo(
@@ -731,5 +732,220 @@ describe("the page of the form", () => {
 
     expect(visit.status).toBe(403);
     expect(words(visit)).toContain(text("access.none"));
+  });
+});
+
+describe("the action of the rows", () => {
+  const UPDATE = "/rates/update";
+  /** A row's version names what it is about by the API's own names. */
+  const ROW: Values = { ...VALUES, currency: "CAD", quote_currency: "USD" };
+  const PRICED: Values = {
+    ...VALUES,
+    asset_id: ASSET.share,
+    quote_currency: "RUB",
+  };
+  const posts = (it: Someone) => it.calls().filter((call) => call === POST);
+
+  test("sends one row as one POST with what was typed, and nothing else of the values", async () => {
+    const it = await someone();
+    const { visit, answer } = await answerTo(
+      it,
+      save(it, { ...ROW, price: "1,300.50", elsewhere: "x", _own: "y" }),
+      `${UPDATE}?on=2026-10-31&in=GEL`,
+    );
+
+    expect(visit.status).toBe(200);
+    expect(answer).toEqual({
+      data: {
+        id: "v1",
+        state: "saved",
+        to: "/rates?on=2026-10-31&in=GEL",
+        on: "2026-10-31",
+      },
+    });
+    expect(it.sent()).toEqual([
+      {
+        currency: "CAD",
+        quote_currency: "USD",
+        price: "1300.50",
+        quoted_on: "2026-10-31",
+        source: "Bank A",
+      },
+    ]);
+  });
+
+  test("sends a price with the asset that the row names", async () => {
+    const it = await someone();
+    await answerTo(it, save(it, PRICED), UPDATE);
+
+    expect(it.sent()).toEqual([
+      {
+        asset_id: ASSET.share,
+        quote_currency: "RUB",
+        price: "0.72",
+        quoted_on: "2026-10-31",
+        source: "Bank A",
+      },
+    ]);
+  });
+
+  test.each<[string, Values]>([
+    [
+      "an asset that isn't theirs",
+      { asset_id: id(999), quote_currency: "USD" },
+    ],
+    ["a currency as a price", { asset_id: ASSET.cad, quote_currency: "USD" }],
+    [
+      "a currency of a price that the ledger lacks",
+      { asset_id: ASSET.share, quote_currency: "XXX" },
+    ],
+    [
+      "a priced currency that it lacks",
+      { currency: "XXX", quote_currency: "USD" },
+    ],
+    [
+      "another currency that it lacks",
+      { currency: "CAD", quote_currency: "XXX" },
+    ],
+    ["a currency in itself", { currency: "CAD", quote_currency: "CAD" }],
+    [
+      "both a currency and an asset",
+      { currency: "CAD", asset_id: ASSET.share, quote_currency: "USD" },
+    ],
+    ["nothing", { quote_currency: "USD" }],
+  ])(
+    "gets the page of a 404 for a row that names %s, and records nothing",
+    async (_, named) => {
+      const it = await someone();
+      const { visit, answer } = await answerTo(
+        it,
+        save(it, { ...VALUES, ...named }),
+        UPDATE,
+      );
+
+      expect(visit.status).toBe(404);
+      // So that the page can clear the mark.
+      expect(answer).toMatchObject({
+        error: { status: 404, data: { version: "v1" } },
+      });
+      expect(posts(it)).toEqual([]);
+    },
+  );
+
+  test("refuses another person than the one the page was opened by, and asks nothing", async () => {
+    const [it, other] = [await someone(), await someone()];
+    const { visit, answer } = await answerTo(it, save(other, ROW), UPDATE);
+
+    expect(visit.status).toBe(409);
+    expect(answer).toEqual({ data: { id: "v1", state: "other_person" } });
+    expect([...it.calls(), ...other.calls()]).toEqual([]);
+  });
+
+  test("answers a refusal with each reason", async () => {
+    const it = await someone();
+    const fields = [
+      { path: "price", reason: "not_positive" },
+      { path: "currency", reason: "unknown_currency" },
+    ];
+    api.for(it.person.subject).refuses(POST, 422, "validation_error", {
+      fields,
+    });
+    const { visit, answer } = await answerTo(it, save(it, ROW), UPDATE);
+
+    expect(visit.status).toBe(422);
+    expect(answer).toMatchObject({
+      data: {
+        state: "refused",
+        reason: "validation_error",
+        fields: { price: ["not_positive"] },
+        others: [fields[1]],
+      },
+    });
+  });
+
+  test.each([
+    [403, "access_denied"],
+    [404, "not_found"],
+  ] as const)("has the page for a %i of the ledger", async (status, reason) => {
+    const it = await someone();
+    api.for(it.person.subject).refuses(POST, status, reason);
+    const { visit, answer } = await answerTo(it, save(it, ROW), UPDATE);
+
+    expect(visit.status).toBe(status);
+    expect(answer).toMatchObject({
+      error: { status, data: { version: "v1" } },
+    });
+  });
+
+  test("says that nothing was sent if the ledger can't be reached", async () => {
+    const it = await someone();
+    await api.refuseConnections();
+    const { visit, answer } = await answerTo(it, save(it, PRICED), UPDATE);
+    await api.acceptConnections();
+
+    expect(visit.status).toBe(503);
+    expect(answer).toEqual({
+      data: { id: "v1", state: "unreachable", why: "ledger" },
+    });
+    expect(it.sent()).toEqual([]);
+  });
+
+  test("looks the row up after a lost answer", async () => {
+    const it = await someone([
+      recordedQuote(ASSET.cad, "USD", "0.72", "2026-10-31"),
+    ]);
+    api.closeAfterRequest(POST);
+    const { visit, answer } = await answerTo(it, save(it, ROW), UPDATE);
+
+    expect(visit.status).toBe(502);
+    expect(answer).toEqual({
+      data: {
+        id: "v1",
+        state: "unknown",
+        current: [
+          {
+            version: "v1",
+            isThere: true,
+            quotes: [{ price: "0.72", source: "Bank A" }],
+          },
+        ],
+      },
+    });
+    expect(it.sent()).toHaveLength(1);
+  });
+
+  test("only reads in a look-up, and asks nothing for what names no quote", async () => {
+    const it = await someone([
+      recordedQuote(ASSET.share, "RUB", "0.72", "2026-10-31"),
+    ]);
+    const { visit, answer } = await answerTo(
+      it,
+      look(
+        it,
+        { id: "v1", values: ROW },
+        { id: "v2", values: PRICED },
+        { id: "v3", values: { ...PRICED, asset_id: "1" } },
+        { id: "v4", values: VALUES },
+      ),
+      UPDATE,
+    );
+
+    expect(visit.status).toBe(200);
+    expect(answer).toMatchObject({
+      data: {
+        state: "unknown",
+        current: [
+          { version: "v1", isThere: false, quotes: [] },
+          { version: "v2", isThere: true },
+          { version: "v3", isThere: false, quotes: [] },
+          { version: "v4", isThere: false, quotes: [] },
+        ],
+      },
+    });
+    expect(it.calls().sort()).toEqual([
+      "GET /assets",
+      "GET /quotes",
+      "GET /quotes",
+    ]);
   });
 });

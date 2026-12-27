@@ -443,7 +443,7 @@ The skills are complete already: they came with the design. This step proves the
 - `Rows` in `app/forms/` holds this, and step 3.2 uses it for balances.
 - At the end the total as it is now, and what still keeps it partial.
 
-**Files.** `app/routes/rates.update.tsx`, `app/forms/Rows.tsx`, `app/routes/rates.tsx`, `tests/browser/rates-update.spec.ts`, `tests/unit/rows.test.ts`
+**Files.** `app/routes/rates.update.tsx`, `app/routes/send-quote.server.ts`, `app/forms/rows.tsx`, `app/forms/row-values.ts`, `app/forms/values.ts`, `app/forms/quotes-there.tsx`, `app/forms/form.tsx`, `app/forms/drafts.ts`, `app/components/missing.tsx`, `app/.server/screens/rates.ts`, `app/.server/screens/quote-entry.ts`, `app/routes/rates.tsx`, `tests/browser/rates-update.spec.ts`, `tests/unit/rows.test.ts`, `tests/server/form-answers.test.ts`
 
 **Tests to write first.** `rates-update.spec.ts`: three rates of which the second is refused, corrected, and only that one sent again; an empty row; a missing price beside rates; an answer that was lost, with the quote there and with it missing; the session gone after the first row; a double click.
 

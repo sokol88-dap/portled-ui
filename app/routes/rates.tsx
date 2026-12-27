@@ -7,7 +7,6 @@ import { byName } from "../.server/screens/names";
 import {
   type HeldBack,
   type InUse,
-  type Missing,
   type Rates,
   ratesOn,
 } from "../.server/screens/rates";
@@ -17,6 +16,7 @@ import { DocumentText } from "../components/document-text";
 import { EntryLink } from "../components/entry-link";
 import { HeldUnits, HoldingPlace } from "../components/holding";
 import { HowKnown } from "../components/how-known";
+import { MissingReason, nameOfMissing } from "../components/missing";
 import { nameOfUnit, wordsOfPlace } from "../components/names";
 import { Page } from "../components/page";
 import { callerContext, viewContext } from "../context";
@@ -37,9 +37,13 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     // Only this list knows whether the currency of the address exists, so it comes first. It is there but once a day.
     const listed = await currencies(api);
     const { in: currency } = withKnownCurrency(view, listed);
-    return ordered(
-      await ratesOn(api, { day, currency }, listed, request.signal),
+    const { rates } = await ratesOn(
+      api,
+      { day, currency },
+      listed,
+      request.signal,
     );
+    return ordered(rates);
   } catch (error) {
     throw pageFailure(error);
   }
@@ -54,7 +58,7 @@ function ordered(rates: Rates): Rates {
     ...rates,
     missing: rates.missing
       .map((entry) => ({ ...entry, holdings: byPlace(entry.holdings) }))
-      .sort((one, other) => byName(nameOf(one), nameOf(other))),
+      .sort((one, other) => byName(nameOfMissing(one), nameOfMissing(other))),
     unknown: byPlace(rates.unknown),
     inUse: rates.inUse.toSorted(
       (one, other) =>
@@ -70,26 +74,6 @@ const byPlace = (holdings: readonly HeldBack[]) =>
       byName(wordsOfPlace(one.place), wordsOfPlace(other.place)) ||
       byName(one.unit.name, other.unit.name),
   );
-
-/** `null` if there is none. */
-function nameOf(missing: Missing): string | null {
-  switch (missing.kind) {
-    case "rate":
-      return nameOfCurrency(missing);
-    case "price":
-      return missing.name;
-    case "unclear":
-      return null;
-  }
-}
-
-const nameOfCurrency = ({
-  code,
-  name,
-}: {
-  code: string;
-  name: string | null;
-}) => (name === null ? code : text("currency.named", { code, name }));
 
 export const meta: Route.MetaFunction = () => [
   { title: text("page.title", { page: text("rates.title") }) },
@@ -108,7 +92,11 @@ export default function RatesAndPrices({ loaderData }: Route.ComponentProps) {
 }
 
 function Screen(rates: Rates) {
-  const { day, recorded, held, unknown } = rates;
+  const { day, recorded, held, unknown, missing, inUse } = rates;
+  /** Whether there is a rate or a price that the page for all of them has a row for. */
+  const isUpdatable = [...missing, ...inUse].some(
+    ({ entry }) => entry !== null,
+  );
   if (!held)
     return (
       <p>
@@ -132,6 +120,13 @@ function Screen(rates: Rates) {
         </Part>
       )}
       <WhatIsInUse {...rates} />
+      {isUpdatable && (
+        <p>
+          <ViewLink to={href("/rates/update")} className={styles.update}>
+            {text("update.all")}
+          </ViewLink>
+        </p>
+      )}
     </>
   );
 }
@@ -177,10 +172,10 @@ function WhatIsMissing({ day, into, missing, unknown }: Rates) {
           <h3>
             {entry.kind === "unclear"
               ? text("rates.unclear")
-              : (nameOf(entry) ?? text("asset.unnamed"))}
+              : (nameOfMissing(entry) ?? text("asset.unnamed"))}
           </h3>
           <p>
-            <Reason missing={entry} day={day} into={into} />
+            <MissingReason missing={entry} day={day} into={into} />
           </p>
           {entry.entry !== null && (
             <p>
@@ -193,31 +188,6 @@ function WhatIsMissing({ day, into, missing, unknown }: Rates) {
       ))}
     </Part>
   );
-}
-
-function Reason({
-  missing,
-  day,
-  into,
-}: {
-  missing: Missing;
-  day: Day;
-  into: string;
-}) {
-  const date = <BusinessDate date={day} />;
-  switch (missing.kind) {
-    case "rate":
-      return (
-        <Text
-          id="unvalued.rate"
-          values={{ from: missing.code, into, day: date }}
-        />
-      );
-    case "price":
-      return <Text id="unvalued.price" values={{ day: date }} />;
-    case "unclear":
-      return text("unvalued.unclear");
-  }
 }
 
 /** Each with its place, its quantity, which leads to what it is made of, and how well that is known. */

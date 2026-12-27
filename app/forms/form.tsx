@@ -31,7 +31,13 @@ import type { FormAnswer, Refused } from "./answer";
 import { type Draft, formAddress, useDraft } from "./drafts";
 import styles from "./form.module.css";
 import { written } from "./submission";
-import { isAmount, valueOf, type Values, type Version } from "./values";
+import {
+  areSame,
+  isAmount,
+  valueOf,
+  type Values,
+  type Version,
+} from "./values";
 
 export interface FormProps<Current> {
   /** For whom it is rendered. */
@@ -108,7 +114,7 @@ export function Form<Current>(props: FormProps<Current>) {
 }
 
 /** Gives the fields of the page what stands in them. */
-function Bound({
+export function Bound({
   values,
   change,
   refusalOf,
@@ -134,21 +140,103 @@ function Bound({
   });
 }
 
-const nothing = () => undefined;
+export const nothing = () => undefined;
 
 /** What is sent: a save, or a question about the marked versions. */
-interface Sent {
+export interface Sent {
   id: string;
   /** `null` for a question. */
   values: Values | null;
   marked: readonly Version[];
 }
 
-const lookUp = (marked: readonly Version[]): Sent => ({
+export const lookUp = (marked: readonly Version[]): Sent => ({
   id: crypto.randomUUID(),
   values: null,
   marked,
 });
+
+/**
+ * Sends to the action of the page, for a form and for the rows alike. Only with `sendingRef` empty may anything be posted:
+ * it has the ID of the submission that is under way, and is no state, which would come a rendering too late for a second
+ * click. The caller empties it once it has taken the answer, which `endedId` or the promise of `post` says is there.
+ */
+export function useSubmissions(person: string, draft: Draft) {
+  const { pathname, search } = useLocation();
+  const { revalidate } = useRevalidator();
+  const sendingRef = useRef<string | null>(null);
+  /** Whether the form is still on the page. An answer can come after the person has gone to another one. */
+  const isOpenRef = useRef(false);
+  useEffect(() => {
+    isOpenRef.current = true;
+    return () => {
+      isOpenRef.current = false;
+    };
+  }, []);
+  const [endedId, setEndedId] = useState<string | null>(null);
+  const fetcher = useFetcher();
+  const latest = fetcher.data as FormAnswer<unknown> | undefined;
+  /** Whoever waits for the answer to the submission that is under way. */
+  const hearRef =
+    useRef<(latest: FormAnswer<unknown> | undefined) => void>(null);
+  /** Whether the fetcher has been seen at work on the submission that is under way. */
+  const isBusyRef = useRef(false);
+  /**
+   * The answer is known by its ID. A submission that was posted right after another one can be over before the page has
+   * heard of its answer, so without one the fetcher has to have been at work on it, and be done.
+   */
+  const hear = useEffectEvent(() => {
+    if (fetcher.state !== "idle") {
+      isBusyRef.current = true;
+      return;
+    }
+    const id = sendingRef.current;
+    if (latest?.id === id || (endedId === id && isBusyRef.current))
+      hearRef.current?.(latest);
+  });
+  useEffect(() => {
+    hear();
+  }, [endedId, fetcher.state, latest]);
+  /**
+   * Resolves once the submission is over, with its answer, or with `null` if it ended without one. After the page is gone
+   * it never does.
+   */
+  const post = (next: Sent) => {
+    sendingRef.current = next.id;
+    isBusyRef.current = false;
+    const answered = new Promise<FormAnswer<unknown> | null>((resolve) => {
+      hearRef.current = (heard) => {
+        hearRef.current = null;
+        resolve(heard?.id === next.id ? heard : null);
+      };
+    });
+    void fetcher
+      .submit(written({ ...next, person }), {
+        method: "post",
+        action: pathname + search,
+        // The answer has all that the form shows. Whoever wants the page's data anew asks for it.
+        defaultShouldRevalidate: false,
+      })
+      .finally(() => {
+        // Nobody takes the answer any more, and the page that is there may be from before the save. After a signing out it
+        // would lead to sign in.
+        if (!isOpenRef.current && next.values !== null && !draft.hasEnded())
+          void revalidate();
+        // After React Router's own update, which brings the answer.
+        startTransition(() => {
+          setEndedId(next.id);
+        });
+      });
+    return answered;
+  };
+  return {
+    sendingRef,
+    post,
+    endedId,
+    /** The answer to the last submission that brought one. */
+    latest,
+  };
+}
 
 /** Why nothing was sent: what is wrong with the fields as they were then, or what holds for the whole form. */
 interface Stopped {
@@ -173,27 +261,16 @@ function OpenedForm<Current>({
 }: FormProps<Current> & { address: string; onDiscard: () => void }) {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
-  const { revalidate } = useRevalidator();
   const draft = useDraft(person, address, initial);
   const { values } = draft;
   const form = useRef<HTMLFormElement>(null);
   const summary = useRef<HTMLDivElement>(null);
   const currentId = useId();
-  /** The ID of the submission that is under way. Not a state, which would come a rendering too late for a second click. */
-  const sending = useRef<string | null>(null);
-  /** Whether the form is still on the page. An answer can come after the person has gone to another one. */
-  const isOpen = useRef(false);
-  useEffect(() => {
-    isOpen.current = true;
-    return () => {
-      isOpen.current = false;
-    };
-  }, []);
+  const { sendingRef, post, endedId, latest } = useSubmissions(person, draft);
   const [sent, setSent] = useState<Sent | null>(() =>
     // A mark from before means that nobody knows what became of that version.
     draft.marked.length === 0 ? null : lookUp(draft.marked),
   );
-  const [endedId, setEndedId] = useState<string | null>(null);
   const [stopped, setStopped] = useState<Stopped | null>(null);
   /** The last answer about what the ledger holds. */
   const [known, setKnown] = useState<{
@@ -201,14 +278,12 @@ function OpenedForm<Current>({
     current: Current;
     marked: readonly Version[];
   } | null>(null);
-  const fetcher = useFetcher();
 
   const isUnderWay = sent !== null && sent.id !== endedId;
   // React Router keeps the answer to the submission before. `null` for a submission that has ended without one, too.
-  const latest = fetcher.data as FormAnswer<Current> | undefined;
   const answer =
     !isUnderWay && latest !== undefined && latest.id === sent?.id
-      ? latest
+      ? (latest as FormAnswer<Current>)
       : null;
   const found = answer?.state === "unknown" ? answer.current : null;
   if (found !== null && sent !== null && known?.id !== sent.id)
@@ -238,28 +313,8 @@ function OpenedForm<Current>({
         current?.there.includes(version.id) && areSame(version.values, values),
     ) ?? false;
 
-  const post = (next: Sent) => {
-    sending.current = next.id;
-    void fetcher
-      .submit(written({ ...next, person }), {
-        method: "post",
-        action: pathname + search,
-        // The answer has all that the form shows, and after a save the form goes to a page that asks for everything anew.
-        defaultShouldRevalidate: false,
-      })
-      .finally(() => {
-        // Nobody takes the answer any more, and the page that is there may be from before the save. After a signing out it
-        // would lead to sign in.
-        if (!isOpen.current && next.values !== null && !draft.hasEnded())
-          void revalidate();
-        // After React Router's own update, which brings the answer.
-        startTransition(() => {
-          setEndedId(next.id);
-        });
-      });
-  };
   const send = (next: Sent) => {
-    post(next);
+    void post(next);
     setSent(next);
     setStopped(null);
   };
@@ -272,8 +327,8 @@ function OpenedForm<Current>({
   };
   const take = useEffectEvent(() => {
     // Also the first rendering comes here, before anything was sent.
-    if (endedId === null || endedId !== sending.current) return;
-    sending.current = null;
+    if (endedId === null || endedId !== sendingRef.current) return;
+    sendingRef.current = null;
     if (answer?.state === "saved") {
       // The other way round the draft would outlive the save.
       draft.clear();
@@ -289,7 +344,7 @@ function OpenedForm<Current>({
     take();
   }, [endedId]);
   const begin = useEffectEvent(() => {
-    if (sent !== null && sending.current === null) post(sent);
+    if (sent !== null && sendingRef.current === null) void post(sent);
   });
   useEffect(() => {
     begin();
@@ -300,11 +355,11 @@ function OpenedForm<Current>({
   }, [stopped]);
 
   const change = (next: Values) => {
-    if (sending.current === null && !isLocked) draft.change(next);
+    if (sendingRef.current === null && !isLocked) draft.change(next);
   };
   /** All of it is one event, so that no second one finds a gap. */
   const save = () => {
-    if (sending.current !== null || isLocked || isOver) return;
+    if (sendingRef.current !== null || isLocked || isOver) return;
     const problems = problemsIn(values, required, amounts);
     if (Object.keys(problems).length > 0) {
       setStopped({ values, problems, reason: null });
@@ -323,10 +378,10 @@ function OpenedForm<Current>({
     if (!isThere) save();
   };
   const lookAgain = () => {
-    if (sending.current === null) send(lookUp(marked));
+    if (sendingRef.current === null) send(lookUp(marked));
   };
   const leave = () => {
-    if (sending.current !== null || isLocked) return;
+    if (sendingRef.current !== null || isLocked) return;
     draft.clear();
     onDiscard();
     void navigate(back, { replace: true });
@@ -437,7 +492,7 @@ function OpenedForm<Current>({
 /** After a save: in the place of the form in the history, with the day of the entry for the note on the next page. */
 const wayOn = (saved: BusinessDate) => ({ replace: true, state: { saved } });
 
-const NOT_SENT = {
+export const NOT_SENT = {
   signed_out: "form.signed_out",
   not_kept: "form.not_noted",
 } as const;
@@ -453,7 +508,7 @@ const TYPED = {
 } as const;
 
 /** What spares a round trip, and nothing that is a rule of the API: a field that is needed, and an amount to be read. */
-function problemsIn(
+export function problemsIn(
   values: Values,
   required: readonly string[],
   amounts: readonly string[],
@@ -469,12 +524,6 @@ function problemsIn(
   }
   return problems;
 }
-
-/** A name that one of the two lacks is as good as an empty one: the request is the same. */
-const areSame = (one: Values, other: Values) =>
-  Object.keys({ ...one, ...other }).every(
-    (name) => valueOf(one, name) === valueOf(other, name),
-  );
 
 /** The reason at the top. After a save there is none. */
 function whatHappened<Current>(

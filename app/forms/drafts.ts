@@ -131,14 +131,21 @@ export interface Draft {
   kept: boolean;
   /** The versions that were sent and that no definite answer has come for. */
   marked: readonly Version[];
+  /** The versions that were saved, on a page with several requests. A form ends with its save, and has none. */
+  saved: readonly Version[];
   /** Whether somebody has signed out since the form was opened. It asks each time, because no rendering follows that. */
   hasEnded(): boolean;
   /** Replaces the whole record at once, so a name that `next` lacks is gone, as when a row is taken out. */
   change(next: Values): void;
-  /** Writes the values as a marked version, synchronously. Only with a `Version` may anything be sent. */
-  mark(): Version | "signed_out" | "not_kept";
+  /**
+   * Writes a marked version, synchronously: of the values, or of `sent` if a request has other ones, as that of one row
+   * does. Only with a `Version` may anything be sent.
+   */
+  mark(sent?: Values): Version | "signed_out" | "not_kept";
   /** Only for the version that an answer is about. */
   unmark(id: string): void;
+  /** In one write: the version is saved, and the marks that it replaces are gone. */
+  save(version: Version, replaced: readonly string[]): void;
   /** Removes the draft with its marks, and writes nothing after that. */
   clear(): void;
 }
@@ -164,8 +171,9 @@ export function useDraft(
     values: values ?? initial,
     hasEnded: opening.hasEnded,
     change: opening.change,
-    mark: () => opening.mark(initial),
+    mark: (sent) => opening.mark(initial, sent),
     unmark: opening.unmark,
+    save: opening.save,
     clear: opening.clear,
   };
 }
@@ -176,6 +184,7 @@ interface State {
   restored: boolean;
   kept: boolean;
   marked: readonly Version[];
+  saved: readonly Version[];
 }
 
 class Opening {
@@ -193,6 +202,7 @@ class Opening {
     this.#state = {
       values: found?.values ?? null,
       marked: found?.marked ?? [],
+      saved: found?.saved ?? [],
       restored: found !== null,
       kept,
     };
@@ -208,27 +218,44 @@ class Opening {
   readonly hasEnded = () => this.#endings !== endings;
 
   readonly change = (values: Values) => {
-    const kept = this.#write({ values, marked: this.#state.marked });
+    const { marked, saved } = this.#state;
+    const kept = this.#write({ values, marked, saved });
     this.#becomes({ values, kept });
   };
 
-  readonly mark = (initial: Values): ReturnType<Draft["mark"]> => {
+  readonly mark = (
+    initial: Values,
+    sent?: Values,
+  ): ReturnType<Draft["mark"]> => {
     if (this.hasEnded()) return "signed_out";
     const values = this.#state.values ?? initial;
-    const version = { id: crypto.randomUUID(), values };
+    const version = { id: crypto.randomUUID(), values: sent ?? values };
     const marked = [...this.#state.marked, version];
-    const kept = this.#write({ values, marked });
+    const kept = this.#write({ values, marked, saved: this.#state.saved });
     this.#becomes(kept ? { values, kept, marked } : { kept });
     return kept ? version : "not_kept";
   };
 
   readonly unmark = (id: string) => {
-    const { values, marked: before } = this.#state;
+    const { values, marked: before, saved } = this.#state;
     const marked = before.filter((version) => version.id !== id);
     if (values === null || marked.length === before.length) return;
     // If that fails, the mark is still there for the next opening, which looks it up. This one knows the answer.
-    this.#write({ values, marked });
+    this.#write({ values, marked, saved });
     this.#becomes({ marked });
+  };
+
+  readonly save = (version: Version, replaced: readonly string[]) => {
+    const { values } = this.#state;
+    // Only a marked version is saved, and a mark has values.
+    if (values === null) return;
+    const marked = this.#state.marked.filter(
+      ({ id }) => !replaced.includes(id),
+    );
+    const saved = [...this.#state.saved, version];
+    // If that fails, the mark is still there for the next opening, which looks it up.
+    const kept = this.#write({ values, marked, saved });
+    this.#becomes({ marked, saved, kept });
   };
 
   readonly clear = () => {
@@ -255,11 +282,16 @@ class Opening {
 interface Stored {
   values: Values;
   marked: readonly Version[];
+  saved: readonly Version[];
   changedAt: string;
 }
 
-function write(key: string, stored: Stored): void {
-  sessionStorage.setItem(key, JSON.stringify(stored));
+function write(key: string, { saved, ...stored }: Stored): void {
+  sessionStorage.setItem(
+    key,
+    // The draft of a form never has one.
+    JSON.stringify(saved.length === 0 ? stored : { ...stored, saved }),
+  );
 }
 
 /** As `now()` writes a moment, so that the order of the characters is that of the time. */
@@ -284,11 +316,14 @@ function stored(key: string): Stored | null {
     JSON.parse(sessionStorage.getItem(key) ?? "null"),
   );
   if (typeof found !== "object" || found === null) return null;
-  const { values, marked, changedAt } = found as Record<string, unknown>;
-  const read = { values: readValues(values), marked: readVersions(marked) };
-  if (read.values === null || read.marked === null) return null;
+  const record = found as Record<string, unknown>;
+  const { changedAt } = record;
+  const values = readValues(record.values);
+  const marked = readVersions(record.marked);
+  const saved = readVersions(record.saved ?? []);
+  if (values === null || marked === null || saved === null) return null;
   return typeof changedAt === "string" && isMoment(changedAt)
-    ? { values: read.values, marked: read.marked, changedAt }
+    ? { values, marked, saved, changedAt }
     : null;
 }
 

@@ -48,6 +48,12 @@ type PathBelow<Name extends string, Field> = Field extends Decimal
       ? `${Name}.*.${AmountPath<Row>}`
       : `${Name}.${AmountPath<Field>}`;
 
+/** A name that one of the two lacks is as good as an empty one: the request is the same. */
+export const areSame = (one: Values, other: Values) =>
+  Object.keys({ ...one, ...other }).every(
+    (name) => valueOf(one, name) === valueOf(other, name),
+  );
+
 /** Whether the paths of the amounts have this one. There a `*` stands for a place in a list: "fees.*.quantity". */
 export function isAmount(name: string, amounts: readonly string[]): boolean {
   return amounts.includes(name.replace(/(?<=\.)\d+(?=\.|$)/g, "*"));

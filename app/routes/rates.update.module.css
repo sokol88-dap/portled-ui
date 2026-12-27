@@ -1,0 +1,39 @@
+/* What was last beside what is typed now. */
+.quote {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: start;
+  gap: var(--space-2) var(--space-4);
+}
+
+.inputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+/* A fact, and no warning. */
+.quiet {
+  color: var(--text-quiet);
+}
+
+.total,
+.lacks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  /* A name can be one long word. */
+  overflow-wrap: anywhere;
+}
+
+.lacks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (max-width: 40rem) {
+  .quote {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

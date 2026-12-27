@@ -43,6 +43,7 @@ State it, make the smallest change that tests it, run. If it was wrong, take the
 | A line in the server's output that isn't JSON | A library printed it: an error that passed `handleError`, `onError` or `answerFailure` by. It may quote data. |
 | Middleware didn't run | A `404`, or a navigation without a loader. It does run before a `405`. |
 | The layout's error page shows the general sentence for a refusal of the API | The route threw the error itself. In production it loses its class: throw `pageFailure(error)`. |
+| A second `fetcher.submit` in a row seems to end without an answer | It was posted right after the first one ended: its promise can resolve before the page renders the new `data`. Know the answer by its ID, as `useSubmissions` of `app/forms/form.tsx` does. |
 | A browser test hangs after `page.route` held a form post, or `page.evaluate` does while a page is leaving | Playwright waits for the navigation. Let the page tell what it saw, with `page.exposeFunction`. |
 | People are signed out at random | `why` of `session.ended` in the log, and of the `session.renewed` before it. `expired` after `lost` or `rejected` is a renewal that failed, and `refused` is Keycloak's word. Then: a refresh token was used twice, or two session stores exist: one in the bundle and one imported beside it. In development, a reload of server code. |
 | Signing in ends with "the ledger doesn't accept the sign-in" | The API answers `401` to a fresh token: audience, issuer, or `portled-ui` isn't among its user clients |

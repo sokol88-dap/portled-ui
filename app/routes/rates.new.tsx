@@ -3,57 +3,35 @@
 import { useState } from "react";
 import { href, matchRoutes } from "react-router";
 
-import type { CallerApi } from "../.server/api/client";
 import { notFound, pageFailure } from "../.server/api/page-failure";
-import { recordQuote } from "../.server/api/portfolio";
-import {
-  ApiRefused,
-  ApiUnreachable,
-  OutcomeUnknown,
-} from "../.server/api/results";
-import { NoTokenNow } from "../.server/identity/renewal";
 import { safeReturnTo } from "../.server/identity/return-to";
 import {
   entryIn,
-  isCode,
-  type QuoteAsked,
+  type Found,
   type QuoteEntry,
   quoteEntryOf,
   type QuoteForm,
-  type QuotesFound,
-  quotesThere,
 } from "../.server/screens/quote-entry";
-import { type Decimal, format, parseTyped } from "../amounts/amount";
 import { AmountField } from "../components/amount-field";
-import { BusinessDate } from "../components/business-date";
 import { Button } from "../components/button";
 import { CurrencyOptions } from "../components/currency-options";
 import { DateField } from "../components/date-field";
-import { DocumentText } from "../components/document-text";
 import { Message } from "../components/message";
 import { Page } from "../components/page";
 import { SelectField } from "../components/select-field";
 import { TextField } from "../components/text-field";
 import type { QuoteRequest } from "../contract/api";
 import { callerContext, viewContext } from "../context";
-import { isCalendarDate } from "../dates/business-date";
-import {
-  type FormAnswer,
-  otherPerson,
-  refused,
-  unknown,
-  unreachable,
-} from "../forms/answer";
+import { otherPerson, unknown } from "../forms/answer";
 import { type Fields, Form } from "../forms/form";
+import { quoteIn, WhatIsThere } from "../forms/quotes-there";
 import { readSubmission } from "../forms/submission";
-import { toBody, valueOf, type Values, type Version } from "../forms/values";
+import { toBody, valueOf, type Values } from "../forms/values";
 import { Text, text } from "../text/text";
 import { shownDay, viewPath } from "../view/view";
 import type { Route } from "./+types/rates.new";
 import styles from "./rates.new.module.css";
-
-/** What the ledger holds now of one version that was sent. */
-type Found = Omit<QuotesFound, "id"> & { version: string };
+import { foundNow, sendQuote } from "./send-quote.server";
 
 /** `null` if the address names a day that no calendar has. Then the ledger isn't asked for anything. */
 export async function loader({ request, url, context }: Route.LoaderArgs) {
@@ -76,36 +54,26 @@ export async function action({ request, url, context }: Route.ActionArgs) {
   if (submission.person !== person.id) return otherPerson(id);
   const entry = entryIn(url.searchParams);
   if (entry === null) throw notFound();
+  const lookUp = () =>
+    foundNow(
+      api,
+      marked.map((version) => ({
+        id: version.id,
+        values: requestNames(entry, version.values),
+      })),
+      request.signal,
+    );
   if (values === null) {
-    const current = await foundNow(api, entry, marked, request.signal);
+    const current = await lookUp();
     return unknown(id, current, current === null ? 503 : 200);
   }
-  try {
-    // Without the signal of the request: a browser that leaves mustn't make the outcome unknown.
-    const { quoted_on } = await recordQuote(api, requestOf(entry, values));
-    const to = wayBack(url.searchParams);
-    return {
-      id,
-      state: "saved",
-      to,
-      on: quoted_on,
-    } satisfies FormAnswer<never>;
-  } catch (error) {
-    if (error instanceof ApiRefused) {
-      const { status } = error;
-      if (status === 403 || status === 404) throw pageFailure(error, id);
-      return refused(id, error, fieldsOf(entry));
-    }
-    if (error instanceof ApiUnreachable) return unreachable(id, "ledger");
-    if (error instanceof NoTokenNow) return unreachable(id, "sign_in");
-    if (error instanceof OutcomeUnknown)
-      return unknown(
-        id,
-        await foundNow(api, entry, marked, request.signal),
-        502,
-      );
-    throw error;
-  }
+  return sendQuote(api, {
+    id,
+    body: () => toBody<QuoteRequest>(requestNames(entry, values), ["price"]),
+    to: wayBack(url.searchParams),
+    fieldNames: fieldsOf(entry),
+    lookUp,
+  });
 }
 
 /** Where the person came from, with the date and the currency of the form. Never the form itself, however it is written. */
@@ -136,67 +104,13 @@ function quoteTarget(entry: QuoteEntry, values: Values) {
     : { currency, quote_currency: quoteCurrency };
 }
 
-/** Any other name in the values, such as that of another asset, is left out. */
-function requestOf(entry: QuoteEntry, values: Values): QuoteRequest {
-  const typed = {
+/** The values by the names of the request. Any other name, such as that of another asset, is left out. */
+function requestNames(entry: QuoteEntry, values: Values): Values {
+  return {
     price: valueOf(values, "price"),
     quoted_on: valueOf(values, "quoted_on"),
     source: valueOf(values, "source"),
-  };
-  return toBody<QuoteRequest>({ ...typed, ...quoteTarget(entry, values) }, [
-    "price",
-  ]);
-}
-
-/** What the ledger holds of each version that may have been saved, or `null` if it can't be asked now. */
-async function foundNow(
-  api: CallerApi,
-  entry: QuoteEntry,
-  marked: readonly Version[],
-  signal: AbortSignal,
-): Promise<Found[] | null> {
-  const asked = marked.flatMap((version) => askedOf(entry, version) ?? []);
-  try {
-    const found = await quotesThere(api, asked, signal);
-    return marked.map(({ id: version }) => {
-      const { isThere, quotes } = found.find(({ id }) => id === version) ?? {
-        // No request can be made of it, so it can't have been recorded.
-        isThere: false,
-        quotes: [],
-      };
-      return { version, isThere, quotes };
-    });
-  } catch (error) {
-    if (error instanceof ApiRefused && error.status === 403)
-      throw pageFailure(error);
-    if (
-      error instanceof ApiRefused ||
-      error instanceof ApiUnreachable ||
-      error instanceof NoTokenNow
-    )
-      return null;
-    throw error;
-  }
-}
-
-function askedOf(
-  entry: QuoteEntry,
-  { id, values }: Version,
-): QuoteAsked | null {
-  const price = parseTyped(valueOf(values, "price"));
-  const day = valueOf(values, "quoted_on");
-  const target = quoteTarget(entry, values);
-  if (!price.ok || !isCalendarDate(day) || !isCode(target.quote_currency))
-    return null;
-  return {
-    id,
-    ...("asset_id" in target
-      ? { assetId: target.asset_id }
-      : { currency: target.currency }),
-    quoteCurrency: target.quote_currency,
-    day,
-    price: price.amount,
-    source: valueOf(values, "source"),
+    ...quoteTarget(entry, values),
   };
 }
 
@@ -245,7 +159,11 @@ function EntryForm({ person, day, back, entry }: Shown) {
           .filter(({ isThere }) => isThere)
           .map(({ version }) => version),
         content: (
-          <WhatIsThere entry={entry} current={current} marked={marked} />
+          <WhatIsThere
+            current={current}
+            marked={marked}
+            pricedIn={(values) => pricedIn(entry, values)}
+          />
         ),
       })}
     >
@@ -260,9 +178,9 @@ function EntryFields({
   change,
   field,
 }: Fields & { entry: QuoteForm }) {
-  const { asset, currency } = namesIn(entry, values);
+  const { asset, currency } = pricedIn(entry, values);
   const name = <bdi>{asset}</bdi>;
-  const quote = quoteIn(entry, values);
+  const quote = quoteIn(values, pricedIn(entry, values));
   /** The values from before the last turn. As long as the form is locked, nothing is turned round. */
   const [turned, setTurned] = useState<Values | null>(null);
   const turnRound = () => {
@@ -319,88 +237,12 @@ function EntryFields({
 }
 
 /** What is priced, and in what. */
-function namesIn(entry: QuoteForm, values: Values) {
+function pricedIn(entry: QuoteForm, values: Values) {
   const target = quoteTarget(entry, values);
+  const currency = target.quote_currency;
   return {
     asset: "assetId" in entry ? entry.name : (target.currency ?? ""),
-    currency: target.quote_currency,
-  };
-}
-
-/** The parts of the whole sentence, or `null` as long as one of them is missing or can't be read. */
-function quoteIn(entry: QuoteForm, values: Values) {
-  const { asset, currency } = namesIn(entry, values);
-  const price = parseTyped(valueOf(values, "price"));
-  const day = valueOf(values, "quoted_on");
-  if (!price.ok || currency === "" || !isCalendarDate(day)) return null;
-  return {
-    // A name that is written from right to left would draw the price to its left.
-    asset: <bdi>{asset}</bdi>,
-    price: priceIn(entry, currency, price.amount),
     currency,
-    day: <BusinessDate date={day} />,
+    minorUnits: entry.minorUnits[currency] ?? null,
   };
-}
-
-/** A market price says nothing about the person, so it isn't hidden. */
-const priceIn = (entry: QuoteForm, currency: string, price: Decimal) =>
-  format(price, entry.minorUnits[currency] ?? undefined);
-
-/** Each version with its own sentence, whether the ledger has it, and all that it has of that day. */
-function WhatIsThere({
-  entry,
-  current,
-  marked,
-}: {
-  entry: QuoteForm;
-  current: readonly Found[];
-  marked: readonly Version[];
-}) {
-  return marked.map(({ id, values }) => {
-    const { isThere = false, quotes = [] } =
-      current.find(({ version }) => version === id) ?? {};
-    const quote = quoteIn(entry, values);
-    const { asset, currency } = namesIn(entry, values);
-    return (
-      <div
-        key={id}
-        role="group"
-        aria-labelledby={id}
-        className={styles.version}
-      >
-        <h3 id={id}>
-          {quote === null ? (
-            text("rate.unreadable")
-          ) : (
-            <Text id="rate.sentence" values={quote} />
-          )}
-        </h3>
-        <p>{text(isThere ? "rate.is_there" : "rate.not_there")}</p>
-        {quotes.length === 0 ? (
-          <p className={styles.quiet}>{text("rate.none_of_day")}</p>
-        ) : (
-          <>
-            <p className={styles.quiet}>{text("rate.of_day")}</p>
-            <ul className={styles.quotes}>
-              {quotes.map(({ price, source }, index) => (
-                <li key={index}>
-                  <p>
-                    <Text
-                      id="rates.quote"
-                      values={{
-                        asset: <bdi>{asset}</bdi>,
-                        price: priceIn(entry, currency, price),
-                        currency,
-                      }}
-                    />
-                  </p>
-                  <DocumentText>{source}</DocumentText>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </div>
-    );
-  });
 }
