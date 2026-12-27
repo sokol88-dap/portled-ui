@@ -18,6 +18,7 @@ import { Evidence } from "../components/evidence";
 import { FactList } from "../components/fact-list";
 import { Frame } from "../components/frame";
 import { History } from "../components/history";
+import { HeldUnits, HoldingPlace } from "../components/holding";
 import { HowKnown } from "../components/how-known";
 import { Message } from "../components/message";
 import {
@@ -116,6 +117,7 @@ export default function Specimen() {
           <Groups />
           <Amounts />
           <Known />
+          <Held />
           <Operations />
           <Section title={caption("facts.heading")}>
             <Facts />
@@ -527,6 +529,37 @@ function Known() {
 const SOME_ID = "0193a6d0-0000-7000-8000-000000000001";
 const GEL = { name: "GEL", minorUnits: 2 };
 const LONG_UNIT = { name: LONG_NAME, minorUnits: null };
+
+function Held() {
+  const deposit = {
+    institution: caption("fields.disabled_value"),
+    account: caption("table.fund"),
+  };
+  const long = { institution: LONG_NAME, account: LONG_NAME };
+  const states = [
+    { place: deposit, quantity: amount("2020"), unit: GEL },
+    {
+      place: { from: deposit, to: long, sentOn: SENT },
+      quantity: LONG_AMOUNT,
+      unit: LONG_UNIT,
+    },
+    { place: long, quantity: null, unit: LONG_UNIT },
+  ];
+  return (
+    <Section title={caption("holdings.heading")}>
+      {states.map(({ place, quantity, unit }, index) => (
+        <div key={index}>
+          <p>
+            <HoldingPlace place={place} />
+          </p>
+          <p>
+            <HeldUnits quantity={quantity} unit={unit} />
+          </p>
+        </div>
+      ))}
+    </Section>
+  );
+}
 
 /** What an operation moves at the account. */
 const moved = (

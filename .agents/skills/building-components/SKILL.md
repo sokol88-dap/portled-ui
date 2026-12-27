@@ -34,11 +34,12 @@ Look into `app/components/` first, and at all of it with `npm run specimen` ([th
 ## Amounts and dates
 
 - A date field reports a change for each part that is typed. Act on a button or on Enter, never on its change.
-- Every amount is an `<Amount>`, every date a `<BusinessDate>`, every moment a `<Timestamp>`. Never a bare `{position.quantity}`. Otherwise it isn't formatted, and stays visible while amounts are hidden. Only market prices and rates [stay visible](../../../docs/architecture.md#hidden-amounts) then: they say nothing about the person.
+- Every amount is an `<Amount>`, every date a `<BusinessDate>`, every moment a `<Timestamp>`. Never a bare `{position.quantity}`. Otherwise it isn't formatted, and stays visible while amounts are hidden. Only market prices and rates [stay visible](../../../docs/architecture.md#hidden-amounts) then: they say nothing about the person. Write one with `format` and the minor units of the currency that it is in, the `quote_currency` of a quote, and never turn it round.
 - What goes in or out, and a difference, is an `<Amount signed>`: it has a plus sign too. Which way a difference goes is in its sign, `isNegative`. Never take the sign off for a sentence: show the amount as the API gives it.
 - The API states no unit. For a currency it is `fiat_code`, and for any other asset its name: `600 Example Co`. Never "shares", which the ledger doesn't say.
 - Minor units and the names of currencies and countries come from the API's lists. Never from `Intl` or a table of our own. `minorUnits` is `null` for a currency that has none stated, such as gold, and for what is no currency. Then nothing is padded. It never becomes `0`, which is what the yen has. The loader gives them with each unit.
 - Never put an amount into a page title, an `aria-label`, a `title` attribute or a `data-` attribute.
+- Where something is held is a `<HoldingPlace>`, and how much a `<HeldUnits>`: units on their way have two accounts and a day, and an unknown quantity has words.
 - **Say how well a number is known**, with `<HowKnown>`, wherever a holding is shown: matched by the statement of a day, only calculated, from an older statement, starting balance not known, or not known. It takes the holding's `statement` as the API gives it, the day that is shown and the minor units. A comparison belongs to the statement's own day, so the words name it. An unknown quantity is words, never `0` or a dash.
 - A total with `coverage: "partial"` says so beside the number, in the same size of attention, with how many holdings are missing.
 - The API counts a holding of nothing as zero without a price. So if a total or a group is partial and nothing else in it has a value, its `0.00` is no figure: say that it isn't known.
@@ -56,8 +57,9 @@ Look into `app/components/` first, and at all of it with `npm run specimen` ([th
 
 ## Text from a document or a person
 
-- Render it as a child, `{excerpt}`, inside `<DocumentText>`, which keeps line breaks, wraps a long word, has words for an empty text, and is covered while amounts are hidden. The `source` of a balance, the notes of a deposit's terms, the reason of a revision and the `evidence` of a restriction are such texts too. The name of a sheet stands in a sentence of ours, so `<Evidence>` leaves it out while amounts are hidden.
+- Render it as a child, `{excerpt}`, inside `<DocumentText>`, which keeps line breaks, wraps a long word, has words for an empty text, and is covered while amounts are hidden. The `source` of a balance and of a quote, the notes of a deposit's terms, the reason of a revision and the `evidence` of a restriction are such texts too. The name of a sheet stands in a sentence of ours, so `<Evidence>` leaves it out while amounts are hidden.
 - Never make a link, an attribute that is an address, a CSS value or a class name from it.
+- It can be written from right to left. Then the browser draws a number that follows it on its other side, though the text is right, and the next name can begin with one. So each name with a number or another name after it in the same sentence stands in a `<bdi>` of its own, as in `<HoldingPlace>`, and a test looks at the order on the screen, as `rates.spec.ts` does.
 - It can be long, empty, or one word of 4,000 letters. It must wrap. The `break-word` of `base.css` is enough in a plain block. It makes no box narrower whose width comes from its text: a column of a grid needs `minmax(0, 1fr)`, and a cell of a table, a flex item, a `<legend>` and a button need `overflow-wrap: anywhere`. `<Table>` gives it to its cells of text and not to a column with `number: true`, so a name in such a column, also in words that stand there instead of a number, needs an element of its own with it. So show `specimen.long_name` in each text of a new component. `checkScreen` looks at 1280 px and 360 px only, so try the widths between.
 
 ## Server and browser render the same

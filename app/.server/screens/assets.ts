@@ -17,7 +17,7 @@ import { accountOn, accounts, assets, institutions } from "../api/catalog";
 import type { CallerApi } from "../api/client";
 import { portfolioSummary } from "../api/portfolio";
 import { countries } from "../api/reference";
-import { byKey, namesOf, type Place, type Unit } from "./names";
+import { byKey, type Held, heldOf, namesOf } from "./names";
 
 type Day = PortfolioSummary["as_of"];
 
@@ -29,15 +29,7 @@ export interface Statement extends Pick<
   observedOn: Day;
 }
 
-export interface Holding {
-  id: string;
-  /** What its amount leads to: the operations of an account and an asset, or the transfer that holds the units. */
-  source: { accountId: string; assetId: string } | { operationId: string };
-  /** An account, or the two that it is on its way between. */
-  place: Place | { from: Place; to: Place; sentOn: Day };
-  unit: Unit;
-  /** `null` if the history of the holding begins later. That isn't zero. */
-  quantity: SummaryHolding["quantity"];
+export interface Holding extends Held {
   availability: Availability | null;
   /** In the currency of the summary, or `null` with the reason. */
   value: SummaryHolding["value"];
@@ -102,7 +94,7 @@ export async function assetsOn(
       groupBy === "country" ? countries(api) : [],
     ]);
   const held = summary.holdings ?? [];
-  const { minorUnitsOf, placeOf, unitOf } = namesOf({
+  const known = namesOf({
     accounts: accountList,
     institutions: institutionList,
     assets: assetList,
@@ -130,23 +122,9 @@ export async function assetsOn(
   });
 
   const holdingOf = (one: SummaryHolding): Holding => {
-    const { holder, asset_id } = one;
+    const { holder } = one;
     return {
-      id: `${holder.kind === "transit" ? holder.operation_id : holder.account_id} ${asset_id}`,
-      source:
-        holder.kind === "transit"
-          ? { operationId: holder.operation_id }
-          : { accountId: holder.account_id, assetId: asset_id },
-      place:
-        holder.kind === "transit"
-          ? {
-              from: placeOf(holder.from_account_id),
-              to: placeOf(holder.to_account_id),
-              sentOn: holder.sent_on,
-            }
-          : placeOf(holder.account_id),
-      unit: unitOf(asset_id),
-      quantity: one.quantity,
+      ...heldOf(one, known),
       availability: one.availability,
       value: one.value,
       reason: one.reason,
@@ -175,7 +153,7 @@ export async function assetsOn(
     day: summary.as_of,
     currency: {
       code: summary.currency,
-      minorUnits: minorUnitsOf(summary.currency),
+      minorUnits: known.minorUnitsOf(summary.currency),
     },
     recorded: accountList.length > 0,
     total: summary.known_total,

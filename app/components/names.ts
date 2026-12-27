@@ -1,12 +1,20 @@
 // What an account and a unit are called, where the catalog may lack a name.
 
 import type { Bucket } from "../contract/api";
+import { type BusinessDate, formatDate } from "../dates/business-date";
 import { text } from "../text/text";
 
 /** A name is `null` if the catalog didn't have it. An account that no institution keeps has no `institution`. */
 export interface Place {
   account: string | null;
   institution?: string | null;
+}
+
+/** The two accounts that units are on their way between, and the day they were sent. */
+export interface Transit {
+  from: Place;
+  to: Place;
+  sentOn: BusinessDate;
 }
 
 export interface Unit {
@@ -22,6 +30,16 @@ export function nameOfPlace({ account, institution }: Place): string {
   return text("holding.account", {
     institution: institution ?? text("holding.institution_unnamed"),
     account,
+  });
+}
+
+/** The place of a holding in words alone, to put it in order. `<HoldingPlace>` shows it. */
+export function wordsOfPlace(place: Place | Transit): string {
+  if (!("from" in place)) return nameOfPlace(place);
+  return text("holding.transit", {
+    from: nameOfPlace(place.from),
+    to: nameOfPlace(place.to),
+    day: formatDate(place.sentOn),
   });
 }
 

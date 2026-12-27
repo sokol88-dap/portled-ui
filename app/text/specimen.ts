@@ -88,6 +88,8 @@ export const specimen = {
 
   "known.heading": "How well a number is known",
 
+  "holdings.heading": "Where something is held, and how much",
+
   "operations.heading": "Operations of an account",
   "operations.source": "Statement of September, balance 1250.50",
 

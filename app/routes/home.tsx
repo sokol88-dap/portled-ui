@@ -30,16 +30,13 @@ import { type Decimal, isZero, same } from "../amounts/amount";
 import { Amount } from "../components/amount";
 import { BusinessDate } from "../components/business-date";
 import { LinkButton } from "../components/button";
+import { HeldUnits, HoldingPlace } from "../components/holding";
 import { HowKnown } from "../components/how-known";
-import { nameOfPlace, nameOfUnit } from "../components/names";
+import { nameOfUnit, wordsOfPlace } from "../components/names";
 import { Page } from "../components/page";
 import { Table } from "../components/table";
 import { callerContext, viewContext } from "../context";
-import {
-  type BusinessDate as Day,
-  daysBetween,
-  formatDate,
-} from "../dates/business-date";
+import { type BusinessDate as Day, daysBetween } from "../dates/business-date";
 import { Text, text } from "../text/text";
 import {
   folded,
@@ -123,7 +120,7 @@ function ordered(assets: Assets, by: Grouping) {
         }))
         .sort(
           (one, other) =>
-            compare(wordsOf(one.place), wordsOf(other.place)) ||
+            compare(wordsOfPlace(one.place), wordsOfPlace(other.place)) ||
             compare(nameOfUnit(one.unit), nameOfUnit(other.unit)),
         ),
     }));
@@ -536,7 +533,7 @@ function cellsOf(
 ): ReactNode[] {
   const { value, history, observedOn, statement, unit } = holding;
   return [
-    placeOf(holding.place),
+    <HoldingPlace key="place" place={holding.place} />,
     <Held key="held" {...holding} isInList />,
     value === null ? (
       text("assets.not_valued")
@@ -556,30 +553,6 @@ function cellsOf(
   ];
 }
 
-function placeOf(place: Holding["place"]): ReactNode {
-  if (!("from" in place)) return nameOfPlace(place);
-  return (
-    <Text
-      id="holding.transit"
-      values={{
-        from: nameOfPlace(place.from),
-        to: nameOfPlace(place.to),
-        day: <BusinessDate date={place.sentOn} />,
-      }}
-    />
-  );
-}
-
-/** The same without a component, to put it in order. */
-function wordsOf(place: Holding["place"]): string {
-  if (!("from" in place)) return nameOfPlace(place);
-  return text("holding.transit", {
-    from: nameOfPlace(place.from),
-    to: nameOfPlace(place.to),
-    day: formatDate(place.sentOn),
-  });
-}
-
 /** What is held leads to what it is made of. */
 function Held({
   quantity,
@@ -587,20 +560,7 @@ function Held({
   source,
   isInList = false,
 }: Pick<Holding, "quantity" | "unit" | "source"> & { isInList?: boolean }) {
-  // It wraps, also where a number keeps its column wide: the name of an asset can be one long word.
-  const name = <span className={styles.unit}>{nameOfUnit(unit)}</span>;
-  // The link is a flex box, which would drop the space between the two.
-  const words = (
-    <span>
-      {quantity === null ? (
-        <Text id="holding.unknown" values={{ unit: name }} />
-      ) : (
-        <>
-          <Amount amount={quantity} minorUnits={unit.minorUnits} /> {name}
-        </>
-      )}
-    </span>
-  );
+  const words = <HeldUnits quantity={quantity} unit={unit} />;
   if ("operationId" in source)
     return (
       <ViewLink
@@ -687,7 +647,7 @@ function TiedUp({
     ));
 }
 
-/** Each holding without a value, and why it has none. */
+/** Each holding without a value, and why it has none. The reason leads to what all of them lack. */
 function Missing({
   day,
   currency,
@@ -696,17 +656,24 @@ function Missing({
   const missing = holdings.filter(({ value }) => value === null);
   if (missing.length === 0) return null;
   return (
-    <section className={styles.missing}>
-      <h2>{text("assets.missing")}</h2>
+    <section className={styles.missing} aria-labelledby="missing">
+      <h2 id="missing">{text("assets.missing")}</h2>
       <ul>
         {missing.map((holding) => (
           <li key={holding.id}>
-            <p>{placeOf(holding.place)}</p>
+            <p>
+              <HoldingPlace place={holding.place} />
+            </p>
             <p>
               <Held {...holding} />
             </p>
-            <p className={styles.quiet}>
-              <Reason {...holding} day={day} into={currency.code} />
+            <p>
+              <ViewLink to={href("/rates")} className={styles.held}>
+                {/* The link is a flex box, which would drop the spaces around the day. */}
+                <span>
+                  <Reason {...holding} day={day} into={currency.code} />
+                </span>
+              </ViewLink>
             </p>
           </li>
         ))}
