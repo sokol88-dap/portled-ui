@@ -111,6 +111,9 @@
     inset: auto 0 0;
     z-index: 1;
     justify-content: space-around;
+    /* Five screens have to fit side by side. */
+    gap: var(--space-1);
+    padding-inline: var(--space-1);
     border-top: 1px solid var(--line);
     background: var(--surface);
   }

@@ -1,10 +1,9 @@
 // Entering a rate or a price. What is priced is in the address, and the rest is in the form.
 
 import { useState } from "react";
-import { href, matchRoutes } from "react-router";
+import { href } from "react-router";
 
 import { notFound, pageFailure } from "../.server/api/page-failure";
-import { safeReturnTo } from "../.server/identity/return-to";
 import {
   entryIn,
   type Found,
@@ -28,10 +27,11 @@ import { quoteIn, WhatIsThere } from "../forms/quotes-there";
 import { readSubmission } from "../forms/submission";
 import { toBody, valueOf, type Values } from "../forms/values";
 import { Text, text } from "../text/text";
-import { shownDay, viewPath } from "../view/view";
+import { shownDay } from "../view/view";
 import type { Route } from "./+types/rates.new";
 import styles from "./rates.new.module.css";
 import { foundNow, sendQuote } from "./send-quote.server";
+import { wayBack } from "./send.server";
 
 /** `null` if the address names a day that no calendar has. Then the ledger isn't asked for anything. */
 export async function loader({ request, url, context }: Route.LoaderArgs) {
@@ -44,7 +44,7 @@ export async function loader({ request, url, context }: Route.LoaderArgs) {
     },
   );
   if (entry === null) throw notFound();
-  return { person: person.id, day, back: wayBack(url.searchParams), entry };
+  return { person: person.id, day, back: backFrom(url.searchParams), entry };
 }
 
 export async function action({ request, url, context }: Route.ActionArgs) {
@@ -70,18 +70,14 @@ export async function action({ request, url, context }: Route.ActionArgs) {
   return sendQuote(api, {
     id,
     body: () => toBody<QuoteRequest>(requestNames(entry, values), ["price"]),
-    to: wayBack(url.searchParams),
+    to: backFrom(url.searchParams),
     fieldNames: fieldsOf(entry),
     lookUp,
   });
 }
 
-/** Where the person came from, with the date and the currency of the form. Never the form itself, however it is written. */
-function wayBack(search: URLSearchParams): string {
-  const path = safeReturnTo(search.get("return_to"));
-  const isForm = matchRoutes([{ path: href("/rates/new") }], path) !== null;
-  return viewPath(isForm ? "/" : path, search);
-}
+const backFrom = (search: URLSearchParams) =>
+  wayBack(search, href("/rates/new"), "/");
 
 /** The names of the fields that the form has on the screen. */
 const fieldsOf = (entry: QuoteEntry) => [

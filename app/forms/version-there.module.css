@@ -14,11 +14,16 @@
   color: var(--text-quiet);
 }
 
-.quotes {
+.list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* Each thing that a change has sent, on a line of its own. */
+.sent {
+  display: block;
 }

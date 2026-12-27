@@ -6,8 +6,9 @@ import { DocumentText } from "../components/document-text";
 import type { Quote } from "../contract/api";
 import { isCalendarDate } from "../dates/business-date";
 import { Text, text } from "../text/text";
-import styles from "./quotes-there.module.css";
 import { valueOf, type Values, type Version } from "./values";
+import { VersionThere } from "./version-there";
+import styles from "./version-there.module.css";
 
 /** What is priced and in what, as a version names them. */
 export interface Priced {
@@ -56,26 +57,24 @@ export function WhatIsThere({
     const priced = pricedIn(values);
     const quote = quoteIn(values, priced);
     return (
-      <div
+      <VersionThere
         key={id}
-        role="group"
-        aria-labelledby={id}
-        className={styles.version}
-      >
-        <h3 id={id}>
-          {quote === null ? (
+        id={id}
+        title={
+          quote === null ? (
             text("rate.unreadable")
           ) : (
             <Text id="rate.sentence" values={quote} />
-          )}
-        </h3>
-        <p>{text(isThere ? "rate.is_there" : "rate.not_there")}</p>
+          )
+        }
+        isThere={isThere}
+      >
         {quotes.length === 0 ? (
           <p className={styles.quiet}>{text("rate.none_of_day")}</p>
         ) : (
           <>
             <p className={styles.quiet}>{text("rate.of_day")}</p>
-            <ul className={styles.quotes}>
+            <ul className={styles.list}>
               {quotes.map(({ price, source }, index) => (
                 <li key={index}>
                   <p>
@@ -94,7 +93,7 @@ export function WhatIsThere({
             </ul>
           </>
         )}
-      </div>
+      </VersionThere>
     );
   });
 }

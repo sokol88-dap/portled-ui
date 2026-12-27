@@ -5,9 +5,12 @@ import { data } from "react-router";
 
 import type { BusinessDate } from "../dates/business-date";
 
-/** `id` is that of the submission. `current` is what the ledger holds now, in a form that the route and its screen share. */
+/**
+ * `id` is that of the submission. `current` is what the ledger holds now, in a form that the route and its screen share.
+ * `on` is the day of the entry, or `null` for what is of no day, such as a setting.
+ */
 export type FormAnswer<Current> = { id: string } & (
-  | { state: "saved"; to: string; on: BusinessDate }
+  | { state: "saved"; to: string; on: BusinessDate | null }
   | Refused
   /** Someone else is signed in now than the person the form was opened by. Nothing was asked or sent. */
   | { state: "other_person" }

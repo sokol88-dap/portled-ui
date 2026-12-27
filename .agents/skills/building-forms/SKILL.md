@@ -15,13 +15,27 @@ Look at `app/routes/rates.new.tsx`, the first form, before you write another one
 |---|---|
 | `Form` in `app/forms/form.tsx` | Everything that is the same for each form: the draft, the marks, one submission at a time, the look-up, the summary, the focus. A route gives it the fields, `required`, `amounts`, `labels`, `back`, and `showCurrent`, which puts what the ledger holds now into words. |
 | `readSubmission`, `toBody` | The action's side: who sent what, and the request made of the names |
+| `sendChange`, `readNow`, `lookedUp`, `wayBack` in `app/routes/send.server.ts` | What an action does with all that: the answer for each way in which a change can end, the reading of what may have been saved, the answer to a look-up, and where the form leads. Don't write the `catch` again. |
 | `refused`, `otherPerson`, `unreachable`, `unknown` in `app/forms/answer.ts` | The answers with their status. `saved` is returned as it is. |
 | `Rows` in `app/forms/rows.tsx` | A [page with several requests](#a-page-with-several-requests) |
 
+- **A save leads to another address than the form's own.** At the same one `Form` stays as it is, done for good and without its fields. `wayBack` sees to it.
 - **One `Form` for each address**, because the draft belongs to the person and the address. Two of them on one page overwrite each other's text and marks. A [page with several requests](#a-page-with-several-requests) uses `Rows`.
 - The fields are controlled: spread `field(name)` into `<TextField>`, `<AmountField>`, `<DateField>` or `<SelectField>`. Change several at once with one `change(next)`, and never with two. It does nothing while the form is locked, during a save and until every mark is settled, so don't keep a value in a state of your own.
 - The first rendering has `initial` in disabled fields. So `initial` holds nothing that only the browser knows.
 - **What the change is about comes from the address, and never from the values.** They come from the browser's storage and can name another record. Take from them only the names that the form has.
+
+## A form that changes something
+
+Look at `app/routes/institution.tsx` before you write another one.
+
+- **It sends only what was changed.** `initial` is `withWas(shown)`, and the action takes the fields from `changedIn(values, marked, names)`. Never compare with the current state of the ledger instead: that would undo what another tab has changed.
+- **Give `Form` a `fieldsNow`**: what the look-up has found, by the names of the fields. With it a field that neither the person nor a marked version has changed shows the present value after a lost answer, also before a reload.
+- If nothing differs, send nothing and answer `saved`.
+- **Test what an untouched field shows**, once with a restored draft and once after a lost answer: change the ledger, look at the field, choose the old value again, and see it sent.
+- **The sentence of a version names only what it sent**, `changedIn(version.values, marked.slice(0, index), names)`. The other fields may be old, and "The ledger has it" below them would claim them too. `isThere` is `null` for one that sent nothing.
+- `saved` has `on: null` if what was changed is of no day.
+- A yes or a no is a `<CheckboxField>` with `checked`, and `change` with `"true"` or `"false"`. `field(name)` gives it its `refusal` and `readOnly`.
 
 ## A page with several requests
 

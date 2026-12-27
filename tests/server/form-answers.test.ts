@@ -119,8 +119,7 @@ const TYPE = { "content-type": "application/x-www-form-urlencoded" };
 /** As the browser writes it: a form of text alone. */
 const encoded = (submission: Submission) =>
   `${new URLSearchParams([...written(submission)].map(([name, value]) => [name, typeof value === "string" ? value : ""]))}`;
-const dataOf = (address: string) =>
-  address.replace(/\/(new|update)(?=\?|$)/, "/$1.data");
+const dataOf = (address: string) => address.replace(/(?=\?|$)/, ".data");
 
 /** Sends it as React Router does, and reads what the action has returned or thrown. */
 async function answerTo(
@@ -947,5 +946,114 @@ describe("the action of the rows", () => {
       "GET /quotes",
       "GET /quotes",
     ]);
+  });
+});
+
+describe("the settings and the institutions", () => {
+  /** What the form showed, and what stands in it now. */
+  const settingsValues = (more: Values = {}): Values => ({
+    display_currency: "USD",
+    allow_cloud_processing: "false",
+    "_was.display_currency": "USD",
+    "_was.allow_cloud_processing": "false",
+    ...more,
+  });
+  const bankA = id(1);
+  const institutionValues = (more: Values = {}): Values => ({
+    name: "Bank A",
+    type: "bank",
+    country: "GE",
+    "_was.name": "Bank A",
+    "_was.type": "bank",
+    "_was.country": "GE",
+    ...more,
+  });
+  const patchesOf = ({ person }: Someone, from: number) =>
+    api
+      .requests(person.subject)
+      .slice(from)
+      .filter(({ call }) => call.startsWith("PATCH"));
+
+  test("of the settings change in one PATCH with only what differs", async () => {
+    const it = await someone();
+    const before = api.requests(it.person.subject).length;
+    const mine = portfolio();
+    api.for(it.person.subject).answers("PATCH /settings", mine.settings);
+    const { answer } = await answerTo(
+      it,
+      save(
+        it,
+        settingsValues({ display_currency: "GEL", goal_currency: "RUB" }),
+      ),
+      "/settings?on=2026-10-31",
+    );
+
+    expect(answer).toEqual({
+      data: { id: "v1", state: "saved", to: "/?on=2026-10-31", on: null },
+    });
+    expect(patchesOf(it, before).map(({ body }) => body)).toEqual([
+      { display_currency: "GEL" },
+    ]);
+  });
+
+  test("change the institution that the address names, and no other", async () => {
+    const it = await someone();
+    const before = api.requests(it.person.subject).length;
+    const [bank] = portfolio().institutions;
+    if (bank === undefined) throw new Error("There is no institution");
+    api
+      .for(it.person.subject)
+      .answers("PATCH /institutions/{institution_id}", bank);
+    await answerTo(
+      it,
+      save(
+        it,
+        institutionValues({
+          name: "Bank A Group",
+          id: id(2),
+          institution_id: id(2),
+        }),
+      ),
+      `/institutions/${bankA}`,
+    );
+
+    expect(patchesOf(it, before)).toMatchObject([
+      { path: { institution_id: bankA }, body: { name: "Bank A Group" } },
+    ]);
+  });
+
+  test.each([
+    ["/settings", "https://elsewhere.example/", "/"],
+    ["/settings", "/settings", "/"],
+    ["/settings", "/Settings/", "/"],
+    ["/institutions/new", "/institutions/new", "/settings"],
+    ["/institutions/new", "//elsewhere.example", "/"],
+  ])("of %s with the way back to %s lead to %s", async (form, back, to) => {
+    const it = await someone();
+    const [made] = portfolio().institutions;
+    if (made === undefined) throw new Error("There is no institution");
+    api.for(it.person.subject).answers("POST /institutions", made);
+    const values =
+      form === "/settings" ? settingsValues() : institutionValues();
+    const { answer } = await answerTo(
+      it,
+      save(it, values),
+      `${form}?return_to=${encodeURIComponent(back)}`,
+    );
+
+    expect(answer).toMatchObject({ data: { state: "saved", to } });
+  });
+
+  test("answer 404 for an address that can't be an institution, and ask nothing", async () => {
+    const it = await someone();
+    const before = api.requests(it.person.subject).length;
+    const { visit } = await answerTo(
+      it,
+      save(it, institutionValues({ name: "Bank B" })),
+      "/institutions/1",
+    );
+
+    expect(visit.status).toBe(404);
+    expect(api.requests(it.person.subject).slice(before)).toEqual([]);
   });
 });

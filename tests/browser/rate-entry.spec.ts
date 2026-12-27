@@ -18,10 +18,10 @@ import {
   recordedQuote,
   totals,
 } from "../support/portfolio";
-import { type Server, startServer } from "../support/server";
 import type { StandInApi } from "../support/stand-in-api";
-import { StandInKeycloak } from "../support/stand-in-keycloak";
+import type { StandInKeycloak } from "../support/stand-in-keycloak";
 import { newPerson, type Person } from "../support/visitor";
+import { ownServer } from "./own-server";
 import { checkScreen, listen, markup, open, untilHydrated } from "./screen";
 import { test } from "./test";
 
@@ -166,43 +166,6 @@ async function isLocked(page: Page, person: Person): Promise<void> {
   await turn(page).click();
   await expect(price(page)).toBeVisible();
   expect(await shown()).toEqual(before);
-}
-
-/** A server of the test's own, with its own Keycloak, that the test can kill and start again at the same address. */
-async function ownServer(
-  api: StandInApi,
-  nodeArguments: readonly string[] = [],
-) {
-  const keycloak = await StandInKeycloak.start();
-  const environment = {
-    ...keycloak.environment(),
-    PORTLED_UI_API_URL: api.url,
-  };
-  let server: Server = await startServer(environment, nodeArguments);
-  keycloak.serves(server.publicUrl);
-  const { port, publicUrl } = server;
-  const person = newPerson(api);
-  keycloak.signsIn(person);
-  return {
-    keycloak,
-    person,
-    publicUrl,
-    now: () => server,
-    async restarts() {
-      server.signal("SIGKILL");
-      await server.exited;
-      return async () => {
-        server = await startServer(
-          { ...environment, PORTLED_UI_LISTEN__PORT: `${port}` },
-          nodeArguments,
-        );
-      };
-    },
-    async stop() {
-      await server.stop();
-      await keycloak.stop();
-    },
-  };
 }
 
 test.describe("a rate", () => {
@@ -595,7 +558,7 @@ const FATES: readonly { fate: string; quotes: Quote[] }[] = [
 async function hasLookedUp(page: Page, isThere: boolean): Promise<void> {
   await expect(current(page)).toContainText(sentence("0.72"));
   await expect(current(page)).toContainText(
-    text(isThere ? "rate.is_there" : "rate.not_there"),
+    text(isThere ? "form.is_there" : "form.not_there"),
   );
   await expect(price(page)).toHaveValue("0.72");
   await expect(source(page)).toHaveValue(SOURCE);
@@ -850,12 +813,12 @@ test("two answers are lost, and each version stands with its own sentence and it
     const first = current(page).getByRole("group").first();
     const second = current(page).getByRole("group").last();
     await expect(first).toContainText(sentence("0.72"));
-    await expect(first).toContainText(text("rate.not_there"));
+    await expect(first).toContainText(text("form.not_there"));
     await expect(first).toContainText(text("rate.none_of_day"));
     await expect(second).toContainText(
       sentence("1.39", { asset: "USD", currency: "CAD", on: "30 Oct 2026" }),
     );
-    await expect(second).toContainText(text("rate.is_there"));
+    await expect(second).toContainText(text("form.is_there"));
     await expect(versions).toHaveCount(1);
   };
   await showsBoth();
