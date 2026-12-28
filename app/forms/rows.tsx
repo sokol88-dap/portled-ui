@@ -325,7 +325,7 @@ function OpenedRows<R extends Row, Current>({
     const isThere = looked.some(
       (version) =>
         current?.there.includes(version.id) &&
-        saysStill(version.values, sending, commonNames),
+        saysStill(version.values, sending, commonNames, amounts, signedAmounts),
     );
     return {
       row,

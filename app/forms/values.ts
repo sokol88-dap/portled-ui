@@ -1,7 +1,7 @@
 // What stands in the fields of a form, and the request that it becomes. A field's name is the path of the API's field, so
 // a draft, a marked version and a refusal all speak of the same names.
 
-import { type Decimal, parseTyped } from "../amounts/amount";
+import { type Decimal, parseTyped, same } from "../amounts/amount";
 
 /** What stands in the fields, by the path of the API's field: "price", "debit.amount", "fees.0.quantity". */
 export type Values = Readonly<Record<string, string>>;
@@ -48,11 +48,27 @@ type PathBelow<Name extends string, Field> = Field extends Decimal
       ? `${Name}.*.${AmountPath<Row>}`
       : `${Name}.${AmountPath<Field>}`;
 
-/** A name that one of the two lacks is as good as an empty one: the request is the same. */
-export const areSame = (one: Values, other: Values) =>
-  Object.keys({ ...one, ...other }).every(
-    (name) => valueOf(one, name) === valueOf(other, name),
-  );
+/**
+ * Whether two sets of values say the same, so that sending the second would record the first again. A name that one of the
+ * two lacks is as good as an empty one: the request is the same. An amount goes by its value, as "700", "7 00" and
+ * "700.00" are one amount. One that can't be read goes by its characters, as every other field does.
+ */
+export function areSame(
+  one: Values,
+  other: Values,
+  amounts: readonly string[],
+  /** Whether such an amount may be below zero. */
+  signed = false,
+): boolean {
+  return Object.keys({ ...one, ...other }).every((name) => {
+    const [first, second] = [valueOf(one, name), valueOf(other, name)];
+    if (first === second) return true;
+    if (!isAmong(name, amounts)) return false;
+    const read = parseTyped(first, signed);
+    const reread = parseTyped(second, signed);
+    return read.ok && reread.ok && same(read.amount, reread.amount);
+  });
+}
 
 /** Before the name of a field: what the form showed there, before anybody changed it. */
 const WAS = "_was.";

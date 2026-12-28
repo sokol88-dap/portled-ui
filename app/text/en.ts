@@ -586,6 +586,8 @@ export const en = {
     "{amount} {unit} at the end of {day}, as the starting point",
   "balance.sentence_statement":
     "{amount} {unit} at the end of {day}, by a statement",
+  "balance.sentence_unknown":
+    "{amount} {unit} at the end of {day}, for another purpose",
   "balance.replaced": "The balance that is corrected",
   "balance.superseded": "This balance was already corrected.",
   "balance.correct_current": "Correct the newer one",
