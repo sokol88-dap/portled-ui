@@ -12,6 +12,8 @@ import {
   unreachable,
 } from "../../app/forms/answer";
 import { formAddress } from "../../app/forms/drafts";
+import { problemsIn } from "../../app/forms/form";
+import { reasonText } from "../../app/text/codes";
 import {
   readSubmission,
   type Submission,
@@ -581,5 +583,23 @@ describe("a change with a marked version", () => {
     const sent = [{ id: "v1", values }];
     expect(inFields(values, sent, { price: "" }, { price: "1" })).toBe(values);
     expect(inFields(values, sent, { price: "" })).toBe(values);
+  });
+});
+
+describe("what keeps a form from being sent", () => {
+  test("is a needed field that is empty, also at any place of a list", () => {
+    const values = {
+      label: "Current",
+      "currencies.0": "GEL",
+      "currencies.1": "",
+      note: "",
+    };
+    expect(problemsIn(values, ["label", "currencies.*"], [])).toEqual({
+      "currencies.1": reasonText("missing"),
+    });
+    // A list without rows lacks nothing.
+    expect(problemsIn({ label: "x" }, ["label", "currencies.*"], [])).toEqual(
+      {},
+    );
   });
 });

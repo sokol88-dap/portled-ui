@@ -32,6 +32,7 @@ Look at `app/routes/institution.tsx` before you write another one.
 - **It sends only what was changed.** `initial` is `withWas(shown)`, and the action takes the fields from `changedIn(values, marked, names)`. Never compare with the current state of the ledger instead: that would undo what another tab has changed.
 - **Give `Form` a `fieldsNow`**: what the look-up has found, by the names of the fields. With it a field that neither the person nor a marked version has changed shows the present value after a lost answer, also before a reload.
 - If nothing differs, send nothing and answer `saved`.
+- **A value that the ledger has can't be emptied**, also one that was recorded without an answer. An empty value is never sent, so the form would say "Saved" and change nothing. Give `required` as a function of what `fieldsNow` has returned, as `app/routes/account.edit.tsx` does.
 - **Test what an untouched field shows**, once with a restored draft and once after a lost answer: change the ledger, look at the field, choose the old value again, and see it sent.
 - **The sentence of a version names only what it sent**, `changedIn(version.values, marked.slice(0, index), names)`. The other fields may be old, and "The ledger has it" below them would claim them too. `isThere` is `null` for one that sent nothing.
 - `saved` has `on: null` if what was changed is of no day.
@@ -54,6 +55,9 @@ The action is that of a form: `readSubmission`, the same answers, and for a look
 - What only the form needs starts with `_`, such as `_turned`. `toBody` leaves it out. `_id`, `_person`, `_marked` and `_look` are `Form`'s own, and only `app/forms/submission.ts` knows them.
 - An empty optional field is left out of the request. The API refuses `""`. In an upload nobody can take it out later, so the browser doesn't send it.
 - `toBody<QuoteRequest>(values, ["price"])` takes the paths of the amounts, with a `*` for a place in a list. The compiler knows them from the request. A row of a list is never dropped, also an empty one, or the paths of a refusal would name another row.
+- `toBody` gives strings. A boolean of the request is made in the route or beside the fields, as in `app/forms/account-values.ts`.
+- A list that the person fills, such as the currencies of an account, has a field for each row, named by its place, and buttons to add and to remove one (`app/forms/account-fields.tsx`). `required` takes `currencies.*`, so that an empty row is said to be missing and isn't sent. The button that removes a row ignores a `detail` above 1, because the next row moves up under the pointer.
+- **What isn't on the screen isn't sent.** A field that shows for one choice alone, such as the country of a wallet, is left out of the request and of `fieldNames` for any other.
 - An amount is `<AmountField>`: `type="text"` with `inputMode="decimal"`, never `type="number"`, which rounds, takes `1e5` and changes with the mouse wheel. A date is `<DateField>`, without a maximum.
 - Check in the browser only what spares a round trip: required, a form of amount that can't be read. The API's rules stay with the API. Don't copy one, such as "received before sent".
 
@@ -80,6 +84,8 @@ A form that opens with a mark settles it before Save is there:
 - without a key: show the text and the current state. Send nothing by itself, and not at Enter in a field either once the ledger has what the fields say: saving again has a button of its own that is no submit button. `Form` asks the same action with `values: null`, and the action only reads then.
 
 **The look-up answers for each marked version by itself**, from that version's own values. Two lost answers can be about different days.
+
+**A record is the one that was sent only if it is also in the state of a new one**, though the request names no such state: a closed account isn't the one that was just opened. Show that state with what the ledger has.
 
 **After a success** the action returns `saved` with the address to go to, never a redirect. `Form` removes the draft with its marks, then navigates and replaces the history entry.
 

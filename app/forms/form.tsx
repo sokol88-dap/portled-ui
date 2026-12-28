@@ -34,7 +34,7 @@ import { written } from "./submission";
 import {
   areSame,
   inFields,
-  isAmount,
+  isAmong,
   valueOf,
   type Values,
   type Version,
@@ -44,8 +44,12 @@ export interface FormProps<Current> {
   /** For whom it is rendered. */
   person: string;
   initial: Values;
-  /** The paths that have to be filled in. */
-  required: readonly string[];
+  /**
+   * The paths that have to be filled in, with a `*` for a place in a list. A form that changes something can't clear a
+   * value, also not one that only a look-up has found. So it may say them by what `fieldsNow` has returned, or by
+   * `undefined` before that.
+   */
+  required: readonly string[] | ((lookedUp?: Values) => readonly string[]);
   /** The paths that are amounts, with a `*` for a place in a list. */
   amounts: readonly string[];
   /** Where Discard, and "it is there already", lead. */
@@ -60,7 +64,8 @@ export interface FormProps<Current> {
   ) => { there: readonly string[]; content: ReactNode };
   /** For a form that changes something: what a look-up has found, by the names of the fields. */
   fieldsNow?: (current: Current) => Values;
-  children: (fields: Fields) => ReactNode;
+  /** `required` is what has to be filled in now, for words that depend on it. */
+  children: (fields: Fields, required: readonly string[]) => ReactNode;
 }
 
 export interface Fields {
@@ -100,11 +105,12 @@ export function Form<Current>(props: FormProps<Current>) {
       />
     );
   // Only the browser knows the draft. Until it is there, nobody can type what it would replace.
+  const needed = neededNow(props.required);
   return (
     <form className={styles.form}>
       <fieldset disabled className={styles.fields}>
         <Bound values={initial} change={nothing} refusalOf={nothing} readOnly>
-          {children}
+          {(fields) => children(fields, needed)}
         </Bound>
       </fieldset>
       <div className={styles.actions}>
@@ -144,6 +150,11 @@ export function Bound({
 }
 
 export const nothing = () => undefined;
+
+const neededNow = (
+  required: FormProps<unknown>["required"],
+  lookedUp?: Values,
+) => (typeof required === "function" ? required(lookedUp) : required);
 
 /** What is sent: a save, or a question about the marked versions. */
 export interface Sent {
@@ -272,6 +283,7 @@ function OpenedForm<Current>({
     marked: readonly Version[];
   } | null>(null);
   const lookedUp = known === null ? undefined : fieldsNow?.(known.current);
+  const needed = neededNow(required, lookedUp);
   const draft = useDraft(person, address, initial, lookedUp);
   const { values } = draft;
   const form = useRef<HTMLFormElement>(null);
@@ -366,7 +378,7 @@ function OpenedForm<Current>({
   /** All of it is one event, so that no second one finds a gap. */
   const save = () => {
     if (sendingRef.current !== null || isLocked || isOver) return;
-    const problems = problemsIn(values, required, amounts);
+    const problems = problemsIn(values, needed, amounts);
     if (Object.keys(problems).length > 0) {
       setStopped({ values, problems, reason: null });
       return;
@@ -460,7 +472,7 @@ function OpenedForm<Current>({
               refusalOf={refusalOf}
               readOnly={isLocked}
             >
-              {children}
+              {(fields) => children(fields, needed)}
             </Bound>
           </div>
           <div className={styles.actions}>
@@ -523,11 +535,13 @@ export function problemsIn(
   amounts: readonly string[],
 ): Record<string, string> {
   const problems: Record<string, string> = {};
-  for (const name of new Set([...required, ...Object.keys(values)])) {
+  // A path with a `*` names no field by itself: a list without rows lacks nothing.
+  const named = required.filter((path) => !path.includes("*"));
+  for (const name of new Set([...named, ...Object.keys(values)])) {
     const value = valueOf(values, name);
     const isEmpty = value.trim() === "";
-    if (isEmpty && !required.includes(name)) continue;
-    const typed = isAmount(name, amounts) ? parseTyped(value) : null;
+    if (isEmpty && !isAmong(name, required)) continue;
+    const typed = isAmong(name, amounts) ? parseTyped(value) : null;
     if (typed?.ok === false) problems[name] = text(TYPED[typed.reason]);
     else if (isEmpty) problems[name] = reasonText("missing");
   }
