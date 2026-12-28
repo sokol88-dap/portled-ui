@@ -1,5 +1,6 @@
 // What the assets screen shows. Totals, groups and holdings are one answer of the summary, because they have to agree.
 // Names come from the catalog and from the API's own lists. Each is right by itself, so they may be other answers.
+// Until a first account has a balance, the guide of the first day stands in the place of the total (first-day.ts).
 
 import { isZero } from "../../amounts/amount";
 import type {
@@ -17,6 +18,7 @@ import { accountOn, accounts, assets, institutions } from "../api/catalog";
 import type { CallerApi } from "../api/client";
 import { portfolioSummary } from "../api/portfolio";
 import { countries } from "../api/reference";
+import { type FirstDay, firstDayOf } from "./first-day";
 import { byKey, type Held, heldOf, namesOf } from "./names";
 import { missingQuote, type QuoteEntry } from "./quote-entry";
 
@@ -59,8 +61,8 @@ export interface Group {
 export interface Assets {
   day: Day;
   currency: { code: string; minorUnits: number | null };
-  /** Whether the person has an account at all. */
-  recorded: boolean;
+  /** The guide, as long as no account has a balance. */
+  firstDay: FirstDay | null;
   total: PortfolioSummary["known_total"];
   available: PortfolioSummary["available_known_total"];
   partial: boolean;
@@ -103,11 +105,25 @@ export async function assetsOn(
     assets: assetList,
     currencies: listed,
   });
-  const maturities = await maturitiesOf(
-    held,
-    byKey(accountList, ({ id }) => id),
-    (id) => accountOn(api, id, day, signal),
-  );
+  const [maturities, firstDay] = await Promise.all([
+    maturitiesOf(
+      held,
+      byKey(accountList, ({ id }) => id),
+      (id) => accountOn(api, id, day, signal),
+    ),
+    firstDayOf(
+      api,
+      {
+        held,
+        accounts: accountList,
+        institutions: institutionList,
+        placeOf: known.placeOf,
+        // Without a chosen currency the summary is in the saved one.
+        displayCurrency: currency === null ? summary.currency : null,
+      },
+      signal,
+    ),
+  ]);
 
   const names: Record<GroupBy, ReadonlyMap<string, { name: string }>> = {
     country: byKey(countryList, ({ code }) => code),
@@ -170,7 +186,7 @@ export async function assetsOn(
       code: summary.currency,
       minorUnits: known.minorUnitsOf(summary.currency),
     },
-    recorded: accountList.length > 0,
+    firstDay,
     total: summary.known_total,
     available: summary.available_known_total,
     partial: summary.coverage !== "complete",

@@ -626,6 +626,8 @@ test("a whole total still says that a starting balance isn't known", async ({
         ...held(ACCOUNT.current, ASSET.gel, "700", "259.26"),
         history_status: "unanchored",
       },
+      // Without one balance the guide of the first day stands where the total would.
+      held(ACCOUNT.current, ASSET.usd, "0", "0.00"),
     ],
     totals: totals("259.26", "259.26"),
   });
@@ -1206,13 +1208,15 @@ test("names of 100 letters wrap", async ({ page, api, person }) => {
   }
 });
 
-test("a person with nothing reads that nothing is recorded yet", async ({
+test("a person with nothing gets the guide of the first day", async ({
   page,
   person,
 }) => {
   expect(person.name).not.toBeNull();
   await open(page, "/");
-  await expect(page.getByText(text("assets.empty"))).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: text("first_day.title") }),
+  ).toBeVisible();
   await expect(page.getByRole("table")).toHaveCount(0);
   await checkScreen(page);
 });
@@ -1222,7 +1226,13 @@ test("a day without holdings isn't taken for an empty portfolio", async ({
   api,
   person,
 }) => {
-  holds(api, person, { ...portfolio(), holdings: [] });
+  holds(api, person, portfolio());
+  // Nothing on that day, while the ledger has balances of later ones.
+  api
+    .for(person.subject)
+    .answers("GET /portfolio/summary", ({ query }) =>
+      summary({ ...portfolio(), holdings: [] }, query),
+    );
   await open(page, "/?on=2019-12-31");
   await expect(
     page.getByText(text("assets.empty_day", { day: "31 Dec 2019" })),

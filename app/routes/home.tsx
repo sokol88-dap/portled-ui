@@ -31,6 +31,7 @@ import { Amount } from "../components/amount";
 import { BusinessDate } from "../components/business-date";
 import { LinkButton } from "../components/button";
 import { EntryLink } from "../components/entry-link";
+import { FirstDay } from "../components/first-day";
 import { HeldUnits, HoldingPlace } from "../components/holding";
 import { HowKnown } from "../components/how-known";
 import { nameOfUnit, wordsOfPlace } from "../components/names";
@@ -249,27 +250,31 @@ type Shown = NonNullable<Route.ComponentProps["loaderData"]>;
 type ShownGroup = Shown["groups"][number];
 
 function Screen(assets: Shown) {
-  const { day, recorded, groups } = assets;
+  const { day, firstDay, groups } = assets;
   const holdings = groups.flatMap((group) => group.holdings);
-  if (holdings.length === 0)
+  if (holdings.length === 0) {
+    if (firstDay !== null) return <FirstDay {...firstDay} />;
     return (
       <p>
-        {recorded ? (
-          <Text
-            id="assets.empty_day"
-            values={{ day: <BusinessDate date={day} /> }}
-          />
-        ) : (
-          text("assets.empty")
-        )}
+        <Text
+          id="assets.empty_day"
+          values={{ day: <BusinessDate date={day} /> }}
+        />
       </p>
     );
+  }
   return (
     <>
-      <Total {...assets} holdings={holdings} />
+      {/* Until a first account has a balance, the guide stands where the total would. */}
+      {firstDay === null ? (
+        <Total {...assets} holdings={holdings} />
+      ) : (
+        <FirstDay {...firstDay} />
+      )}
       <Groupings />
       <List {...assets} />
-      <Missing {...assets} holdings={holdings} />
+      {/* It is about what keeps the total partial. */}
+      {firstDay === null && <Missing {...assets} holdings={holdings} />}
     </>
   );
 }

@@ -17,6 +17,7 @@ import { Dialog } from "../components/dialog";
 import { DocumentText } from "../components/document-text";
 import { Evidence } from "../components/evidence";
 import { FactList } from "../components/fact-list";
+import { FirstDay } from "../components/first-day";
 import { Frame } from "../components/frame";
 import { History } from "../components/history";
 import { HeldUnits, HoldingPlace } from "../components/holding";
@@ -126,6 +127,9 @@ export default function Specimen() {
           <Held />
           <Operations />
           <Shortfalls />
+          <Section title={caption("first_day.heading")}>
+            <Guide />
+          </Section>
           <Section title={caption("facts.heading")}>
             <Facts />
           </Section>
@@ -410,6 +414,20 @@ function Shortfalls() {
         bucket="blocked"
       />
     </Section>
+  );
+}
+
+/** With something done, and an account that still lacks its balance, also with names of any length. */
+function Guide() {
+  return (
+    <FirstDay
+      currency="USD"
+      keptAt={[
+        { id: "bank", name: caption("fields.disabled_value") },
+        { id: "long", name: LONG_NAME },
+      ]}
+      accounts={[{ id: "long", place: { account: ONE_WORD } }]}
+    />
   );
 }
 
