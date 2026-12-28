@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { href } from "react-router";
+import { href, useLocation } from "react-router";
 
 import { isId, notFound, pageFailure } from "../.server/api/page-failure";
 import { currencies } from "../.server/api/reference";
@@ -7,6 +7,7 @@ import { type AccountPage, accountPage } from "../.server/screens/account";
 import { format, isNegative, isZero } from "../amounts/amount";
 import { Amount } from "../components/amount";
 import { BusinessDate } from "../components/business-date";
+import { LinkButton } from "../components/button";
 import { DocumentText } from "../components/document-text";
 import { HowKnown } from "../components/how-known";
 import {
@@ -22,7 +23,13 @@ import type { BusinessDate as Day } from "../dates/business-date";
 import { wordFor } from "../text/codes";
 import { Text, text } from "../text/text";
 import { readPageStart } from "../view/paging";
-import { shownDay, withKnownCurrency } from "../view/view";
+import {
+  entryPath,
+  searchOf,
+  shownDay,
+  viewPath,
+  withKnownCurrency,
+} from "../view/view";
 import { ViewLink } from "../view/view-link";
 import type { Route } from "./+types/account";
 import styles from "./account.module.css";
@@ -103,6 +110,23 @@ function About(account: AccountPage) {
       <p>
         <Status {...account} />
       </p>
+      <Changes {...account} />
+    </div>
+  );
+}
+
+/** The ways to the forms that change the account. A closed one can still be changed. */
+function Changes({ id: accountId, closedOn }: AccountPage) {
+  const here = useLocation();
+  const to = (path: string) => viewPath(entryPath(path, here), searchOf(here));
+  return (
+    <div className={styles.changes}>
+      <LinkButton to={to(href("/accounts/:accountId/edit", { accountId }))}>
+        {text("account.edit")}
+      </LinkButton>
+      <LinkButton to={to(href("/accounts/:accountId/close", { accountId }))}>
+        {text(closedOn === null ? "account.close" : "account.correct_closing")}
+      </LinkButton>
     </div>
   );
 }

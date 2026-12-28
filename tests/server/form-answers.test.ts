@@ -13,6 +13,7 @@ import type { Values } from "../../app/forms/values";
 import { text } from "../../app/text/text";
 import { elevenMinutesLater, MOVING_CLOCK } from "../support/moving-clock";
 import {
+  ACCOUNT,
   ASSET,
   holds,
   id,
@@ -1056,4 +1057,113 @@ describe("the settings and the institutions", () => {
     expect(visit.status).toBe(404);
     expect(api.requests(it.person.subject).slice(before)).toEqual([]);
   });
+});
+
+describe("an account", () => {
+  const changesOf = ({ person }: Someone, from: number) =>
+    api
+      .requests(person.subject)
+      .slice(from)
+      .filter(({ call }) => !call.startsWith("GET"));
+  const current = () => {
+    const account = portfolio().accounts.find(
+      ({ id }) => id === ACCOUNT.current,
+    );
+    if (account === undefined) throw new Error("There is no account");
+    return account;
+  };
+
+  test("is made of the names of the form alone, with a list and a yes or no", async () => {
+    const it = await someone();
+    const before = api.requests(it.person.subject).length;
+    api.for(it.person.subject).answers("POST /accounts", current());
+    const { answer } = await answerTo(
+      it,
+      save(it, {
+        kind: "bank",
+        institution_id: id(1),
+        label: "Current",
+        "currencies.0": "USD",
+        "currencies.1": "GEL",
+        // Typed while the kind was a wallet.
+        custody_country: "GE",
+        opened_on: "",
+        tracking_mode: "ledger",
+        allow_negative: "true",
+        _followed: "chosen",
+        closed_on: "2026-10-31",
+      }),
+      "/accounts/new?on=2026-10-31",
+    );
+
+    expect(answer).toEqual({
+      data: {
+        id: "v1",
+        state: "saved",
+        to: "/accounts?on=2026-10-31",
+        on: null,
+      },
+    });
+    expect(changesOf(it, before).map(({ body }) => body)).toEqual([
+      {
+        kind: "bank",
+        institution_id: id(1),
+        label: "Current",
+        currencies: ["USD", "GEL"],
+        tracking_mode: "ledger",
+        allow_negative: true,
+      },
+    ]);
+  });
+
+  test.each([
+    {
+      form: "edit",
+      values: { label: "Current GEL", "_was.label": "Current" },
+      body: { label: "Current GEL" },
+    },
+    {
+      form: "close",
+      values: { closed_on: "2026-10-31", "_was.closed_on": "" },
+      body: { closed_on: "2026-10-31" },
+    },
+  ])(
+    "that the address names is the one that $form changes, and no other",
+    async ({ form, values, body }) => {
+      const it = await someone();
+      const before = api.requests(it.person.subject).length;
+      api
+        .for(it.person.subject)
+        .answers("PATCH /accounts/{account_id}", current());
+      const own = `/accounts/${ACCOUNT.current}/${form}`;
+      const { answer } = await answerTo(
+        it,
+        save(it, { ...values, id: ACCOUNT.wallet, account_id: ACCOUNT.wallet }),
+        `${own}?return_to=${encodeURIComponent(own)}`,
+      );
+
+      expect(answer).toMatchObject({
+        data: { state: "saved", to: `/accounts/${ACCOUNT.current}` },
+      });
+      expect(changesOf(it, before)).toMatchObject([
+        { path: { account_id: ACCOUNT.current }, body },
+      ]);
+    },
+  );
+
+  test.each(["edit", "close"])(
+    "that can't be one is a 404 for %s, and nothing is asked",
+    async (form) => {
+      const it = await someone();
+      const before = api.requests(it.person.subject).length;
+      const { visit } = await answerTo(
+        it,
+        save(it, { label: "x", closed_on: "2026-10-31" }),
+        `/accounts/1/${form}`,
+      );
+
+      expect(visit.status).toBe(404);
+      expect(api.requests(it.person.subject).slice(before)).toEqual([]);
+    },
+  );
 });

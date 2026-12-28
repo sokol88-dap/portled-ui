@@ -1,13 +1,15 @@
-import { href } from "react-router";
+import { href, useLocation } from "react-router";
 
 import { pageFailure } from "../.server/api/page-failure";
 import { accountList, type ListedAccount } from "../.server/screens/account";
 import { BusinessDate } from "../components/business-date";
+import { LinkButton } from "../components/button";
 import { Page } from "../components/page";
 import { Table } from "../components/table";
 import { callerContext } from "../context";
 import { wordFor } from "../text/codes";
 import { Text, text } from "../text/text";
+import { entryPath, searchOf, viewPath } from "../view/view";
 import { ViewLink } from "../view/view-link";
 import type { Route } from "./+types/accounts";
 import styles from "./accounts.module.css";
@@ -27,8 +29,16 @@ export const meta: Route.MetaFunction = () => [
 ];
 
 export default function Accounts({ loaderData }: Route.ComponentProps) {
+  const here = useLocation();
   return (
     <Page title={text("accounts.title")}>
+      <div>
+        <LinkButton
+          to={viewPath(entryPath(href("/accounts/new"), here), searchOf(here))}
+        >
+          {text("accounts.add")}
+        </LinkButton>
+      </div>
       {loaderData.length === 0 ? (
         <p>{text("accounts.empty")}</p>
       ) : (

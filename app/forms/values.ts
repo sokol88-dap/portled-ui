@@ -146,9 +146,9 @@ export function changedIn(
   );
 }
 
-/** Whether the paths of the amounts have this one. There a `*` stands for a place in a list: "fees.*.quantity". */
-export function isAmount(name: string, amounts: readonly string[]): boolean {
-  return amounts.includes(name.replace(/(?<=\.)\d+(?=\.|$)/g, "*"));
+/** Whether the paths have this one. There a `*` stands for a place in a list: "fees.*.quantity". */
+export function isAmong(name: string, paths: readonly string[]): boolean {
+  return paths.includes(name.replace(/(?<=\.)\d+(?=\.|$)/g, "*"));
 }
 
 /**
@@ -167,7 +167,7 @@ export function toBody<Body>(
     const last = parts.pop() ?? "";
     const branch = branchAt(root, parts);
     if (branch.has(last)) throw new Error(`${name} is a value and has others`);
-    const typed = isAmount(name, amounts) ? parseTyped(value) : null;
+    const typed = isAmong(name, amounts) ? parseTyped(value) : null;
     branch.set(last, typed?.ok ? typed.amount : value);
   }
   // The names are the contract's. The API checks what a person made of them.

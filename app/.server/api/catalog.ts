@@ -2,10 +2,12 @@
 
 import type {
   Account,
+  AccountChanges,
   Asset,
   AssetClassInput,
   Institution,
   InstitutionChanges,
+  NewAccount,
   NewInstitution,
   PortfolioSummary,
   Settings,
@@ -18,6 +20,39 @@ export function accounts(
   signal: AbortSignal,
 ): Promise<Account[]> {
   return api.read("GET /accounts", { query: {}, signal });
+}
+
+/** As it is today. */
+export function account(
+  api: CallerApi,
+  account_id: string,
+  signal: AbortSignal,
+): Promise<Account> {
+  return api.read("GET /accounts/{account_id}", {
+    path: { account_id },
+    query: {},
+    signal,
+  });
+}
+
+/** Sent again it makes another one: the call takes no `Idempotency-Key`. */
+export function createAccount(
+  api: CallerApi,
+  body: NewAccount,
+): Promise<Account> {
+  return api.change("POST /accounts", { body });
+}
+
+/** What the body lacks stays as it is, and nothing can be cleared. A closing can't be undone. */
+export function changeAccount(
+  api: CallerApi,
+  account_id: string,
+  body: AccountChanges,
+): Promise<Account> {
+  return api.change("PATCH /accounts/{account_id}", {
+    path: { account_id },
+    body,
+  });
 }
 
 /** With the terms of a term deposit as they are in effect on the day. The list has those of today. */
