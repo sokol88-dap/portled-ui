@@ -909,6 +909,18 @@ export function holds(
         it.quoted_on <= (query.to_date ?? "9999"),
     ),
   );
+  // What the summary lists, without its values, and like it on whichever day.
+  person.answers("GET /positions", ({ query }) => ({
+    as_of: day(query.as_of ?? ""),
+    positions: portfolio.holdings.map((holding) => ({
+      holder: holding.holder,
+      asset_id: holding.asset_id,
+      quantity: holding.quantity,
+      availability: holding.availability,
+      history_status: holding.history_status,
+      observation: holding.observation,
+    })),
+  }));
   person.answers("GET /currencies", CURRENCIES);
   person.answers("GET /countries", COUNTRIES);
   person.answers("GET /portfolio/summary", ({ query }) =>

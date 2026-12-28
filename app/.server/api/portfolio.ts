@@ -1,6 +1,7 @@
 import type {
   Calls,
   PortfolioSummary,
+  Positions,
   Quote,
   QuoteRequest,
 } from "../../contract/api";
@@ -13,6 +14,15 @@ export function portfolioSummary(
   signal: AbortSignal,
 ): Promise<PortfolioSummary> {
   return api.read("GET /portfolio/summary", { query, signal });
+}
+
+/** What is held where at the end of a day, without values. */
+export function positions(
+  api: CallerApi,
+  query: Calls["GET /positions"]["query"],
+  signal: AbortSignal,
+): Promise<Positions> {
+  return api.read("GET /positions", { query, signal });
 }
 
 /** The rates and prices that were recorded, as far as they match. A summary says which of them are in use. */

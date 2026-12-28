@@ -9,6 +9,9 @@ export type BusinessDate = string & { readonly [brand]: "BusinessDate" };
 
 const DAY = 24 * 60 * 60 * 1000;
 
+/** The last day that can be written. By its end everything that was ever recorded is there. */
+export const LAST_DAY = dayOf(Date.UTC(9999, 11, 31));
+
 const MONTHS = {
   "01": "month.january",
   "02": "month.february",

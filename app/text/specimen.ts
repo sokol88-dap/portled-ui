@@ -119,6 +119,8 @@ export const specimen = {
 
   "holdings.heading": "Where something is held, and how much",
 
+  "first_day.heading": "The guide of the first day, on the way",
+
   "operations.heading": "Operations of an account",
   "operations.source": "Statement of September, balance 1250.50",
 

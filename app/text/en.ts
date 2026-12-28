@@ -111,6 +111,28 @@ export const en = {
     "Each value is rounded by itself, and so is each total. So they may not add up to the last digit.",
   "assets.missing": "What keeps the total partial",
 
+  "first_day.title": "Your first day",
+  "first_day.until": "Shown until your first account has a balance",
+  "first_day.currency": "Which currency do you think in?",
+  "first_day.currency_help": "Totals are shown in it",
+  "first_day.change_currency": "Change the display currency",
+  "first_day.institution": "Add a bank, broker or wallet",
+  "first_day.institution_help":
+    "A wallet of your own needs nothing here: it is an account, which the next step adds.",
+  "first_day.added": "Added:",
+  "first_day.add_institution": "Add a bank or broker",
+  "first_day.account":
+    "Add an account and what it held on a day you're sure of",
+  "first_day.account_help":
+    "The ledger counts from that day on. You can go further back later.",
+  "first_day.add_account": "Add an account",
+  "first_day.no_balance": "No account has a balance yet.",
+  "first_day.choose_opening":
+    "If the form asks what the balance is for, choose “{purpose}”.",
+  "first_day.add_balance": "Add what {account} held",
+  "first_day.since": "Add what happened since",
+  "first_day.since_help": "By hand, or from a statement",
+
   "group.on_the_way": "On the way",
   "group.no_country": "No country",
   "group.no_institution": "No institution",

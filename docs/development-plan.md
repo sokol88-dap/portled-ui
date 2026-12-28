@@ -511,7 +511,7 @@ The skills are complete already: they came with the design. This step proves the
 
 **Build.** The guide on the assets screen, until a first account has a balance: the currency, a bank, broker or wallet, an account with what it held on a day they are sure of, then what happened since. The last one is only words here: step 3.3 adds its link for entries by hand, and step 4.1.1 the one for a statement. Each of the others shows what is done and leads to its form, and that form leads back. The state comes from the API's data alone: settings, institutions, accounts, positions. Once an account has a balance the total is in the guide's place.
 
-**Files.** `app/routes/home.tsx`, `app/components/FirstDay.tsx`, `app/.server/screens/first-day.ts`, `tests/browser/first-day.spec.ts`
+**Files.** `app/routes/home.tsx`, `app/components/first-day.tsx`, `app/.server/screens/first-day.ts`, `tests/browser/first-day.spec.ts`, `tests/e2e/first-day.spec.ts`
 
 **Tests to write first.** `first-day.spec.ts`: from an empty portfolio to a total, using only what the screen says; leaving in the middle and coming back; a person whose only account has no known balance yet.
 
@@ -549,7 +549,7 @@ The skills are complete already: they came with the design. This step proves the
 - After saving: the operation, or for an entry after the chosen date, the note that it isn't counted there yet.
 - `cash_in` and `cash_out`, in a currency or in another asset that is in the catalog already.
 
-**Files.** `app/routes/operation.new.tsx`, `app/forms/key.ts`, `app/forms/operations/cash.tsx`, `app/.server/api/ledger.ts`, `app/routes/account.tsx`, `app/routes/home.tsx`, `app/components/FirstDay.tsx`, `tests/browser/cash.spec.ts`, `tests/browser/sent-twice.spec.ts`
+**Files.** `app/routes/operation.new.tsx`, `app/forms/key.ts`, `app/forms/operations/cash.tsx`, `app/.server/api/ledger.ts`, `app/routes/account.tsx`, `app/routes/home.tsx`, `app/components/first-day.tsx`, `tests/browser/cash.spec.ts`, `tests/browser/sent-twice.spec.ts`
 
 **Tests to write first.** `sent-twice.spec.ts`: a double click sends one key; after a refusal the corrected form is saved with the same key; the answer is lost, the form is sent again unchanged and the operation is shown; the answer is lost, the amount is changed, the API gets the changed content, then the first one again, both with the same key, and the screen shows the saved operation and what was typed; two answers are lost in a row, with two contents; **the page is reloaded while the save is under way, and the server is restarted then**: the form sends the newest marked version again by itself, with the same key, and shows the operation, once with it saved before and once not; an older version was the saved one; **the session is gone when Save is pressed**: after the sign-in the form finishes the save by itself, says so, and there is one operation; a form without a key is refused. `cash.spec.ts`: the shortfall today and on a later day; `account_closed` beside the date; both links open the form with what they know filled in.
 
@@ -702,7 +702,7 @@ The skills are complete already: they came with the design. This step proves the
 - Refusals in words: too large, empty, storage not available. After an unknown outcome the same file is sent again with the same key.
 - `scripts/e2e read`, which has portled-api's controlled extractor read what is waiting ([End to end](testing.md#end-to-end)).
 
-**Files.** `app/routes/statements.upload.tsx`, `app/forms/Upload.tsx`, `app/forms/Consent.tsx`, `app/components/FirstDay.tsx`, `app/routes/statements.tsx`, `app/.server/api/client.ts`, `app/.server/api/imports.ts`, `scripts/e2e`, `tests/server/upload.test.ts`, `tests/browser/upload.spec.ts`, `tests/e2e/upload.spec.ts`
+**Files.** `app/routes/statements.upload.tsx`, `app/forms/Upload.tsx`, `app/forms/Consent.tsx`, `app/components/first-day.tsx`, `app/routes/statements.tsx`, `app/.server/api/client.ts`, `app/.server/api/imports.ts`, `scripts/e2e`, `tests/server/upload.test.ts`, `tests/browser/upload.spec.ts`, `tests/e2e/upload.spec.ts`
 
 **Tests to write first.**
 - `upload.test.ts`: the stand-in has the first bytes while the browser still holds back the last; the parts arrive unchanged; a token with 100 seconds left is renewed before; a file of 25 MB and one byte reaches the stand-in, and its `file_too_large` is what the person reads; a body of 25 MB, 64 KB and one byte gets `413` from us, with and without a `Content-Length`, and the stand-in's request ends; a file of exactly 25 MB passes; storage unavailable; the connection lost.
