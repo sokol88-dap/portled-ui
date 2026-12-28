@@ -179,10 +179,17 @@ export function OpeningThere({
   );
 }
 
-const SENTENCES = {
-  opening: "balance.sentence_opening",
-  statement: "balance.sentence_statement",
-} as const;
+function sentenceOf(purpose: SnapshotPurpose) {
+  switch (purpose) {
+    case "opening":
+      return "balance.sentence_opening";
+    case "statement":
+      return "balance.sentence_statement";
+    // A newer ledger may have another purpose, which is neither.
+    default:
+      return "balance.sentence_unknown";
+  }
+}
 
 /** One balance in words: how much, on which day, and what it is for. */
 function BalanceSentence({
@@ -198,8 +205,7 @@ function BalanceSentence({
 }) {
   return (
     <Text
-      // A newer ledger may have another purpose.
-      id={SENTENCES[purpose === "opening" ? "opening" : "statement"]}
+      id={sentenceOf(purpose)}
       values={{
         amount: <Amount amount={quantity} minorUnits={unit.minorUnits} />,
         unit: <bdi>{nameOfUnit(unit)}</bdi>,

@@ -350,7 +350,12 @@ function OpenedForm<Current>({
     known?.marked.some(
       (version) =>
         current?.there.includes(version.id) &&
-        areSame(inFields(version.values, marked, initial, lookedUp), values),
+        areSame(
+          inFields(version.values, marked, initial, lookedUp),
+          values,
+          amounts,
+          signedAmounts,
+        ),
     ) ?? false;
 
   const send = (next: Sent) => {

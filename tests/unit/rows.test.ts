@@ -115,7 +115,8 @@ describe("whether a row still says what a version of it did", () => {
   const owned = sending({ number: "1", source: "Bank C" });
   /** What is common, changed for the sake of other rows. */
   const later = { day: "2026-11-30", source: "Bank B" };
-  const says = (then: Values, now: Values) => saysStill(then, now, COMMON);
+  const says = (then: Values, now: Values) =>
+    saysStill(then, now, COMMON, ["number"]);
 
   test("does, whatever is common by now", () => {
     expect(says(version, sending({ number: "1" }, later))).toBe(true);
@@ -126,6 +127,38 @@ describe("whether a row still says what a version of it did", () => {
 
   test("doesn't with another number", () => {
     expect(says(version, sending({ number: "2" }))).toBe(false);
+  });
+
+  test("does with the same amount written another way", () => {
+    for (const number of ["1.00", "01", " 1 ", "1.000000000000000000"])
+      expect(says(version, sending({ number }))).toBe(true);
+    const thousand = sending({ number: "1,000.00" });
+    expect(says(thousand, sending({ number: "1 000" }))).toBe(true);
+  });
+
+  test("takes a minus sign for part of an amount only where it may have one", () => {
+    const below = sending({ number: "-5" });
+    const written = sending({ number: "\u22125.00" });
+    expect(saysStill(below, written, COMMON, ["number"], true)).toBe(true);
+    expect(saysStill(below, written, COMMON, ["number"])).toBe(false);
+    expect(
+      saysStill(below, sending({ number: "5" }), COMMON, ["number"], true),
+    ).toBe(false);
+  });
+
+  test("goes by the characters of an amount that can't be read", () => {
+    // "1,000" could be two amounts.
+    expect(
+      says(sending({ number: "1000" }), sending({ number: "1,000" })),
+    ).toBe(false);
+    const word = sending({ number: "much" });
+    expect(says(word, sending({ number: "much" }))).toBe(true);
+    expect(says(version, sending({ number: "" }))).toBe(false);
+  });
+
+  test("goes by the characters of every field that is no amount", () => {
+    const chosen = sending({ number: "1", source: "1" });
+    expect(says(chosen, sending({ number: "1", source: "1.0" }))).toBe(false);
   });
 
   test("goes by a source that the row has of its own", () => {

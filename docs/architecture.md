@@ -497,11 +497,19 @@ Operations come a page at a time, the newest first: on the page of an account, i
 |---|---|
 | A look-up is under way | Nothing. The fields can be read and not changed. |
 | The ledger couldn't be asked, or the submission ended without an answer | "Look again", and nothing else |
-| What the ledger holds now | Each marked version with its own sentence, whether it is there, and what else is. The sentence of a change names only what that version sent, and one that sent nothing says so and claims nothing. The fields can be changed again. If a version that is there is just what the fields say, "It is saved, go back" is the main button, and "Save again anyway" stands beside it. Only a press of that button saves again, and Enter in a field does nothing. Otherwise Save. |
+| What the ledger holds now | Each marked version with its own sentence, whether it is there, and what else is. The sentence of a change names only what that version sent, and one that sent nothing says so and claims nothing. The fields can be changed again. If a version that is there [says the same as the fields](#what-says-the-same), "It is saved, go back" is the main button, and "Save again anyway" stands beside it. Only a press of that button saves again, and Enter in a field does nothing. Otherwise Save. |
 
 - The look-up is a submission to the same action, which then only reads. So one code path answers after a lost answer and after a reload.
 - A request that the ledger is still working on can be recorded a moment after it was asked. So the form says "now", and offers to look again. A person decides.
 - `Form` sends with `useFetcher`, so the history has no entry for it. If another navigation begins meanwhile, React Router drops a redirect that comes as the answer. The submission then ends without one, and its mark stays.
+
+### What says the same
+
+Nobody may record a version again by only writing it another way. So `areSame` of `app/forms/values.ts` compares a version with the fields like this, for `Form` and `Rows` alike:
+
+- **An amount goes by its decimal value**: "700", "7 00" and "700.00" are one amount. Only the paths in `amounts` are amounts, and a minus sign is part of one only with `signedAmounts`. Nothing is calculated.
+- **An amount that can't be read goes by its characters**, such as "1,000", which could be two amounts.
+- **Every other field goes by its characters.**
 
 ### A page with several requests
 
@@ -513,7 +521,7 @@ Operations come a page at a time, the newest first: on the page of an account, i
 - **A definite answer changes the draft in one write:** a save replaces the row's marks, and a refusal or "nothing was sent" clears the version's mark. A saved row has no fields any more and is never sent again, also after a reload. A row that is marked or saved stays on the screen though the list no longer has it.
 - **A run stops** when a submission ends without an answer, as when the session is gone, when another person is signed in, when the ledger or Keycloak can't be reached, when a mark can't be written, and after signing out. The rest waits in the draft. A refusal or an unknown outcome of one row doesn't stop the others. A `403` or a `404` is a page, and only the mark of that row goes.
 - **A marked row is looked up before it can be sent again.** If the ledger has a marked version and the row still says the same, Save leaves the row out, and only a button of its own sends it, with the day and the source as they are then. If the look-up fails, the row offers "Look again" and takes no change.
-- **To "say the same" goes by what belongs to the row:** its own fields, its own source among them. The common day and source are changed for the sake of other rows, so for them the version's own values count. They count as they are now only where the row has a source of its own, or the version had one.
+- **To [say the same](#what-says-the-same) goes by what belongs to the row:** its own fields, its own source among them. The common day and source are changed for the sake of other rows, so for them the version's own values count. They count as they are now only where the row has a source of its own, or the version had one.
 - **What a row is about is in the values**, because one address has many rows. They come from the browser's storage, so the action checks them against the person's own assets and the API's list of currencies before it sends anything, and answers `404` if they name something else.
 - **A number that was typed for one currency isn't taken in another.** If what a row is about has changed since it was typed, the row is empty.
 - **The reasons of a refusal** stand beside the row's field or the common one, and what no field of the row has is listed with the row.

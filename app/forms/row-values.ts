@@ -161,14 +161,17 @@ export function placed<T>(
 
 /**
  * Whether a row still says what a version of it did. What is common counts only where the row has its own, or the version
- * had: a change there is for the sake of other rows, and mustn't make this one new.
+ * had: a change there is for the sake of other rows, and mustn't make this one new. `amounts` and `signed` are those of
+ * `areSame`.
  */
 export function saysStill(
   version: Values,
   sending: Values,
   common: readonly string[],
+  amounts: readonly string[],
+  signed = false,
 ): boolean {
-  return areSame(version, {
+  const compared = {
     ...sending,
     ...Object.fromEntries(
       common.flatMap((name): [string, string][] => {
@@ -184,5 +187,6 @@ export function saysStill(
         ];
       }),
     ),
-  });
+  };
+  return areSame(version, compared, amounts, signed);
 }

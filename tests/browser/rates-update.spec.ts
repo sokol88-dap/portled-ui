@@ -520,6 +520,41 @@ for (const { fate, isThere } of [
     await expect(lookAgain(page)).toHaveCount(0);
   });
 
+test("after a lost answer, a rate that is only written another way isn't recorded again", async ({
+  page,
+  api,
+  person,
+}) => {
+  const mine = ledger(api, person);
+  await open(page, UPDATE);
+  await source(page).fill(SOURCE);
+  await rate(page, "CAD", "USD").fill("0.72");
+  api.closeAfterRequest(POST);
+  record(mine, CAD_BODY);
+  await save(page).click();
+  await expect(saveAgain(page)).toHaveCount(1);
+
+  for (const written of ["0.720", "00.72", " 0.7200 "]) {
+    await rate(page, "CAD", "USD").fill(written);
+    await expect(saveAgain(page)).toHaveCount(1);
+    await rate(page, "CAD", "USD").press("Enter");
+    await expect(main(page).getByRole("alert").first()).toHaveText(
+      text("rows.nothing"),
+    );
+  }
+  expect(sentBy(api, person)).toEqual([CAD_BODY]);
+
+  // Another number is another quote.
+  await rate(page, "CAD", "USD").fill("0.73");
+  await expect(saveAgain(page)).toHaveCount(0);
+  await rate(page, "CAD", "USD").press("Enter");
+  await isSaved(page, CAD, sentence("CAD", "0.73", "USD"));
+  expect(sentBy(api, person)).toEqual([
+    CAD_BODY,
+    { ...CAD_BODY, price: "0.73" },
+  ]);
+});
+
 for (const { then, rub, total, isOld } of [
   { then: "no other row", rub: "", total: "22,307.07", isOld: false },
   // The run stops there, and the page isn't asked for its data again.

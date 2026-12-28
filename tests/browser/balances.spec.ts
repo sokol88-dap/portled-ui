@@ -236,7 +236,8 @@ test.describe("new balances", () => {
     api,
     person,
   }) => {
-    ledger(api, person);
+    // A first starting point: the account has none for GEL yet.
+    ledger(api, person, { openings: [{ ...USD_OPENING }] });
     await open(page, ACCOUNT_PAGE);
     await link(main(page), text("balance.add")).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
@@ -777,6 +778,106 @@ test.describe("new balances", () => {
         expect(sentBy(api, person)).toEqual([sent, sent]);
         expect(await draftOf(page, person, NEW)).toMatchObject({ marked: [] });
       }
+    });
+
+  for (const { sign, typed, rewritten, changed } of [
+    {
+      sign: "above zero",
+      typed: {
+        quantity: "700",
+        available: "600",
+        blocked: "20",
+        restricted: "30",
+        in_transit: "50",
+      },
+      rewritten: {
+        quantity: ["7 00", "700.00"],
+        available: ["6 00"],
+        blocked: ["20.00"],
+        restricted: ["030"],
+        in_transit: ["50.0"],
+      },
+      // Another number is another balance.
+      changed: "701",
+    },
+    {
+      sign: "below zero",
+      typed: {
+        quantity: "-700",
+        available: "-600",
+        blocked: "-20",
+        restricted: "-30",
+        in_transit: "-50",
+      },
+      rewritten: {
+        quantity: ["−700.00", "-7 00"],
+        available: ["−600"],
+        blocked: ["-20.00"],
+        restricted: ["-030"],
+        in_transit: ["−50.0"],
+      },
+      // The same digits with another sign are another amount.
+      changed: "700",
+    },
+  ] as const)
+    test(`after a lost answer, an amount ${sign} that is only written another way isn't recorded again`, async ({
+      page,
+      api,
+      person,
+    }) => {
+      const mine = ledger(api, person);
+      await open(page, NEW);
+      await typeCommon(page);
+      await quantity(page, "GEL").fill(typed.quantity);
+      const fields: (readonly [keyof typeof typed, Locator])[] = [
+        ["quantity", quantity(page, "GEL")],
+      ];
+      for (const name of [
+        "available",
+        "blocked",
+        "restricted",
+        "in_transit",
+      ] as const) {
+        const stated = await part(row(page, "GEL"), name);
+        await stated.fill(typed[name]);
+        fields.push([name, stated]);
+      }
+      const sent = {
+        ...BODY,
+        currency: "GEL",
+        quantity: amount(typed.quantity),
+        available: amount(typed.available),
+        blocked: amount(typed.blocked),
+        restricted: amount(typed.restricted),
+        in_transit: amount(typed.in_transit),
+      } as const;
+      api.closeAfterRequest(POST);
+      record(mine, sent);
+      await save(page).click();
+      await expect(saveAgain(page)).toHaveCount(1);
+
+      for (const [name, input] of fields) {
+        for (const written of rewritten[name]) {
+          await input.fill(written);
+          await expect(saveAgain(page)).toHaveCount(1);
+          await input.press("Enter");
+          await expect(main(page).getByRole("alert").first()).toHaveText(
+            text("rows.nothing"),
+          );
+        }
+      }
+      await save(page).click();
+      expect(sentBy(api, person)).toEqual([sent]);
+
+      await quantity(page, "GEL").fill(changed);
+      await expect(saveAgain(page)).toHaveCount(0);
+      await quantity(page, "GEL").press("Enter");
+      await expect(row(page, "GEL").getByRole("textbox")).toHaveCount(0);
+      // What was only written another way stayed in its field, and goes as it is written now.
+      expect(sentBy(api, person)).toEqual([
+        sent,
+        expect.objectContaining({ quantity: changed }),
+      ]);
     });
 
   test("a balance that differs in its purpose, or replaced another one, isn't the one that was sent", async ({
@@ -1329,6 +1430,94 @@ test.describe("a correction", () => {
     const hidden = await markup(page);
     for (const is of ["700.00", "600.00", "680.00", "100.00", "20.00"])
       expect(hidden).not.toContain(is);
+    await checkScreen(page);
+  });
+
+  test("after a lost answer isn't sent again for an amount that is only written another way", async ({
+    page,
+    api,
+    person,
+  }) => {
+    const mine = full(api, person);
+    await open(page, CORRECT);
+    await typeCorrection(page, "-6");
+    const restricted = await part(main(page), "restricted");
+    const inTransit = await part(main(page), "in_transit");
+    await restricted.fill("2");
+    await inTransit.fill("-1");
+    const sent = {
+      ...CORRECTION,
+      quantity: amount("-6"),
+      restricted: amount("2"),
+      in_transit: amount("-1"),
+    };
+    api.closeAfterRequest(POST);
+    record(mine, sent);
+    await save(page).click();
+    await expect(saveAgain(page)).toBeEnabled();
+
+    for (const [input, written] of [
+      [usdHeld(page), "−6.000"],
+      [await part(main(page), "available"), "5.5"],
+      [await part(main(page), "blocked"), "0"],
+      [restricted, "2.00"],
+      [inTransit, "−1.0"],
+    ] as const) {
+      await input.fill(written);
+      await expect(saveAgain(page)).toBeEnabled();
+      await expect(goBack(page)).toBeVisible();
+      await input.press("Enter");
+    }
+    expect(sentBy(api, person)).toEqual([sent]);
+
+    // Without its sign it is another amount, and Save takes it. Had an Enter sent anything, it would show here.
+    await usdHeld(page).fill("6");
+    await expect(saveAgain(page)).toHaveCount(0);
+    await usdHeld(page).press("Enter");
+    await expect(page).toHaveURL(ACCOUNT_PAGE);
+    expect(sentBy(api, person)).toEqual([
+      sent,
+      expect.objectContaining({ quantity: "6" }),
+    ]);
+  });
+
+  test("calls a balance of a purpose that Portled doesn't know neither a starting point nor a statement", async ({
+    page,
+    api,
+    person,
+  }) => {
+    ledger(api, person);
+    const before = {
+      ...USD_STATEMENT,
+      id: id(33),
+      purpose: "forecast",
+      active: false,
+    };
+    const now = {
+      ...USD_STATEMENT,
+      purpose: "forecast",
+      supersedes_id: before.id,
+      reason: "Read wrong",
+    };
+    // A newer ledger. The contract of today doesn't have the purpose.
+    api
+      .for(person.subject)
+      .sends("GET /balance-snapshots", 200, JSON.stringify([now, before]));
+    await open(page, correctAt(ACCOUNT.current, now.id));
+
+    const versions = main(page).getByRole("region", {
+      name: text("balance.versions"),
+    });
+    await expect(
+      versions.getByText(
+        text("balance.sentence_unknown", {
+          amount: "5.00",
+          unit: "USD",
+          day: CHOSEN,
+        }),
+        { exact: true },
+      ),
+    ).toHaveCount(2);
     await checkScreen(page);
   });
 

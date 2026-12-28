@@ -90,7 +90,7 @@ For operations, corrections, uploads and commits:
 
 A form that opens with a mark settles it before Save is there:
 - with a key: send the **newest** marked version again, and say that the save is being finished. The oldest could record content that the person has corrected since. Two can't do that: an upload, whose file is gone, leads to the list of statements, and a commit reads the import and shows its state.
-- without a key: show the text and the current state. Send nothing by itself, and not at Enter in a field either once the ledger has what the fields say: saving again has a button of its own that is no submit button. `Form` asks the same action with `values: null`, and the action only reads then.
+- without a key: show the text and the current state. Send nothing by itself, and not at Enter in a field either once the ledger has what the fields say: saving again has a button of its own that is no submit button. `Form` asks the same action with `values: null`, and the action only reads then. An amount [says the same](../../../docs/architecture.md#what-says-the-same) by its value and not by how it is written, so give `Form` or `Rows` every amount in `amounts`, and compare with `areSame`, never with `===`.
 
 **The look-up answers for each marked version by itself**, from that version's own values. Two lost answers can be about different days.
 
@@ -118,4 +118,5 @@ Without a key, for accounts, institutions, assets, balances, rates, settings and
 5. The session is gone when it is sent. After signing in, a form with a key finishes the save by itself, says so, and there is one record. A form without a key shows the text and the current state, and nothing was sent.
 6. A double click: the stand-in got one request. After the save, a reload and the back button send nothing.
 7. A reload while the save is under way, and a restart of the server then. With a key the newest version is sent again. Without one nothing is sent before the state was read.
+   Without a key and with an amount: after the lost answer, write each amount another way, press Enter, and count that nothing more was sent.
 8. With a key: the answer lost, then the content changed. The API got the same key, then the earlier version, and the screen shows both.

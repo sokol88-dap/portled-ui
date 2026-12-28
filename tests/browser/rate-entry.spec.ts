@@ -688,6 +688,35 @@ test("Enter doesn't save again what the ledger has, and only the button does", a
   expect(sentBy(api, person)).toEqual([BODY, BODY]);
 });
 
+test("after a lost answer, a price that is only written another way isn't recorded again", async ({
+  page,
+  api,
+  person,
+}) => {
+  const mine = ledger(api, person);
+  mine.recordedQuotes.push(QUOTE);
+  await open(page, RATE);
+  await type(page);
+  api.closeAfterRequest(POST);
+  await save(page).click();
+  await hasLookedUp(page, true);
+
+  for (const written of ["0.720", "00.72", " 0.7200 "]) {
+    await price(page).fill(written);
+    await expect(saveAgain(page)).toBeEnabled();
+    await expect(goBack(page)).toBeVisible();
+    await price(page).press("Enter");
+  }
+  expect(sentBy(api, person)).toEqual([BODY]);
+
+  // Another number is another quote. Had an Enter sent anything, it would show here.
+  await price(page).fill("0.73");
+  await expect(saveAgain(page)).toHaveCount(0);
+  await price(page).press("Enter");
+  await expect(page).toHaveURL(START);
+  expect(sentBy(api, person)).toEqual([BODY, { ...BODY, price: "0.73" }]);
+});
+
 test("the server is restarted while the form is half filled, and the text is there", async ({
   page,
   api,
