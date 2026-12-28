@@ -68,7 +68,7 @@ export function listedCurrencies(api: CallerApi): Promise<Currency[] | null> {
  * What the ledger answers, or `null` if it doesn't now. The frame stays around the page that says what is wrong. The
  * screen inside asks for its figures itself, and fails by itself.
  */
-function ifAnswered<T>(question: Promise<T>): Promise<T | null> {
+export function ifAnswered<T>(question: Promise<T>): Promise<T | null> {
   return question.catch((error: unknown) => {
     // It gives every error back that isn't about the ledger's answer.
     if (pageFailure(error) === error) throw error;

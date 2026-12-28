@@ -5,6 +5,7 @@ import type {
   Calls,
   OperationDetail,
   Page_Operation_,
+  SnapshotRequest,
 } from "../../contract/api";
 import type { CallerApi } from "./client";
 
@@ -24,6 +25,14 @@ export function balanceSnapshots(
   signal: AbortSignal,
 ): Promise<BalanceSnapshot[]> {
   return api.read("GET /balance-snapshots", { query, signal });
+}
+
+/** Sent again it is recorded again: the call takes no `Idempotency-Key`. */
+export function recordBalance(
+  api: CallerApi,
+  body: SnapshotRequest,
+): Promise<BalanceSnapshot> {
+  return api.change("POST /balance-snapshots", { body });
 }
 
 /** One, with every revision that it has had, its evidence, and its facts as a correction would send them. */

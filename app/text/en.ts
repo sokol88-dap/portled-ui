@@ -514,6 +514,73 @@ export const en = {
   "update.total": "The total on {day}",
   "update.lacks": "{name}: {reason}",
 
+  "balance.add": "Add a balance",
+  "balance.correct": "Correct the balance",
+  "balance.title_new": "Add a balance",
+  "balance.title_correct": "Correct the balance",
+  "balance.held": "{unit} held",
+  "balance.day": "Day",
+  "balance.day_hint":
+    "What it held at the end of this day. The balance at the start of a day is the one at the end of the day before.",
+  "balance.purpose": "What it is for",
+  "balance.purpose_opening": "The ledger counts from this day",
+  "balance.purpose_opening_help":
+    "This is the starting point. What happened up to the end of this day is in it already, and what comes later adds to it or takes from it.",
+  "balance.purpose_statement": "Compare with this statement",
+  "balance.purpose_statement_help":
+    "The ledger shows where what it has counted differs from this. It changes nothing.",
+  "balance.purpose_statement_replaces_help":
+    "This takes away the starting point that it replaces. The ledger then counts from the day the account opened, or from nothing if that day isn't known, so balances that it has worked out can change. It compares this statement with what it counts.",
+  "balance.by_statements":
+    "This account is followed by its statements, so the statement is the balance, from its day until a later one. Nothing is compared.",
+  "balance.source": "Where it is from",
+  "balance.source_hint": "Such as the statement or the app that shows it.",
+  "balance.document_date": "Date of the document",
+  "balance.more": "More",
+  "balance.parts_help":
+    "Parts of the whole balance. Fill in only what the source states.",
+  "balance.available": "Available",
+  "balance.blocked": "Blocked",
+  "balance.restricted": "Restricted",
+  "balance.in_transit": "On its way",
+  "balance.reason": "Why it is corrected",
+  "balance.part": "{part}: {amount} {unit}",
+  "balance.document_on": "Date of the document: {day}",
+  "balance.sent": "As it was sent:",
+  "balance.reason_hint": "It is kept with the earlier version.",
+  "balance.add_label": "A currency or an asset to add",
+  "balance.add_choose": "Choose what to add",
+  "balance.add_assets": "Your assets",
+  "balance.add_button": "Add",
+  "balance.opening_there":
+    "The starting point is {amount} {unit} at the end of {day}.",
+  "balance.adopt": "Count from the earlier day instead",
+  "balance.adopt_help":
+    "For a day before that one. The ledger then counts from the end of the day here, and the old starting point becomes a statement to compare with.",
+  "balance.correct_opening": "Correct the starting point",
+  "balance.correct_opening_help":
+    "Or, if the starting point is what is wrong, change it and leave this one.",
+  "balance.sentence_opening":
+    "{amount} {unit} at the end of {day}, as the starting point",
+  "balance.sentence_statement":
+    "{amount} {unit} at the end of {day}, by a statement",
+  "balance.replaced": "The balance that is corrected",
+  "balance.superseded": "This balance was already corrected.",
+  "balance.correct_current": "Correct the newer one",
+  "balance.versions": "This balance and its earlier versions",
+  "balance.why": "Why it was changed",
+  "balance.demoted":
+    "An earlier starting point was adopted, so this one became a statement to compare with.",
+  "balance.hidden": "Amounts are hidden. Show them to correct this balance.",
+
+  "shortfall.available":
+    "At {place} there would be {amount} {unit} too few at the end of {day}.",
+  "shortfall.blocked":
+    "At {place} there would be {amount} {unit} too few of the blocked units at the end of {day}.",
+
+  "refusal.operations": "It would break these operations:",
+  "refusal.operation": "{type} on {day}",
+
   "rows.done": "Done",
   "rows.done_help": "Done empties the rows. What isn't saved is lost.",
   "rows.nothing": "Nothing was sent, because no row has a number to send.",

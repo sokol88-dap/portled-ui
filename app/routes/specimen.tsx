@@ -31,8 +31,11 @@ import {
 import { Page } from "../components/page";
 import { PageLinks } from "../components/page-links";
 import { Panel, PanelHeading } from "../components/panel";
+import { RadioField } from "../components/radio-field";
 import { SelectField } from "../components/select-field";
+import { Shortfall } from "../components/shortfall";
 import { Table } from "../components/table";
+import { TextAreaField } from "../components/text-area-field";
 import { TextField } from "../components/text-field";
 import { Timestamp } from "../components/timestamp";
 import {
@@ -56,6 +59,7 @@ const EARLIER = day("2026-09-30");
 
 const LONG_NAME = caption("specimen.long_name");
 const LONG_AMOUNT = amount("12345678901234567890.123456789012345678");
+const ONE_WORD = "x".repeat(200);
 
 const EXCERPT = `14.10  Dividend EXCO
        gross 1200.00  tax 156.00
@@ -121,6 +125,7 @@ export default function Specimen() {
           <Known />
           <Held />
           <Operations />
+          <Shortfalls />
           <Section title={caption("facts.heading")}>
             <Facts />
           </Section>
@@ -292,6 +297,27 @@ function Fields() {
           defaultValue={LONG_NAME}
           refusal={LONG_NAME}
         />
+        <TextAreaField
+          label={caption("fields.lines")}
+          hint={caption("fields.lines_hint")}
+          defaultValue={caption("fields.lines_value")}
+        />
+        <TextAreaField
+          label={caption("fields.lines_refused")}
+          refusal={caption("fields.lines_refusal")}
+        />
+        <TextAreaField
+          label={caption("fields.lines_locked")}
+          defaultValue={caption("fields.lines_value")}
+          readOnly
+        />
+        <TextAreaField
+          // Not the long name, by which the tests find the field of one line above.
+          label={ONE_WORD}
+          hint={LONG_NAME}
+          defaultValue={ONE_WORD}
+          refusal={ONE_WORD}
+        />
         <CheckboxField
           label={caption("fields.switch")}
           hint={caption("fields.switch_hint")}
@@ -308,7 +334,81 @@ function Fields() {
         />
         <CheckboxField label={caption("fields.switch_disabled")} disabled />
         <CheckboxField label={LONG_NAME} hint={LONG_NAME} refusal={LONG_NAME} />
+        <Radios />
       </div>
+    </Section>
+  );
+}
+
+/** One with nothing chosen and a refusal, one that takes no choice now, and one with names of any length. */
+function Radios() {
+  const [chosen, setChosen] = useState("");
+  const options = [
+    {
+      value: "opening",
+      label: caption("radios.first"),
+      hint: caption("radios.first_hint"),
+    },
+    {
+      value: "statement",
+      label: caption("radios.second"),
+      hint: caption("radios.second_hint"),
+    },
+  ];
+  return (
+    <>
+      <RadioField
+        label={caption("radios.label")}
+        name="radios"
+        options={options}
+        value={chosen}
+        onChange={({ currentTarget }) => {
+          setChosen(currentTarget.value);
+        }}
+        refusal={chosen === "" && caption("radios.refusal")}
+      />
+      <RadioField
+        label={caption("radios.locked")}
+        name="radios-locked"
+        options={options}
+        value="statement"
+        onChange={() => undefined}
+        readOnly
+      />
+      <RadioField
+        // Not the long name, by which the tests find the Choice above.
+        label={ONE_WORD}
+        name="radios-long"
+        options={[{ value: "long", label: ONE_WORD, hint: LONG_NAME }]}
+        value="long"
+        onChange={() => undefined}
+        refusal={ONE_WORD}
+      />
+    </>
+  );
+}
+
+/** What a change would leave too little of, also in the blocked part, and with names of any length. */
+function Shortfalls() {
+  return (
+    <Section title={caption("shortfall.heading")}>
+      <Shortfall
+        quantity={amount("5")}
+        on={EARLIER}
+        place={{
+          institution: caption("fields.disabled_value"),
+          account: caption("table.fund"),
+        }}
+        unit={{ name: "GEL", minorUnits: 2 }}
+        bucket="available"
+      />
+      <Shortfall
+        quantity={amount("5")}
+        on={EARLIER}
+        place={{ institution: LONG_NAME, account: LONG_NAME }}
+        unit={{ name: LONG_NAME, minorUnits: 2 }}
+        bucket="blocked"
+      />
     </Section>
   );
 }

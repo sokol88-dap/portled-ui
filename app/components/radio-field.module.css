@@ -1,0 +1,35 @@
+.field {
+  composes: field from "./field.module.css";
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.label {
+  composes: label from "./field.module.css";
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The button and its words are pressed as one, over the whole height of a target. */
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target);
+  overflow-wrap: anywhere;
+}
+
+.control {
+  composes: control from "./checkbox-field.module.css";
+}
+
+/* Under the words, not under the button. */
+.hint {
+  composes: hint from "./field.module.css";
+  padding-left: calc(1.25rem + var(--space-2));
+}
+
+.refusal {
+  composes: refusal from "./field.module.css";
+}

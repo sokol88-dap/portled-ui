@@ -23,7 +23,7 @@ import { useHydrated } from "../components/hydrated";
 import { Message } from "../components/message";
 import { reasonText } from "../text/codes";
 import { text } from "../text/text";
-import type { FormAnswer } from "./answer";
+import type { FormAnswer, Refused } from "./answer";
 import { formAddress, useDraft } from "./drafts";
 import {
   Bound,
@@ -46,6 +46,7 @@ import {
   saysStill,
   sentFor,
   typedIn,
+  typedRows,
   versionsOf,
   withTyped,
 } from "./row-values";
@@ -54,7 +55,12 @@ import { valueOf, type Values, type Version } from "./values";
 
 export interface RowsProps<R extends Row, Current> extends Pick<
   FormProps<Current>,
-  "person" | "amounts" | "labels" | "submitLabel" | "showCurrent"
+  | "person"
+  | "amounts"
+  | "signedAmounts"
+  | "labels"
+  | "submitLabel"
+  | "showCurrent"
 > {
   /** What holds for all rows, at first. Its names are the common ones. */
   initial: Values;
@@ -68,14 +74,28 @@ export interface RowsProps<R extends Row, Current> extends Pick<
   /** The fields of what holds for all rows. */
   common: (fields: Fields) => ReactNode;
   title: (row: R) => ReactNode;
-  children: (row: R, fields: Fields) => ReactNode;
+  /**
+   * `refused` is what the ledger last said no to for this row, and `common` is what stands in the common fields, for
+   * fields of the row that depend on it.
+   */
+  children: (
+    row: R,
+    fields: Fields,
+    refused: Refused | null,
+    common: Values,
+  ) => ReactNode;
   /** What was saved, in words. */
   sentence: (row: R, saved: Values) => ReactNode;
   /** What stands there without any row. */
-  empty: ReactNode;
+  empty?: ReactNode;
+  /**
+   * For a page on which a person adds rows: what stands below them to add one that `shown` lacks. The draft keeps each row
+   * that was added, and the page has its form also without any row.
+   */
+  adding?: (add: (row: R) => void, shown: readonly R[]) => ReactNode;
   /** What stands after the rows, and a save makes old: `readAt` is another object once it is read anew. */
-  after: ReactNode;
-  readAt: object;
+  after?: ReactNode;
+  readAt?: object;
 }
 
 /** One for each address, as `Form` is, and for the same reason. */
@@ -99,7 +119,7 @@ export function Rows<R extends Row, Current>(props: RowsProps<R, Current>) {
   // Only the browser knows the draft, as in `Form`.
   return (
     <>
-      {rows.length === 0 ? (
+      {rows.length === 0 && props.adding === undefined ? (
         props.empty
       ) : (
         <form className={styles.form}>
@@ -126,7 +146,7 @@ export function Rows<R extends Row, Current>(props: RowsProps<R, Current>) {
                     refusalOf={nothing}
                     readOnly
                   >
-                    {(fields) => children(row, fields)}
+                    {(fields) => children(row, fields, null, initial)}
                   </Bound>
                 }
               />
@@ -146,17 +166,20 @@ export function Rows<R extends Row, Current>(props: RowsProps<R, Current>) {
 
 function Section({
   id,
+  name,
   title,
   fields,
   children,
 }: {
   id: string;
+  /** The key of the row, by which it is found once it was added. */
+  name?: string;
   title: ReactNode;
   fields: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <section className={rowStyles.row} aria-labelledby={id}>
+    <section className={rowStyles.row} aria-labelledby={id} data-row={name}>
       <h2 id={id}>{title}</h2>
       {fields}
       {children}
@@ -215,6 +238,7 @@ function OpenedRows<R extends Row, Current>({
   order,
   rowOf,
   amounts,
+  signedAmounts,
   labels,
   back,
   submitLabel,
@@ -224,6 +248,7 @@ function OpenedRows<R extends Row, Current>({
   children,
   sentence,
   empty,
+  adding,
   after,
   readAt,
   onDone,
@@ -250,6 +275,8 @@ function OpenedRows<R extends Row, Current>({
   >({});
   const [stopped, setStopped] = useState<Stopped | null>(null);
   const [isOver, setOver] = useState(false);
+  /** The key of the row that was added last, which gets the focus. */
+  const [added, setAdded] = useState<string | null>(null);
   /** What `readAt` was when the ledger was last seen to have something new, which the page then lacks. */
   const [changedAt, setChangedAt] = useState<object | null>(null);
   /** What `readAt` is by now, for an answer that comes later. */
@@ -268,7 +295,15 @@ function OpenedRows<R extends Row, Current>({
   const keysOf = (versions: readonly Version[]) =>
     new Set(versions.flatMap((it) => rowOf(it.values)?.key ?? []));
 
-  const shown = rowsShown(rows, [...draft.saved, ...draft.marked], rowOf);
+  const shown = rowsShown(
+    rows,
+    [
+      ...draft.saved,
+      ...draft.marked,
+      ...(adding ? typedRows(values).map((of) => ({ values: of })) : []),
+    ],
+    rowOf,
+  );
   const states = shown.toSorted(order).map((row) => {
     const marked = marksOf(row.key);
     const saved = versionsOf(draft.saved, row.key, rowOf).at(-1) ?? null;
@@ -405,7 +440,7 @@ function OpenedRows<R extends Row, Current>({
         answer?.state === "saved" ||
         (found !== null && showCurrent(found, sent.marked).there.length > 0)
       ) {
-        setChangedAt(readAtRef.current);
+        setChangedAt(readAtRef.current ?? null);
         isChanged = true;
       }
 
@@ -451,6 +486,20 @@ function OpenedRows<R extends Row, Current>({
     if (attention > 0) attend();
   }, [attention]);
 
+  /** A row that the list lacks is in the draft from now on, by what it is about. */
+  const add = (row: R) => {
+    // It sends nothing, so it needs no more than what was rendered.
+    if (running !== null) return;
+    draft.change(withTyped(values, row, typedIn(values, row)));
+    setAdded(row.key);
+  };
+  useEffect(() => {
+    if (added !== null)
+      form.current
+        ?.querySelector<HTMLElement>(`[data-row="${CSS.escape(added)}"] input`)
+        ?.focus();
+  }, [added]);
+
   /** All of it is one event, so that no second one finds a gap. `only` is the row of a button of its own. */
   const save = (only?: string) => {
     if (sendingRef.current !== null || isOver) return;
@@ -461,7 +510,7 @@ function OpenedRows<R extends Row, Current>({
     );
     const problems = Object.fromEntries(
       chosen.flatMap(({ row, typed, sending }) => {
-        const wrong = problemsIn(sending, row.required, amounts);
+        const wrong = problemsIn(sending, row.required, amounts, signedAmounts);
         return Object.keys(wrong).length === 0
           ? []
           : [[row.key, { typed, values: sending, wrong }]];
@@ -586,6 +635,7 @@ function OpenedRows<R extends Row, Current>({
               ),
               ...answer.others,
             ]}
+            details={answer.details}
             labels={labels}
           />
         );
@@ -613,7 +663,7 @@ function OpenedRows<R extends Row, Current>({
     );
   return (
     <>
-      {states.length === 0 ? (
+      {states.length === 0 && adding === undefined ? (
         empty
       ) : (
         // The browser's own words about a field would come before ours, and in its own language.
@@ -653,6 +703,8 @@ function OpenedRows<R extends Row, Current>({
               const problem = isUnderWay
                 ? null
                 : problemOf(row, marked.length > 0);
+              const last = answers[row.key]?.answer;
+              const refused = last?.state === "refused" ? last : null;
               const refusalOf = (name: string): string | null => {
                 const { row: wrong, typed: then } = reasonsFor(row);
                 return valueOf(then, name) === valueOf(typed, name)
@@ -663,6 +715,7 @@ function OpenedRows<R extends Row, Current>({
                 <Section
                   key={row.key}
                   id={headingId}
+                  name={row.key}
                   title={title(row)}
                   fields={
                     saved !== null ? (
@@ -678,7 +731,7 @@ function OpenedRows<R extends Row, Current>({
                         refusalOf={refusalOf}
                         readOnly={running !== null || !state.isSettled}
                       >
-                        {(fields) => children(row, fields)}
+                        {(fields) => children(row, fields, refused, values)}
                       </Bound>
                     )
                   }
@@ -734,6 +787,7 @@ function OpenedRows<R extends Row, Current>({
               );
             },
           )}
+          {adding?.(add, shown)}
           <div className={styles.actions}>
             {/* Not disabled while it saves, or it would lose the focus. */}
             <Button ref={saveButton} type="submit" primary>
@@ -746,7 +800,7 @@ function OpenedRows<R extends Row, Current>({
           <p className={rowStyles.quiet}>{text("rows.done_help")}</p>
         </form>
       )}
-      {changedAt === readAt && (
+      {readAt !== undefined && changedAt === readAt && (
         <p className={rowStyles.quiet}>{text("rows.read_before")}</p>
       )}
       {after}

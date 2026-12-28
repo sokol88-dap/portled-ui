@@ -13,6 +13,7 @@ import { NoTokenNow } from "../.server/identity/renewal";
 import { safeReturnTo } from "../.server/identity/return-to";
 import {
   type FormAnswer,
+  type RefusalDetails,
   refused,
   unknown,
   unreachable,
@@ -26,6 +27,7 @@ export async function sendChange<Current>({
   to,
   fieldNames,
   lookUp,
+  details,
 }: {
   /** That of the submission. */
   id: string;
@@ -40,6 +42,8 @@ export async function sendChange<Current>({
   fieldNames: readonly string[];
   /** What the ledger holds now, for an outcome that nobody knows. */
   lookUp: () => Promise<Current | null>;
+  /** What the reason of a refusal says more, read and put into what the screen shows of it. */
+  details?: (error: ApiRefused) => Promise<RefusalDetails | undefined>;
 }) {
   try {
     const on = await send();
@@ -48,7 +52,7 @@ export async function sendChange<Current>({
     if (error instanceof ApiRefused) {
       const { status } = error;
       if (status === 403 || status === 404) throw pageFailure(error, id);
-      return refused(id, error, fieldNames);
+      return refused(id, error, fieldNames, await details?.(error));
     }
     if (error instanceof ApiUnreachable) return unreachable(id, "ledger");
     if (error instanceof NoTokenNow) return unreachable(id, "sign_in");

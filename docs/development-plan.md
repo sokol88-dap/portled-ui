@@ -498,7 +498,7 @@ The skills are complete already: they came with the design. This step proves the
 - The shortfall of `insufficient_quantity` in words: how much, on which day, at which account. Step 3.3 uses the same component.
 - Every currency can be chosen, the account's own first, then the person's.
 
-**Files.** `app/routes/balance.new.tsx`, `app/routes/balance.correct.tsx`, `app/.server/api/ledger.ts`, `app/components/Shortfall.tsx`, `app/routes/account.tsx`, `tests/browser/balances.spec.ts`
+**Files.** `app/routes/balance.new.tsx`, `app/routes/balance.correct.tsx`, `app/routes/send-balance.server.ts`, `app/.server/screens/balances.ts`, `app/.server/api/ledger.ts`, `app/forms/balance-fields.tsx`, `app/forms/balance-values.ts`, `app/forms/rows.tsx`, `app/forms/form.tsx`, `app/components/shortfall.tsx`, `app/components/radio-field.tsx`, `app/routes/account.tsx`, `tests/browser/balances.spec.ts`, `tests/server/balances.test.ts`
 
 **Tests to write first.** `balances.spec.ts`: a starting point, a statement that matches and one that differs, a pension's statement; a balance in a currency that is new to the person; two of three saved and the third refused, and sending again sends only the third; a double click; an earlier starting point; `insufficient_quantity` in words; a correction; an unknown outcome that finds the balance there.
 
@@ -516,6 +516,24 @@ The skills are complete already: they came with the design. This step proves the
 **Tests to write first.** `first-day.spec.ts`: from an empty portfolio to a total, using only what the screen says; leaving in the middle and coming back; a person whose only account has no known balance yet.
 
 **Done when.** `npm run test:browser -- first-day` passes, and the same journey passes in `tests/e2e/first-day.spec.ts` on the real system.
+
+### 3.2.2 Balances: findings left open by review
+**Goal.** The same amount written another way is never recorded a second time. A balance of a purpose that Portled doesn't know isn't called a statement.
+
+**Follows.** Step 3.2. It doesn't need step 3.2.1.
+
+**Tab.** Account.
+
+**Build.**
+- After a lost answer, what stands in the fields is compared with each marked version by decimal value for a valid amount, and as now for every other field. Both pages with several requests (`/rates/update` and the new balances) and `Form` are checked for this.
+- A balance of an unknown purpose is shown in neutral words.
+- The test of a first starting point starts from an account that has none for that asset.
+
+**Files.** `app/forms/row-values.ts`, `app/forms/rows.tsx`, `app/forms/form.tsx`, `app/forms/values.ts`, `app/forms/balance-fields.tsx`, `app/text/en.ts`, `tests/browser/balances.spec.ts`
+
+**Tests to write first.** A browser test in `balances.spec.ts` that changes only how a recorded amount is written, after a lost answer; the same for `/rates/update` and for a `Form` if they have the fault; a balance of an unknown purpose.
+
+**Done when.** `npm run test:browser -- balances` passes, and no change of formatting alone sends a second request.
 
 ### 3.3 Adding an operation: money in and money out
 **Goal.** The frame of every entry form, proven with the two simplest kinds, and safe against a double click and a lost answer.

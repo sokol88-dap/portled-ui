@@ -87,6 +87,21 @@ describe("what is sent for a row", () => {
     expect(sentFor(blank, open, COMMON).source).toBe("Bank A");
   });
 
+  test("takes from a row only the fields that it has, whatever else is stored under it", () => {
+    // The browser's storage can hold anything. What is common stands in fields of its own.
+    const stored = {
+      ...DRAFT,
+      "two/number": "1",
+      "two/day": "2025-01-01",
+      "two/choice": "B",
+    };
+    expect(sentFor(stored, other, COMMON)).toEqual({
+      ...DRAFT,
+      thing: "two",
+      number: "1",
+    });
+  });
+
   test("has what names the row, whatever was typed under that name", () => {
     const values = withTyped(DRAFT, other, { number: "1", thing: "three" });
     expect(sentFor(values, other, COMMON).thing).toBe("two");

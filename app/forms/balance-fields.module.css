@@ -1,0 +1,27 @@
+/* A field or two, one below the other. */
+.parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.more {
+  min-width: 0;
+}
+
+/* The whole height of the line is pressed. */
+.more > summary {
+  display: list-item;
+  align-content: center;
+  min-height: var(--target);
+  cursor: pointer;
+}
+
+.quiet {
+  color: var(--text-quiet);
+}
+
+.refusal {
+  color: var(--text-refused);
+}

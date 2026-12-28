@@ -73,14 +73,30 @@ export function asDecimal(written: unknown): Decimal | null {
   return `${sign}0.${zeros.slice(1)}${first}${decimals}` as Decimal;
 }
 
-/** Reads what a person typed, digit for digit. What could mean two things is refused, and never guessed. */
-export function parseTyped(typed: string): Typed {
+/**
+ * What stands in a field that is filled with a recorded amount: as `format` shows it, without its groups, because "1,300"
+ * would be refused.
+ */
+export function asTyped(amount: Decimal, minorUnits?: number): string {
+  return format(amount, minorUnits).replaceAll(",", "").replace("−", "-");
+}
+
+/**
+ * Reads what a person typed, digit for digit. What could mean two things is refused, and never guessed. `signed` takes a
+ * minus sign too, as for a balance, which can be below zero.
+ */
+export function parseTyped(typed: string, signed = false): Typed {
   // Between digits, also the spaces that other programs put there: one that doesn't break, and two narrow ones.
   const text = typed.trim().replace(/(?<=\d)[ \u00a0\u2009\u202f]+(?=\d)/g, "");
-  const reason = refusalOf(text);
+  const minus = signed && /^[-−]/.test(text) ? "-" : "";
+  const digits = text.slice(minus.length);
+  const reason = refusalOf(digits);
   if (reason !== undefined) return { ok: false, reason };
-  // What is left is digits with at most one point, which makes it a Decimal.
-  return { ok: true, amount: text.replaceAll(",", "") as Decimal };
+  // What is left is digits with at most one point, which with its sign makes it a Decimal.
+  return {
+    ok: true,
+    amount: `${minus}${digits.replaceAll(",", "")}` as Decimal,
+  };
 }
 
 function refusalOf(text: string): Refusal | undefined {

@@ -102,15 +102,16 @@ const interest = (number: number, on: string, quantity: string) =>
   ]);
 const interestRow = (on: string, quantity: string) =>
   `${on}; ${text("operation.interest")}; ${quantity} GEL`;
+const CORRECT = text("balance.correct");
 const openingRow = (on: string, quantity: string) =>
-  `${on}; ${text("operation.opening")}; ${SOURCE}; ${quantity}`;
+  `${on}; ${text("operation.opening")}; ${SOURCE}; ${CORRECT}; ${quantity}`;
 
 const DIFFERENCE = (
   id: "account.says_more" | "account.says_less",
   unit: string,
   on: string,
   difference: string,
-) => text(id, { unit, day: on, difference });
+) => `${text(id, { unit, day: on, difference })}; ${CORRECT}`;
 
 test("shows what the account holds beside its latest statement, where the two differ, and what happened", async ({
   page,
@@ -140,7 +141,7 @@ test("shows what the account holds beside its latest statement, where the two di
     [
       "GEL",
       `700.00; ${text("known.matches", { day: CHOSEN })}`,
-      `700.00; ${CHOSEN}`,
+      `700.00; ${CHOSEN}; ${CORRECT}`,
       text("account.no_difference"),
     ],
     [
@@ -229,7 +230,7 @@ test("shows each holding with the day of its statement, the difference both ways
     [
       "CAD",
       `10.00; ${text("known.matches", { day: CHOSEN })}`,
-      `10.00; ${CHOSEN}`,
+      `10.00; ${CHOSEN}; ${CORRECT}`,
       text("account.no_difference"),
     ],
     // By its name, between the codes.
@@ -249,7 +250,7 @@ test("shows each holding with the day of its statement, the difference both ways
     [
       "GEL",
       `10.00; ${CHOSEN}; ${text("known.matched", { day: EARLIER })}`,
-      `8.00; ${EARLIER}`,
+      `8.00; ${EARLIER}; ${CORRECT}`,
       `${text("account.no_difference")}; ${EARLIER}`,
     ],
     [
@@ -261,7 +262,7 @@ test("shows each holding with the day of its statement, the difference both ways
     [
       "USD",
       `${text("account.not_known")}; ${CHOSEN}; ${text("known.not_yet")}; ${text("known.differs", { day: "31 Aug 2026", stated: "5.00" })}`,
-      "5.00; 31 Aug 2026",
+      `5.00; 31 Aug 2026; ${CORRECT}`,
       `${text("account.not_known")}; 31 Aug 2026`,
     ],
   ]);
@@ -341,12 +342,12 @@ test("an account that follows its statements shows the statement, and its operat
     [
       "GEL",
       "78,000.00",
-      `${text("known.statement", { day: CHOSEN })}; statement`,
+      `${text("known.statement", { day: CHOSEN })}; statement; ${CORRECT}`,
     ],
     [
       "RUB",
       "78,000.00",
-      `${text("known.older_statement", { day: EARLIER })}; Letter of the fund; Autumn`,
+      `${text("known.older_statement", { day: EARLIER })}; Letter of the fund; Autumn; ${CORRECT}`,
     ],
     ["USD", text("account.not_known"), text("known.not_yet")],
   ]);

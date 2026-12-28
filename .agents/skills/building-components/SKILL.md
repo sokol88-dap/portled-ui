@@ -11,6 +11,8 @@ Look into `app/components/` first, and at all of it with `npm run specimen` ([th
 
 ## Elements
 
+- One of a few is `<Choice>` in a form that is read with `FormData`, and `<RadioField>` in a `Form` of `app/forms/`, or where each needs words of its own.
+- A `<textarea>` is `<TextAreaField>`, which brings all of itself into view after Tab. The browser shows only the line with the cursor, and the rest can stay behind the bar at the bottom of a phone.
 - Take the native element: `<button>` for what acts, a link for what leads somewhere, `<select>`, `<input type="date">`, `<dialog>` with `showModal()`, `<details>`. Never a `<div>` with `onClick`, and no ARIA role that an element already has.
 - If HTML has no element for it, stop: a widget from a library needs an ADR.
 - Tables are `<table>` with `<th scope>` and a caption. `<Table>` takes `rows`, or `groups` of rows with a name and totals of their own. An empty cell is `null`, and has no line on a phone. At 360 px a table becomes a list by CSS, or loses columns that the row's own page shows. Never sideways scrolling.

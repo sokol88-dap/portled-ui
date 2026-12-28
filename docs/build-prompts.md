@@ -562,6 +562,39 @@ Focus:
 - The test may only do what the screen says. If it needs to know more, the screen is wrong.
 ```
 
+#### 3.2.2 Balances: findings left open by review
+
+```text
+Implement step 3.2.2 (Balances: findings left open by review) from docs/development-plan.md.
+
+Read: docs/architecture.md#forms and #a-page-with-several-requests, docs/testing.md#portled-api, and portled-api's docs/accounting.md#recording-snapshots.
+
+Skills: building-forms, with its part on changes without a key, writing-tests, building-components for the words of an unknown value.
+
+Focus:
+The last review of step 3.2 confirmed these three findings and left them open. File names and line numbers are as step 3.2 left them.
+
+1. Critical: formatting an amount can record a balance twice (app/forms/rows.tsx:328, app/forms/row-values.ts:171).
+   - Fault: after a lost response, saysStill compares raw strings.
+   - Repro: the ledger confirms a statement of 700 GEL. Change the field to "7 00". "Save again anyway" goes away, and Enter sends a second POST with an identical body. "700.00" can be sent again too.
+   - It breaks the rule of building-forms for changes without a key.
+   - Expected fix: when checking marked rows, compare valid amounts by decimal value, and keep the present comparison for the other fields. An amount can be below zero where the form takes signed amounts.
+   - Tests: a browser regression test for edits that change the formatting alone. It counts the POSTs.
+   - Context: saysStill is shared with /rates/update, and Form compares raw strings with areSame (app/forms/form.tsx:353). Check both.
+
+2. Important: the success test of a starting point uses an impossible state of the ledger (tests/browser/balances.spec.ts:239).
+   - Fault: the default fixture (line 179) already has an active GEL opening.
+   - Repro: the test submits another GEL opening without adopt_as_opening or supersedes_id and expects success. The API answers 409 opening_exists.
+   - Expected fix: start this test without the GEL opening, so that it exercises a genuine first starting point.
+   - Tests: this test, on the corrected fixture. Don't weaken what it asserts.
+
+3. Minor: an unknown purpose is described as a statement (app/forms/balance-fields.tsx, BalanceSentence).
+   - Fault: SnapshotPurpose accepts future values, but every value other than "opening" gets the sentence of a statement.
+   - Repro: a recorded balance with a purpose that Portled doesn't know says "by a statement".
+   - Expected fix: a neutral fallback for an unknown purpose, as building-components requires.
+   - Tests: a balance with an unknown purpose. The stand-in checks an answer against the contract, so send this one with `sends`.
+```
+
 #### 3.3 Adding an operation: money in and money out
 
 ```text

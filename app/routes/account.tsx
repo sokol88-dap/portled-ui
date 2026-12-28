@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { href, useLocation } from "react-router";
+import { href, Link, useLocation } from "react-router";
 
 import { isId, notFound, pageFailure } from "../.server/api/page-failure";
 import { currencies } from "../.server/api/reference";
@@ -115,12 +115,47 @@ function About(account: AccountPage) {
   );
 }
 
+/** The way to a form that leads back to this page. */
+function useEntry(): (path: string) => string {
+  const here = useLocation();
+  return (path) => viewPath(entryPath(path, here), searchOf(here));
+}
+
+function CorrectBalance({
+  accountId,
+  balanceId,
+}: {
+  accountId: string;
+  balanceId: string;
+}) {
+  const to = useEntry();
+  return (
+    <p>
+      <Link
+        to={to(
+          href("/accounts/:accountId/balances/:balanceId/correct", {
+            accountId,
+            balanceId,
+          }),
+        )}
+        className={styles.held}
+      >
+        {text("balance.correct")}
+      </Link>
+    </p>
+  );
+}
+
 /** The ways to the forms that change the account. A closed one can still be changed. */
 function Changes({ id: accountId, closedOn }: AccountPage) {
-  const here = useLocation();
-  const to = (path: string) => viewPath(entryPath(path, here), searchOf(here));
+  const to = useEntry();
   return (
     <div className={styles.changes}>
+      <LinkButton
+        to={to(href("/accounts/:accountId/balances/new", { accountId }))}
+      >
+        {text("balance.add")}
+      </LinkButton>
       <LinkButton to={to(href("/accounts/:accountId/edit", { accountId }))}>
         {text("account.edit")}
       </LinkButton>
@@ -298,7 +333,13 @@ function Holdings({
             <div key="source" className={styles.cell}>
               <Known {...holding} day={day} />
               {holding.observation && (
-                <DocumentText>{holding.observation.source}</DocumentText>
+                <>
+                  <DocumentText>{holding.observation.source}</DocumentText>
+                  <CorrectBalance
+                    accountId={accountId}
+                    balanceId={holding.observation.id}
+                  />
+                </>
               )}
             </div>,
           ],
@@ -375,7 +416,8 @@ function Known({
 
 /**
  * The ledger on the day that is shown, the latest statement, and the difference, which the ledger found on the day of
- * the statement. Where that is another day, each cell names its own.
+ * the statement. Where that is another day, each cell names its own. A statement that differs is corrected from the
+ * sentence about its difference, and any other from its cell.
  */
 function comparedCells(
   holding: Holding,
@@ -398,6 +440,9 @@ function comparedCells(
           <Amount amount={statement.stated} minorUnits={unit.minorUnits} />
         </p>
         <OnDay day={statement.observedOn} />
+        {!differs(statement) && (
+          <CorrectBalance accountId={accountId} balanceId={statement.id} />
+        )}
       </div>
     ),
     statement && (
@@ -407,6 +452,11 @@ function comparedCells(
       </div>
     ),
   ];
+}
+
+/** Whether the ledger found a difference. It may also know of none. */
+function differs({ difference }: NonNullable<Holding["statement"]>): boolean {
+  return difference !== null && !isZero(difference);
 }
 
 function OnDay({ day }: { day: Day }) {
@@ -433,12 +483,12 @@ function Difference({
 }
 
 /** Which way each difference goes, and what it can come from. The ledger says how much, and its sign says which way. */
-function Differences({ holdings }: AccountPage) {
+function Differences({ id: accountId, holdings }: AccountPage) {
   const sentences = holdings.flatMap((holding) => {
     const { id, unit, statement } = holding;
     if (statement === null || statement.difference === null) return [];
+    if (!differs(statement)) return [];
     const { difference, observedOn } = statement;
-    if (isZero(difference)) return [];
     return [
       <li key={id}>
         <Text
@@ -453,6 +503,7 @@ function Differences({ holdings }: AccountPage) {
             ),
           }}
         />
+        <CorrectBalance accountId={accountId} balanceId={statement.id} />
       </li>,
     ];
   });
@@ -468,7 +519,7 @@ function Differences({ holdings }: AccountPage) {
 /** Where the links from one page of the operations to another lead to. */
 const LIST = "operations";
 
-function Operations({ entries, older, isNewest }: AccountPage) {
+function Operations({ id: accountId, entries, older, isNewest }: AccountPage) {
   return (
     // It takes the focus only from a link to another page.
     <section
@@ -486,7 +537,9 @@ function Operations({ entries, older, isNewest }: AccountPage) {
           <OperationList label={text("operations.title")}>
             {entries.map((entry) =>
               entry.kind === "opening" ? (
-                <OpeningRow key={entry.id} {...entry} />
+                <OpeningRow key={entry.id} {...entry}>
+                  <CorrectBalance accountId={accountId} balanceId={entry.id} />
+                </OpeningRow>
               ) : (
                 <OperationRow key={entry.id} {...entry} />
               ),

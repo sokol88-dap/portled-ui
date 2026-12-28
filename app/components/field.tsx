@@ -13,10 +13,11 @@ export interface FieldProps {
 }
 
 /** What a native control takes from the caller. The rest comes from its field. */
-export type ControlProps<Element extends "input" | "select"> = Omit<
-  ComponentProps<Element>,
-  "id" | "className" | "style" | "aria-describedby" | "aria-invalid"
->;
+export type ControlProps<Element extends "input" | "select" | "textarea"> =
+  Omit<
+    ComponentProps<Element>,
+    "id" | "className" | "style" | "aria-describedby" | "aria-invalid"
+  >;
 
 /** What ties a control to its label, its hint and its refusal. */
 interface Ties {

@@ -1,0 +1,5 @@
+/* It grows downwards alone, so that the page never scrolls sideways. */
+.area {
+  composes: control from "./field.module.css";
+  resize: vertical;
+}
