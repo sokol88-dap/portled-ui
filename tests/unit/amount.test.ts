@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   asDecimal,
+  asTyped,
   type Decimal,
   format,
   isNegative,
@@ -161,6 +162,42 @@ describe("parseTyped", () => {
   ])("refuses %j as %s", (typed, reason) => {
     expect(parseTyped(typed)).toEqual({ ok: false, reason });
   });
+});
+
+describe("an amount that may be below zero, as a balance", () => {
+  test.each([
+    ["-5", "-5"],
+    // The true minus sign, as `format` writes it.
+    ["−1,300.50", "-1300.50"],
+    ["5", "5"],
+  ])("takes %j as %j", (typed, amount) => {
+    expect(parseTyped(typed, true)).toEqual({ ok: true, amount });
+  });
+
+  test.each([
+    ["+5", "sign"],
+    ["--5", "sign"],
+    ["-", "empty"],
+    ["-1,300", "comma_without_point"],
+  ])("refuses %j as %s", (typed, reason) => {
+    expect(parseTyped(typed, true)).toEqual({ ok: false, reason });
+  });
+});
+
+describe("asTyped", () => {
+  test.each([
+    ["5.500000000000000000", 2, "5.50"],
+    ["-1300.000000000000000001", 2, "-1300.000000000000000001"],
+    ["1000000", 0, "1000000"],
+    ["0.000000000000000000", 2, "0.00"],
+    ["2", undefined, "2"],
+  ])(
+    "writes %j with %s minor units as a person types it, %j",
+    (recorded, minorUnits, typed) => {
+      expect(asTyped(sent(recorded), minorUnits)).toBe(typed);
+      expect(parseTyped(typed, true)).toEqual({ ok: true, amount: typed });
+    },
+  );
 });
 
 describe("asDecimal", () => {

@@ -66,8 +66,12 @@ export function sentFor(
   row: Row,
   common: readonly string[],
 ): Values {
+  // Only what the row has a field for. The browser's storage can hold any other name, also a common one, which would
+  // then be sent in the place of what the screen shows.
   const typed = Object.fromEntries(
-    Object.entries(typedIn(values, row)).filter(isFilled),
+    Object.entries(typedIn(values, row)).filter(
+      (entry) => row.fields.includes(entry[0]) && isFilled(entry),
+    ),
   );
   return {
     ...Object.fromEntries(common.map((name) => [name, valueOf(values, name)])),
@@ -81,6 +85,22 @@ export function sentFor(
   };
 }
 
+/** What each row that something stands in says, by the row's own names, whether or not a list has that row. */
+export function typedRows(values: Values): Values[] {
+  const rows = Map.groupBy(
+    Object.entries(values).filter(([name]) => name.includes("/")),
+    ([name]) => name.slice(0, name.indexOf("/")),
+  );
+  return [...rows.values()].map((entries) =>
+    Object.fromEntries(
+      entries.map(([name, value]) => [
+        name.slice(name.indexOf("/") + 1),
+        value,
+      ]),
+    ),
+  );
+}
+
 /** A row without any of its amounts isn't sent. A choice or a source alone says nothing to record. */
 export function isEmptyRow(typed: Values, amounts: readonly string[]): boolean {
   return amounts.every((name) => valueOf(typed, name).trim() === "");
@@ -92,7 +112,7 @@ export function isEmptyRow(typed: Values, amounts: readonly string[]): boolean {
  */
 export function rowsShown<R extends Row>(
   rows: readonly R[],
-  versions: readonly Version[],
+  versions: readonly Pick<Version, "values">[],
   rowOf: (sent: Values) => R | null,
 ): R[] {
   const shown = new Map(rows.map((row) => [row.key, row]));

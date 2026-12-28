@@ -159,6 +159,8 @@ export function isAmong(name: string, paths: readonly string[]): boolean {
 export function toBody<Body>(
   values: Values,
   amounts: readonly AmountPath<Body>[],
+  /** Whether an amount of this request may be below zero. */
+  signed = false,
 ): Body {
   const root: Branch = new Map();
   for (const [name, value] of Object.entries(values)) {
@@ -167,7 +169,7 @@ export function toBody<Body>(
     const last = parts.pop() ?? "";
     const branch = branchAt(root, parts);
     if (branch.has(last)) throw new Error(`${name} is a value and has others`);
-    const typed = isAmong(name, amounts) ? parseTyped(value) : null;
+    const typed = isAmong(name, amounts) ? parseTyped(value, signed) : null;
     branch.set(last, typed?.ok ? typed.amount : value);
   }
   // The names are the contract's. The API checks what a person made of them.

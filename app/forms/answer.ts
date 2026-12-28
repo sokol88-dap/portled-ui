@@ -3,6 +3,9 @@
 
 import { data } from "react-router";
 
+import type { Decimal } from "../amounts/amount";
+import type { Unit } from "../components/names";
+import type { ShortfallShown } from "../components/shortfall";
 import type { BusinessDate } from "../dates/business-date";
 
 /**
@@ -30,6 +33,24 @@ export interface Refused {
   fields: Readonly<Record<string, readonly string[]>>;
   /** What no field on the screen has. */
   others: readonly { path: string; reason: string }[];
+  details?: RefusalDetails;
+}
+
+/** What a reason says beside its words, as far as the screen shows it. */
+export interface RefusalDetails {
+  shortfall?: ShortfallShown;
+  /** The operations that the change would break. */
+  operations?: readonly { id: string; type: string; on: BusinessDate }[];
+  /** The starting point that is there already. */
+  opening?: {
+    accountId: string;
+    balanceId: string;
+    quantity: Decimal;
+    unit: Unit;
+    on: BusinessDate;
+  };
+  /** The balance that has replaced the one that the correction was of. */
+  newer?: { accountId: string; balanceId: string };
 }
 
 /** What an `ApiRefused` has. */
@@ -45,6 +66,7 @@ export function refused(
   id: string,
   { status, reason, fields, retryAfter }: Refusal,
   fieldNames: readonly string[],
+  details?: RefusalDetails,
 ) {
   const isOnScreen = ({ path }: { path: string }) => fieldNames.includes(path);
   const byField = Map.groupBy(fields.filter(isOnScreen), ({ path }) => path);
@@ -59,6 +81,7 @@ export function refused(
         [...byField].map(([path, all]) => [path, all.map((it) => it.reason)]),
       ),
       others: fields.filter((it) => !isOnScreen(it)),
+      ...(details && { details }),
     },
     { status },
   );

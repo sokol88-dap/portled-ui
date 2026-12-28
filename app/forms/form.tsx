@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 import {
+  href,
   useFetcher,
   useLocation,
   useNavigate,
@@ -20,13 +21,16 @@ import {
 } from "react-router";
 
 import { parseTyped } from "../amounts/amount";
+import { BusinessDate as ShownDay } from "../components/business-date";
 import { Button, LinkButton } from "../components/button";
 import { TimeOfError } from "../components/error-page";
 import { useHydrated } from "../components/hydrated";
 import { Message } from "../components/message";
+import { Shortfall } from "../components/shortfall";
 import type { BusinessDate } from "../dates/business-date";
-import { reasonText } from "../text/codes";
-import { text } from "../text/text";
+import { reasonText, wordFor } from "../text/codes";
+import { Text, text } from "../text/text";
+import { ViewLink } from "../view/view-link";
 import type { FormAnswer, Refused } from "./answer";
 import { type Draft, formAddress, useDraft } from "./drafts";
 import styles from "./form.module.css";
@@ -52,6 +56,8 @@ export interface FormProps<Current> {
   required: readonly string[] | ((lookedUp?: Values) => readonly string[]);
   /** The paths that are amounts, with a `*` for a place in a list. */
   amounts: readonly string[];
+  /** Whether such an amount may be below zero, as a balance can. */
+  signedAmounts?: boolean;
   /** Where Discard, and "it is there already", lead. */
   back: string;
   /** What a path without a field is called at the top. */
@@ -64,22 +70,35 @@ export interface FormProps<Current> {
   ) => { there: readonly string[]; content: ReactNode };
   /** For a form that changes something: what a look-up has found, by the names of the fields. */
   fieldsNow?: (current: Current) => Values;
-  /** `required` is what has to be filled in now, for words that depend on it. */
-  children: (fields: Fields, required: readonly string[]) => ReactNode;
+  /**
+   * What stands there instead of the button that saves, if what the address names takes no change any more. A version that
+   * was sent before is still looked up.
+   */
+  closed?: ReactNode;
+  /** `required` is what has to be filled in now, and `refused` what the ledger said no to, for words that depend on it. */
+  children: (
+    fields: Fields,
+    required: readonly string[],
+    refused: Refused | null,
+  ) => ReactNode;
 }
 
 export interface Fields {
   values: Values;
   /** Replaces all values at once. Does nothing while the form is locked. */
   change: (next: Values) => void;
-  /** For `<TextField>`, `<AmountField>`, `<DateField>` and `<SelectField>`. */
+  /** For `<TextField>`, `<TextAreaField>`, `<AmountField>`, `<DateField>` and `<SelectField>`. */
   field: (name: string) => FieldBinding;
 }
 
 interface FieldBinding {
   name: string;
   value: string;
-  onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void;
+  onChange: (
+    event: ChangeEvent<
+      HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+    >,
+  ) => void;
   refusal: ReactNode;
   readOnly: boolean;
 }
@@ -110,7 +129,7 @@ export function Form<Current>(props: FormProps<Current>) {
     <form className={styles.form}>
       <fieldset disabled className={styles.fields}>
         <Bound values={initial} change={nothing} refusalOf={nothing} readOnly>
-          {(fields) => children(fields, needed)}
+          {(fields) => children(fields, needed, null)}
         </Bound>
       </fieldset>
       <div className={styles.actions}>
@@ -266,11 +285,13 @@ function OpenedForm<Current>({
   initial,
   required,
   amounts,
+  signedAmounts,
   back,
   labels,
   submitLabel,
   showCurrent,
   fieldsNow,
+  closed = null,
   onDiscard,
   children,
 }: FormProps<Current> & { address: string; onDiscard: () => void }) {
@@ -317,6 +338,7 @@ function OpenedForm<Current>({
   const isSaving = isUnderWay && sent.values !== null;
   const isOver = answer?.state === "saved" || answer?.state === "other_person";
   const isLocked = isUnderWay || !isSettled;
+  const isClosed = closed !== null && closed !== false;
   /** Nothing may be sent before a look-up has succeeded. */
   const isStuck = !isSettled && !isSaving;
   const current =
@@ -373,12 +395,13 @@ function OpenedForm<Current>({
   }, [stopped]);
 
   const change = (next: Values) => {
-    if (sendingRef.current === null && !isLocked) draft.change(next);
+    if (sendingRef.current === null && !isLocked && !isClosed)
+      draft.change(next);
   };
   /** All of it is one event, so that no second one finds a gap. */
   const save = () => {
-    if (sendingRef.current !== null || isLocked || isOver) return;
-    const problems = problemsIn(values, needed, amounts);
+    if (sendingRef.current !== null || isLocked || isOver || isClosed) return;
+    const problems = problemsIn(values, needed, amounts, signedAmounts);
     if (Object.keys(problems).length > 0) {
       setStopped({ values, problems, reason: null });
       return;
@@ -459,6 +482,7 @@ function OpenedForm<Current>({
         </div>
       ) : (
         <>
+          {isClosed && <div className={styles.current}>{closed}</div>}
           {current !== null && (
             <section className={styles.current} aria-labelledby={currentId}>
               <h2 id={currentId}>{text("form.current")}</h2>
@@ -470,9 +494,15 @@ function OpenedForm<Current>({
               values={values}
               change={change}
               refusalOf={refusalOf}
-              readOnly={isLocked}
+              readOnly={isLocked || isClosed}
             >
-              {(fields) => children(fields, needed)}
+              {(fields) =>
+                children(
+                  fields,
+                  needed,
+                  answer?.state === "refused" ? answer : null,
+                )
+              }
             </Bound>
           </div>
           <div className={styles.actions}>
@@ -482,7 +512,7 @@ function OpenedForm<Current>({
               </Button>
             )}
             {/* Neither is disabled while it saves, or it would lose the focus. */}
-            {isThere ? (
+            {isClosed ? null : isThere ? (
               // No submit button, and an element of its own, so that neither Enter nor a click on Save gets here.
               <Button key="again" onClick={save} disabled={isStuck}>
                 {text("form.save_again")}
@@ -533,6 +563,7 @@ export function problemsIn(
   values: Values,
   required: readonly string[],
   amounts: readonly string[],
+  signed = false,
 ): Record<string, string> {
   const problems: Record<string, string> = {};
   // A path with a `*` names no field by itself: a list without rows lacks nothing.
@@ -541,7 +572,7 @@ export function problemsIn(
     const value = valueOf(values, name);
     const isEmpty = value.trim() === "";
     if (isEmpty && !isAmong(name, required)) continue;
-    const typed = isAmong(name, amounts) ? parseTyped(value) : null;
+    const typed = isAmong(name, amounts) ? parseTyped(value, signed) : null;
     if (typed?.ok === false) problems[name] = text(TYPED[typed.reason]);
     else if (isEmpty) problems[name] = reasonText("missing");
   }
@@ -579,14 +610,49 @@ export function Refusal({
   reason,
   retryAfter,
   others,
+  details,
   labels,
 }: Pick<Refused, "reason" | "retryAfter" | "others"> & {
+  details?: Refused["details"] | undefined;
   labels: Readonly<Record<string, string>>;
 }) {
   const sentence = reasonText(reason ?? "");
+  const { shortfall, operations, newer } = details ?? {};
   return (
     <>
       <p>{sentence}</p>
+      {shortfall && <Shortfall {...shortfall} />}
+      {operations && (
+        <>
+          <p>{text("refusal.operations")}</p>
+          <ul className={styles.others}>
+            {operations.map(({ id, type, on }) => (
+              <li key={id}>
+                <ViewLink
+                  to={href("/operations/:operationId", { operationId: id })}
+                >
+                  <Text
+                    id="refusal.operation"
+                    values={{
+                      type: wordFor("OperationType", type),
+                      day: <ShownDay date={on} />,
+                    }}
+                  />
+                </ViewLink>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {newer && (
+        <p>
+          <ViewLink
+            to={href("/accounts/:accountId/balances/:balanceId/correct", newer)}
+          >
+            {text("balance.correct_current")}
+          </ViewLink>
+        </p>
+      )}
       {others.length > 0 && (
         <ul className={styles.others}>
           {others.map(({ path, reason }, index) => (

@@ -1,0 +1,27 @@
+.adder,
+.versions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.adder {
+  max-width: 32rem;
+}
+
+.versions {
+  margin-top: var(--space-4);
+  /* A name can be one long word. */
+  overflow-wrap: anywhere;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list > li {
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--line);
+}

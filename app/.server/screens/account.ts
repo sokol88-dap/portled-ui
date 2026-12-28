@@ -65,8 +65,9 @@ interface Holding {
   quantity: SummaryHolding["quantity"];
   history: SummaryHolding["history_status"];
   /** The statement that the quantity was taken from. */
-  observation: { on: Day; source: string } | null;
-  statement: Statement | null;
+  observation: { id: string; on: Day; source: string } | null;
+  /** With its ID, by which it is corrected. */
+  statement: (Statement & { id: string }) | null;
 }
 
 type Entry =
@@ -178,10 +179,11 @@ export async function accountPage(
         quantity: one.quantity,
         history: one.history_status,
         observation: one.observation && {
+          id: one.observation.id,
           on: one.observation.observed_on,
           source: one.observation.source,
         },
-        statement: statementOf(one),
+        statement: withId(statementOf(one), one.statement?.id),
       }))
       .sort(byUnit),
     entries: amongOperations(
@@ -237,6 +239,14 @@ function termsOf(
       }),
     ),
   };
+}
+
+/** `null` without a statement, which then has no ID either. */
+function withId(
+  statement: Statement | null,
+  id: string | undefined,
+): (Statement & { id: string }) | null {
+  return statement === null || id === undefined ? null : { ...statement, id };
 }
 
 function byUnit(one: { unit: Unit }, other: { unit: Unit }): number {

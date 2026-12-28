@@ -12,6 +12,11 @@ export default [
     route("accounts/:accountId", "routes/account.tsx"),
     route("accounts/:accountId/edit", "routes/account.edit.tsx"),
     route("accounts/:accountId/close", "routes/account.close.tsx"),
+    route("accounts/:accountId/balances/new", "routes/balance.new.tsx"),
+    route(
+      "accounts/:accountId/balances/:balanceId/correct",
+      "routes/balance.correct.tsx",
+    ),
     route("operations", "routes/operations.tsx"),
     route("operations/:operationId", "routes/operation.tsx"),
     route("rates", "routes/rates.tsx"),

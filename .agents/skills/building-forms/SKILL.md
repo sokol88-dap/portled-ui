@@ -16,14 +16,16 @@ Look at `app/routes/rates.new.tsx`, the first form, before you write another one
 | `Form` in `app/forms/form.tsx` | Everything that is the same for each form: the draft, the marks, one submission at a time, the look-up, the summary, the focus. A route gives it the fields, `required`, `amounts`, `labels`, `back`, and `showCurrent`, which puts what the ledger holds now into words. |
 | `readSubmission`, `toBody` | The action's side: who sent what, and the request made of the names |
 | `sendChange`, `readNow`, `lookedUp`, `wayBack` in `app/routes/send.server.ts` | What an action does with all that: the answer for each way in which a change can end, the reading of what may have been saved, the answer to a look-up, and where the form leads. Don't write the `catch` again. |
-| `refused`, `otherPerson`, `unreachable`, `unknown` in `app/forms/answer.ts` | The answers with their status. `saved` is returned as it is. |
+| `refused`, `otherPerson`, `unreachable`, `unknown` in `app/forms/answer.ts` | The answers with their status. `saved` is returned as it is. `refused` takes what the reason says more, `RefusalDetails`, which `sendChange` asks its `details` for. |
 | `Rows` in `app/forms/rows.tsx` | A [page with several requests](#a-page-with-several-requests) |
 
 - **A save leads to another address than the form's own.** At the same one `Form` stays as it is, done for good and without its fields. `wayBack` sees to it.
 - **One `Form` for each address**, because the draft belongs to the person and the address. Two of them on one page overwrite each other's text and marks. A [page with several requests](#a-page-with-several-requests) uses `Rows`.
 - The fields are controlled: spread `field(name)` into `<TextField>`, `<AmountField>`, `<DateField>` or `<SelectField>`. Change several at once with one `change(next)`, and never with two. It does nothing while the form is locked, during a save and until every mark is settled, so don't keep a value in a state of your own.
 - The first rendering has `initial` in disabled fields. So `initial` holds nothing that only the browser knows.
-- **What the change is about comes from the address, and never from the values.** They come from the browser's storage and can name another record. Take from them only the names that the form has.
+- **What the change is about comes from the address, and never from the values.** They come from the browser's storage and can name another record. Take from them only the names that the form has, as `balanceRequest` of `app/forms/balance-values.ts` does.
+- **An address that takes no change any more** gives `Form` a `closed` with the way on, as `app/routes/balance.correct.tsx` does for a balance that was replaced. Never redirect from it: a mark of the form would be left behind, and the version it stands for may be what replaced it.
+- **A form that would show recorded amounts in its fields** isn't rendered while amounts are hidden. It asks to show them.
 
 ## A form that changes something
 
@@ -38,6 +40,10 @@ Look at `app/routes/institution.tsx` before you write another one.
 - `saved` has `on: null` if what was changed is of no day.
 - A yes or a no is a `<CheckboxField>` with `checked`, and `change` with `"true"` or `"false"`. `field(name)` gives it its `refusal` and `readOnly`.
 
+## A form that replaces a record
+
+A correction of a balance is a whole new record, so it sends every field and not what was changed. Fill every field of the request from the record, also one that is folded away, or it is lost without a word. A look-up takes what the record replaced into account: the same values that replaced nothing are another record. It compares every field that was sent, `null` being a value of its own, because another replacement of the same record may have the same totals. The history and the comparison after a lost answer show every field that the record states, the reason too, or two records look alike. The comparison shows them for each version that was sent as well, because two lost answers can be about the same totals. A word about what a choice does, such as "it changes nothing", holds for what is replaced too.
+
 ## A page with several requests
 
 Look at `app/routes/rates.update.tsx` before you write another one, and read [what `Rows` does](../../../docs/architecture.md#a-page-with-several-requests). It knows nothing of what a row is about. The route gives it the rows, each with its `key`, `about`, `fields` and `required`, and:
@@ -45,7 +51,8 @@ Look at `app/routes/rates.update.tsx` before you write another one, and read [wh
 - **`rowOf`**, which makes the row of a version again. It has to work for a row that the loader no longer lists, and return `null` for values that name nothing, because storage can hold anything. One thing has one `key`: an asset's price is one row, with or without a currency.
 - **`amounts`**, without which a row counts as empty and isn't sent.
 - **`about`**, the request's names for what the row is about. **The action checks them** against what the person has before it sends anything, and throws `notFound(id)` for anything else. Here alone the values say what a change is about.
-- A field of a row may have a common name, such as `source`: filled in, it replaces the common one for that row.
+- **`adding`**, if a person can add rows. It gets `add` and the rows that are shown, so that nothing is offered twice. Then `rowOf` also makes the rows that only the draft knows of. `children` gets what the ledger last refused for its row, for what a reason offers, such as `OpeningThere`.
+- A field of a row may have a common name, such as `source`: filled in, it replaces the common one for that row. Only the names in its `fields` are taken from what is stored for a row, so that a draft can't replace what stands in a common field.
 
 The action is that of a form: `readSubmission`, the same answers, and for a look-up (`values: null`) it only reads.
 
@@ -54,10 +61,12 @@ The action is that of a form: `readSubmission`, the same answers, and for a look
 - **A field's `name` is the path of the API's field**: `quantity`, `debit.amount`, `fees.0.booked_on`. The refusal's `fields[].path` then finds it, and `toBody` builds the request from the names.
 - What only the form needs starts with `_`, such as `_turned`. `toBody` leaves it out. `_id`, `_person`, `_marked` and `_look` are `Form`'s own, and only `app/forms/submission.ts` knows them.
 - An empty optional field is left out of the request. The API refuses `""`. In an upload nobody can take it out later, so the browser doesn't send it.
+- **An amount that can be below zero**, such as a balance, needs `signedAmounts` on `Form` or `Rows` and the third argument of `toBody`. Without them a minus sign is refused.
 - `toBody<QuoteRequest>(values, ["price"])` takes the paths of the amounts, with a `*` for a place in a list. The compiler knows them from the request. A row of a list is never dropped, also an empty one, or the paths of a refusal would name another row.
 - `toBody` gives strings. A boolean of the request is made in the route or beside the fields, as in `app/forms/account-values.ts`.
+- **Text that is filled with what the ledger has**, and can have several lines there, is `<TextAreaField>`. An `<input>` drops the line breaks, and a save after an edit loses them.
 - A list that the person fills, such as the currencies of an account, has a field for each row, named by its place, and buttons to add and to remove one (`app/forms/account-fields.tsx`). `required` takes `currencies.*`, so that an empty row is said to be missing and isn't sent. The button that removes a row ignores a `detail` above 1, because the next row moves up under the pointer.
-- **What isn't on the screen isn't sent.** A field that shows for one choice alone, such as the country of a wallet, is left out of the request and of `fieldNames` for any other.
+- **What isn't on the screen isn't sent.** A field that shows for one choice alone, such as the country of a wallet, is left out of the request and of `fieldNames` for any other. And what isn't sent isn't shown as chosen: the field goes with the choice that it depends on.
 - An amount is `<AmountField>`: `type="text"` with `inputMode="decimal"`, never `type="number"`, which rounds, takes `1e5` and changes with the mouse wheel. A date is `<DateField>`, without a maximum.
 - Check in the browser only what spares a round trip: required, a form of amount that can't be read. The API's rules stay with the API. Don't copy one, such as "received before sent".
 
@@ -66,7 +75,7 @@ The action is that of a form: `readSubmission`, the same answers, and for a look
 - Return `refused(error, fieldNames)`, with the API's status. It puts each reason beside its field, and what has no field on the screen at the top. **Nothing may be dropped.** Test a path that the form doesn't have.
 - Beside the field means: the text is in the field's `aria-describedby`, the field has `aria-invalid`, which the fields of `app/components/` do with what they get as `refusal`, and the focus moves to the first refused field, or to the summary.
 - **A `403` and a `404` are pages**, also for an action: `throw pageFailure(error, id)`, with the ID of the version, so that the error page clears its mark.
-- Say the details in words and with components: the shortfall as `<Amount>`, the day as `<BusinessDate>`.
+- Say the details in words and with components: the shortfall as `<Shortfall>`, the day as `<BusinessDate>`. The shared `Refusal` shows them, so a new kind of detail goes there and in `RefusalDetails`. The action returns what the screen shows, never the IDs that the API states and no screen needs.
 - `409 stale_revision` shows the newer state and keeps the text. Never repeat with the newer revision without asking.
 
 ## The key
