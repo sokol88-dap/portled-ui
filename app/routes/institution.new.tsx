@@ -44,7 +44,7 @@ export async function loader({ url, context }: Route.LoaderArgs) {
 export async function action({ request, url, context }: Route.ActionArgs) {
   const { api, person } = context.get(callerContext);
   const submission = readSubmission(await request.formData());
-  const { id, values, marked } = submission;
+  const { id, version, values, marked } = submission;
   if (submission.person !== person.id) return otherPerson(id);
   const lookUp = () =>
     readNow(async () => {
@@ -67,6 +67,7 @@ export async function action({ request, url, context }: Route.ActionArgs) {
   if (values === null) return lookedUp(id, await lookUp());
   return sendChange({
     id,
+    version,
     send: async () => {
       await createInstitution(
         api,

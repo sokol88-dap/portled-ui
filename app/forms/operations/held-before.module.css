@@ -1,0 +1,24 @@
+.held,
+.figures,
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  /* A name can be one long word. */
+  overflow-wrap: anywhere;
+}
+
+.held {
+  align-content: start;
+}
+
+/* The button is as wide as its words. */
+.held > button {
+  justify-self: start;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

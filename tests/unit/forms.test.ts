@@ -1,6 +1,6 @@
 // What app/forms/ does with values, without a browser: names to a request, a submission there and back, and an answer.
 
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { ApiRefused } from "../../app/.server/api/results";
 import type { Decimal } from "../../app/amounts/amount";
@@ -11,8 +11,9 @@ import {
   unknown,
   unreachable,
 } from "../../app/forms/answer";
-import { formAddress } from "../../app/forms/drafts";
+import { formAddress, Opening } from "../../app/forms/drafts";
 import { problemsIn } from "../../app/forms/form";
+import { isKey, newKey } from "../../app/forms/key";
 import { reasonText } from "../../app/text/codes";
 import {
   readSubmission,
@@ -310,15 +311,25 @@ test("the other answers have a status that keeps the loaders from running", () =
 describe("a submission", () => {
   const SAVE: Submission = {
     id: "v2",
+    version: "v2",
+    key: null,
     person: A,
     values: { price: "1,300.50", source: "Bank A, 31 Oct\n– №1", _turned: "" },
     marked: [VERSION, { id: "v2", values: { price: "1,300.50" } }],
   };
-  const LOOK: Submission = { ...SAVE, id: "look", values: null };
+  const LOOK: Submission = {
+    ...SAVE,
+    id: "look",
+    version: null,
+    values: null,
+  };
+  /** A marked version that is sent again, under the key of its form. */
+  const AGAIN: Submission = { ...SAVE, id: "s3", key: newKey() };
 
   test.each([
     ["a save", SAVE],
     ["a look-up", LOOK],
+    ["a version that is sent again, with its key,", AGAIN],
   ])("%s arrives as it was sent", (_, submission) => {
     expect(readSubmission(written(submission))).toEqual(submission);
   });
@@ -332,7 +343,16 @@ describe("a submission", () => {
   });
 
   test("a value can't pass for what the form says about itself", () => {
-    const sent = { ...SAVE, values: { price: "1", _person: B, _look: "yes" } };
+    const sent = {
+      ...SAVE,
+      values: {
+        price: "1",
+        _person: B,
+        _look: "yes",
+        _key: newKey(),
+        _version: "v1",
+      },
+    };
     expect(readSubmission(written(sent))).toEqual({
       ...SAVE,
       values: { price: "1" },
@@ -396,6 +416,24 @@ describe("a submission", () => {
       changed((it) => {
         it.set("_marked", "[]");
       }),
+    ],
+    [
+      "a save of a version without its mark",
+      changed((it) => {
+        it.set("_version", "v9");
+      }),
+    ],
+    [
+      "a save without a version",
+      changed((it) => {
+        it.delete("_version");
+      }),
+    ],
+    [
+      "a look-up of one version",
+      changed((it) => {
+        it.set("_version", "v1");
+      }, LOOK),
     ],
     [
       "a file",
@@ -601,5 +639,81 @@ describe("what keeps a form from being sent", () => {
     expect(problemsIn({ label: "x" }, ["label", "currencies.*"], [])).toEqual(
       {},
     );
+  });
+});
+
+test.each([
+  [newKey(), true],
+  ["0193A6D0-0000-7000-8000-000000000011", true],
+  ["0193a6d0-0000-7000-8000-00000000001", false],
+  [`${newKey()} `, false],
+  ["", false],
+  [null, false],
+  [1, false],
+])("%j is a key: %s", (found, expected) => {
+  expect(isKey(found)).toBe(expected);
+});
+
+describe("the draft of a form with a key", () => {
+  const AT = "portled-ui:draft:somebody:/operations/new/cash_in";
+  const storage = () => {
+    const held = new Map<string, string>();
+    return {
+      getItem: (key: string) => held.get(key) ?? null,
+      setItem: (key: string, value: string) => void held.set(key, value),
+      removeItem: (key: string) => void held.delete(key),
+    };
+  };
+  const browser = () => {
+    vi.stubGlobal("sessionStorage", storage());
+    vi.stubGlobal("localStorage", storage());
+  };
+  const stored = () =>
+    JSON.parse(sessionStorage.getItem(AT) ?? "null") as unknown;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test("has one from the start, writes it with each write, and restores it", () => {
+    browser();
+    const opened = new Opening(AT, true);
+    const { key } = opened.state();
+    expect(isKey(key)).toBe(true);
+    // Nothing is written before something is typed.
+    expect(stored()).toBeNull();
+    opened.change({ price: "1" });
+    expect(stored()).toMatchObject({ key, values: { price: "1" } });
+
+    const again = new Opening(AT, true);
+    expect(again.state()).toMatchObject({ key, restored: true });
+    // Another form, and the next one after a save, has another one.
+    again.clear();
+    expect(new Opening(AT, true).state().key).not.toBe(key);
+  });
+
+  test.each([
+    ["no key", {}],
+    ["a key that isn't one", { key: "1" }],
+  ])("is none that a form has written with %s", (_, more) => {
+    browser();
+    const other = new Opening(AT, false);
+    other.change({ price: "1" });
+    sessionStorage.setItem(
+      AT,
+      JSON.stringify({ ...(stored() as object), ...more }),
+    );
+
+    const opened = new Opening(AT, true);
+    expect(opened.state()).toMatchObject({ values: null, restored: false });
+    expect(stored()).toBeNull();
+  });
+
+  test("a form without one writes none", () => {
+    browser();
+    const opened = new Opening(AT, false);
+    opened.change({ price: "1" });
+    expect(opened.state().key).toBeNull();
+    expect(stored()).not.toHaveProperty("key");
   });
 });

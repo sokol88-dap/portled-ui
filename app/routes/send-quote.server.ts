@@ -20,6 +20,8 @@ export function sendQuote(
   }: {
     /** That of the submission. */
     id: string;
+    /** That of the marked version that is sent. */
+    version: string | null;
     /** Makes the request. What it asks the ledger for that may fail, and then nothing was sent. */
     body: () => QuoteRequest | Promise<QuoteRequest>;
     /** Where a save leads. */

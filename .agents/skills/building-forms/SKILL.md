@@ -13,7 +13,7 @@ Look at `app/routes/rates.new.tsx`, the first form, before you write another one
 
 | Part | Does |
 |---|---|
-| `Form` in `app/forms/form.tsx` | Everything that is the same for each form: the draft, the marks, one submission at a time, the look-up, the summary, the focus. A route gives it the fields, `required`, `amounts`, `labels`, `back`, and `showCurrent`, which puts what the ledger holds now into words. |
+| `Form` in `app/forms/form.tsx` | Everything that is the same for each form: the draft, the marks, one submission at a time, the look-up, the summary, the focus. A route gives it the fields, `required`, `amounts`, `labels`, `back`, and one of two: `showCurrent` without a key, which puts what the ledger holds now into words, or `keyed` with a key, which puts a version into words. |
 | `readSubmission`, `toBody` | The action's side: who sent what, and the request made of the names |
 | `sendChange`, `readNow`, `lookedUp`, `wayBack` in `app/routes/send.server.ts` | What an action does with all that: the answer for each way in which a change can end, the reading of what may have been saved, the answer to a look-up, and where the form leads. Don't write the `catch` again. |
 | `refused`, `otherPerson`, `unreachable`, `unknown` in `app/forms/answer.ts` | The answers with their status. `saved` is returned as it is. `refused` takes what the reason says more, `RefusalDetails`, which `sendChange` asks its `details` for. |
@@ -80,10 +80,18 @@ The action is that of a form: `readSubmission`, the same answers, and for a look
 
 ## The key
 
+Look at `app/routes/operation.new.tsx` with `app/routes/send-operation.server.ts` before you write another form with a key, and read [what `Form` does](../../../docs/architecture.md#a-form-with-a-key). `keyed` makes the key, finishes a marked save and shows what was saved before. An action answers `savedBefore` of `app/forms/answer.ts`.
+
 For operations, corrections, uploads and commits:
 
 - **One key for each opened form, until a success.** An upload has one for each chosen file, and a commit one for each opened review. Never a new one because the content changed or was refused. The API forgets the key of a refused change. A new key after a lost answer can record twice.
 - It is made in the browser with the draft, never in a loader.
+- **One route, draft and key for what a person can turn into each other**, such as the kinds of an operation. A kind is a value of the form: a file in `app/forms/operations/` and its line in `kinds.ts`.
+- **A submission has an ID for each attempt, and the version that it sends another**: `id` and `version` of `Submission`. A mark goes by the version, and an answer by the ID. Pass both to `sendChange`.
+- **A note of a save that stays above the next entry says which one it means**, such as "The entry before this one was saved" after "Save and add another". A bare "Saved" would stand over a refusal or an unknown outcome.
+- **While a mark of another version is left, say that its outcome isn't known**, beside whatever the last attempt was told, and never that nothing was saved.
+- **What was saved earlier and [says the same](../../../docs/architecture.md#what-says-the-same) as the fields is a save**, and not a saved version beside another text.
+- **An attempt that sends a marked version again says nothing about the attempt before** unless the ledger got as far as the key. So its mark stays after a `403`, a ledger that can't be reached and `identity_provider_unavailable`.
 - `idempotency_key_reused` means that an earlier version was saved, and names no record. The action sends the other marked versions again with the same key until the API repeats its answer. Then show what was saved beside what was typed. Never answer it with a new key.
 
 **Mark first, then send, in every form.** The version goes into the draft with a mark before the request leaves. Only a definite answer about that version clears the mark: refused, or nothing was sent. `saved` ends the draft. A redirect to sign in is no answer about it, so the mark stays. An answer that never came can't write anything, so a mark set afterwards misses every reload and every restart.
@@ -120,3 +128,4 @@ Without a key, for accounts, institutions, assets, balances, rates, settings and
 7. A reload while the save is under way, and a restart of the server then. With a key the newest version is sent again. Without one nothing is sent before the state was read.
    Without a key and with an amount: after the lost answer, write each amount another way, press Enter, and count that nothing more was sent.
 8. With a key: the answer lost, then the content changed. The API got the same key, then the earlier version, and the screen shows both.
+   A lost answer of a change that was recorded is `cutBody` of the stand-in, and `keeps` of `tests/support/operations.ts` keeps keys as the API does.

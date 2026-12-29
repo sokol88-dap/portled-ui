@@ -15,6 +15,8 @@ export function sendBalance<Current>(
   }: {
     /** That of the submission. */
     id: string;
+    /** That of the marked version that is sent. */
+    version: string | null;
     /** Makes the request. What it asks the ledger for that may fail, and then nothing was sent. */
     body: () => Promise<SnapshotRequest>;
     /** That of the request of the browser, for what is read. The change itself doesn't get it. */

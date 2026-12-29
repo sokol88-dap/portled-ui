@@ -16,7 +16,9 @@ import styles from "./saved-note.module.css";
 /**
  * Says on the page after a form that it was saved. The form puts the day of the entry into the state of the history
  * entry, or `null` for what is of no day, so the note is there again after a reload. The server never has that state, so
- * the first rendering is without it. `on` is the day that the page shows.
+ * the first rendering is without it. `on` is the day that the page shows. With `finished` it also says that a save that
+ * was interrupted has been finished, and that nothing was recorded twice. With `another` the page is a form for another
+ * entry, and the note names the one before, so that it says nothing about what becomes of the next.
  */
 export function SavedNote({ on }: { on: Day | null }) {
   const location = useLocation();
@@ -29,9 +31,14 @@ export function SavedNote({ on }: { on: Day | null }) {
         {saved !== null &&
           (isLater ? (
             <div className={styles.later}>
+              {saved.isFinished && <p>{text("form.finished")}</p>}
               <p>
                 <Text
-                  id="form.not_counted"
+                  id={
+                    saved.isAnother
+                      ? "form.not_counted_previous"
+                      : "form.not_counted"
+                  }
                   values={{
                     day: <BusinessDate date={day} />,
                     shown: <BusinessDate date={on} />,
@@ -55,20 +62,33 @@ export function SavedNote({ on }: { on: Day | null }) {
               </LinkButton>
             </div>
           ) : (
-            text("form.saved")
+            text(wordsOf(saved))
           ))}
       </Message>
     </div>
   );
 }
 
+function wordsOf({ isFinished, isAnother }: Saved) {
+  if (isFinished) return "form.finished";
+  return isAnother ? "form.saved_previous" : "form.saved";
+}
+
+interface Saved {
+  day: Day | null;
+  isFinished: boolean;
+  isAnother: boolean;
+}
+
 /** The history belongs to the browser, so its state can be anything. */
-function savedIn(state: unknown): { day: Day | null } | null {
+function savedIn(state: unknown): Saved | null {
   if (typeof state !== "object" || state === null || !("saved" in state))
     return null;
   const { saved } = state;
-  if (saved === null) return { day: null };
+  const isFinished = "finished" in state && state.finished === true;
+  const isAnother = "another" in state && state.another === true;
+  if (saved === null) return { day: null, isFinished, isAnother };
   return typeof saved === "string" && isCalendarDate(saved)
-    ? { day: saved }
+    ? { day: saved, isFinished, isAnother }
     : null;
 }

@@ -79,6 +79,10 @@ export const specimen = {
   "choice.institution": "Institution",
   "choice.kind": "Kind",
   "choice.currency": "Currency",
+  "choice.controlled": "Kind of grouping, as a form keeps it",
+  "choice.locked": "Grouping, while it is being saved",
+
+  "held.heading": "What was held the day before",
 
   "messages.heading": "Messages",
   "messages.note": "Bank A holds {amount} CAD, which has no rate yet.",

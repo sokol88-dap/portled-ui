@@ -56,12 +56,12 @@ export async function untilHydrated(page: Page): Promise<void> {
  * The screen as it is now, in both colour schemes and at both widths: axe, no sideways scrolling, every action reached
  * with Tab, and nothing on the console since the page was made. With a dialog open it checks the dialog's actions.
  *
- * The browser writes a line about each refused answer of an action. `refused` is the status that the test expects: as many
- * lines of it pass as this page's own action has answered with it.
+ * The browser writes a line about each refused answer of an action. `refused` is the status that the test expects, or
+ * several of them: as many lines of each pass as this page's own action has answered with it.
  */
 export async function checkScreen(
   page: Page,
-  { refused = 0 }: { refused?: number } = {},
+  { refused = [] }: { refused?: number | readonly number[] } = {},
 ): Promise<void> {
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 800 });
@@ -92,16 +92,27 @@ export async function checkScreen(
   const here = page.url();
   const action = `${new URL(here).pathname}.data`;
   const isOfAction = (url = here) => new URL(url).pathname === action;
-  let expected = said.answers.filter(
-    ({ status, url }) => status === refused && isOfAction(url),
-  ).length;
+  const expected = new Map(
+    [refused]
+      .flat()
+      .map((status) => [
+        status,
+        said.answers.filter(
+          (answer) => answer.status === status && isOfAction(answer.url),
+        ).length,
+      ]),
+  );
   const left = said.complaints.filter(({ text, url }) => {
     if (!text.startsWith("error: Failed to load resource")) return true;
     // The browser also names the status of an error page there, which is what such a page is for.
     if (url === here) return false;
-    if (!isOfAction(url) || !text.includes(`a status of ${refused} `))
-      return true;
-    return expected-- <= 0;
+    const status = [...expected.keys()].find((it) =>
+      text.includes(`a status of ${it} `),
+    );
+    if (status === undefined || !isOfAction(url)) return true;
+    const passing = expected.get(status) ?? 0;
+    expected.set(status, passing - 1);
+    return passing <= 0;
   });
   expect(
     left.map(({ text }) => text),

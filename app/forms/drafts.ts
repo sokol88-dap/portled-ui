@@ -6,6 +6,7 @@ import { isRouteErrorResponse } from "react-router";
 
 import { now } from "../dates/timestamp";
 import { queryOf } from "../view/view";
+import { isKey, newKey } from "./key";
 import {
   inFields,
   readValues,
@@ -135,6 +136,8 @@ export interface Draft {
   restored: boolean;
   /** Whether the browser's storage holds what is in the fields. */
   kept: boolean;
+  /** The Idempotency-Key of this opened form, or `null` for a form whose change takes none. */
+  key: string | null;
   /** The versions that were sent and that no definite answer has come for. */
   marked: readonly Version[];
   /** The versions that were saved, on a page with several requests. A form ends with its save, and has none. */
@@ -159,16 +162,18 @@ export interface Draft {
 /**
  * The draft of one opened form. The component that calls this may exist in the browser alone, and has the person and the
  * address in its `key`. `initial` stands in the fields until somebody types. `inFields` says what stands there then, and
- * `lookedUp` is what the last look-up has found in the fields of a change.
+ * `lookedUp` is what the last look-up has found in the fields of a change. `keyed` is whether the change takes an
+ * Idempotency-Key.
  */
 export function useDraft(
   person: string,
   address: string,
   initial: Values,
   lookedUp?: Values,
+  keyed = false,
 ): Draft {
   const [opening] = useState(
-    () => new Opening(`${DRAFT_PREFIX}${person}:${address}`),
+    () => new Opening(`${DRAFT_PREFIX}${person}:${address}`, keyed),
   );
   const { values, ...state } = useSyncExternalStore(
     opening.subscribe,
@@ -193,24 +198,29 @@ interface State {
   kept: boolean;
   marked: readonly Version[];
   saved: readonly Version[];
+  key: string | null;
 }
 
-class Opening {
-  readonly #key: string;
+/** One opening of a form, and what it writes. `useDraft` and its test make one. */
+export class Opening {
+  /** Where its record is in `sessionStorage`. */
+  readonly #at: string;
   readonly #endings = endings;
   #isCleared = false;
   #state: State;
   readonly #listeners = new Set<() => void>();
 
-  constructor(key: string) {
-    this.#key = key;
-    const found = counting(key);
+  constructor(at: string, keyed: boolean) {
+    this.#at = at;
+    const found = counting(at, keyed);
     // Without the time no draft would count, so it is there before one is written.
     const kept = succeeds(haveSignedOutAt) && succeeds(() => sessionStorage);
     this.#state = {
       values: found?.values ?? null,
       marked: found?.marked ?? [],
       saved: found?.saved ?? [],
+      // A new one only with a new draft: what was sent under it stays with it.
+      key: keyed ? (found?.key ?? newKey()) : null,
       restored: found !== null,
       kept,
     };
@@ -268,16 +278,21 @@ class Opening {
   };
 
   readonly clear = () => {
-    if (!this.hasEnded()) remove(this.#key);
+    if (!this.hasEnded()) remove(this.#at);
     this.#isCleared = true;
   };
 
   /** Everything that an opened form writes goes through here. */
-  #write(record: Omit<Stored, "changedAt">): boolean {
+  #write(record: Omit<Stored, "changedAt" | "key">): boolean {
     if (this.hasEnded() || this.#isCleared) return false;
+    const { key } = this.#state;
     return succeeds(() => {
       haveSignedOutAt();
-      write(this.#key, { ...record, changedAt: now() });
+      write(this.#at, {
+        ...record,
+        ...(key !== null && { key }),
+        changedAt: now(),
+      });
     });
   }
 
@@ -292,6 +307,8 @@ interface Stored {
   values: Values;
   marked: readonly Version[];
   saved: readonly Version[];
+  /** Only a form with a key writes one. */
+  key?: string;
   changedAt: string;
 }
 
@@ -326,23 +343,37 @@ function stored(key: string): Stored | null {
   );
   if (typeof found !== "object" || found === null) return null;
   const record = found as Record<string, unknown>;
-  const { changedAt } = record;
+  const { changedAt, key: formKey } = record;
   const values = readValues(record.values);
   const marked = readVersions(record.marked);
   const saved = readVersions(record.saved ?? []);
   if (values === null || marked === null || saved === null) return null;
   return typeof changedAt === "string" && isMoment(changedAt)
-    ? { values, marked, saved, changedAt }
+    ? {
+        values,
+        marked,
+        saved,
+        ...(isKey(formKey) && { key: formKey }),
+        changedAt,
+      }
     : null;
 }
 
-/** The draft of this form if it may be restored. What is there and may not be is removed. */
-function counting(key: string): Stored | null {
-  const found = stored(key);
+/**
+ * The draft of this form if it may be restored. What is there and may not be is removed. A form with a key hasn't written
+ * one without a key: what it sent can't be sent again under the same one.
+ */
+function counting(at: string, keyed: boolean): Stored | null {
+  const found = stored(at);
   const ended = tried(signedOutAt);
-  if (found !== null && ended !== null && found.changedAt >= ended)
+  if (
+    found !== null &&
+    ended !== null &&
+    found.changedAt >= ended &&
+    (!keyed || found.key !== undefined)
+  )
     return found;
-  remove(key);
+  remove(at);
   return null;
 }
 

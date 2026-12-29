@@ -3,6 +3,7 @@
 import type {
   BalanceSnapshot,
   Calls,
+  Operation,
   OperationDetail,
   Page_Operation_,
   SnapshotRequest,
@@ -25,6 +26,21 @@ export function balanceSnapshots(
   signal: AbortSignal,
 ): Promise<BalanceSnapshot[]> {
   return api.read("GET /balance-snapshots", { query, signal });
+}
+
+/**
+ * Sent again under the same key, the same body is answered with the operation that it made, and nothing is recorded. Under
+ * a used key another body is refused (accounting.md, "Idempotency").
+ */
+export function recordOperation(
+  api: CallerApi,
+  key: string,
+  body: Calls["POST /operations"]["body"],
+): Promise<Operation> {
+  return api.change("POST /operations", {
+    headers: { "Idempotency-Key": key },
+    body,
+  });
 }
 
 /** Sent again it is recorded again: the call takes no `Idempotency-Key`. */

@@ -133,7 +133,7 @@ function targetsOf({ inUse, missing }: Summarized["rates"]): Target[] {
 export async function action({ request, url, context }: Route.ActionArgs) {
   const { api, person } = context.get(callerContext);
   const submission = readSubmission(await request.formData());
-  const { id, values, marked } = submission;
+  const { id, version, values, marked } = submission;
   if (submission.person !== person.id) return otherPerson(id);
   const lookUp = () =>
     foundNow(
@@ -151,6 +151,7 @@ export async function action({ request, url, context }: Route.ActionArgs) {
   const sent = requestNames(values);
   return sendQuote(api, {
     id,
+    version,
     // A row can name anything, so nothing is recorded before it is known to name what is the person's.
     body: async () => {
       if (!(await canRecord(api, sent, request.signal))) throw notFound(id);

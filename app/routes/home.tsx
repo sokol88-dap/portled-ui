@@ -11,6 +11,7 @@ import {
   href,
   Link,
   type ShouldRevalidateFunctionArgs,
+  useLocation,
   useNavigation,
   useOutlet,
   useParams,
@@ -50,7 +51,7 @@ import {
 } from "../view/grouping";
 import { useNextSearch } from "../view/next-search";
 import { pageFrom } from "../view/paging";
-import { shownDay, withKnownCurrency } from "../view/view";
+import { entryPath, shownDay, withKnownCurrency } from "../view/view";
 import { ViewLink } from "../view/view-link";
 import type { Route } from "./+types/home";
 import styles from "./home.module.css";
@@ -352,7 +353,23 @@ function Total({
           </p>
         )}
       </div>
+      <SinceByHand />
     </div>
+  );
+}
+
+/** The guide of the first day leads there until it is gone, and this from then on. */
+function SinceByHand() {
+  const here = useLocation();
+  return (
+    <p>
+      <ViewLink
+        to={entryPath(href("/operations/new/:type", { type: "cash_in" }), here)}
+        className={styles.held}
+      >
+        {text("first_day.since_by_hand")}
+      </ViewLink>
+    </p>
   );
 }
 

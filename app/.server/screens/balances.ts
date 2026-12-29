@@ -10,40 +10,19 @@ import type {
   SnapshotRequest,
 } from "../../contract/api";
 import type { BusinessDate } from "../../dates/business-date";
-import { account, accounts, assets, institutions } from "../api/catalog";
+import { account, assets } from "../api/catalog";
 import type { CallerApi } from "../api/client";
-import { balanceSnapshots, operationWith } from "../api/ledger";
+import { balanceSnapshots } from "../api/ledger";
 import { notFound } from "../api/page-failure";
 import { portfolioSummary } from "../api/portfolio";
 import { currencies } from "../api/reference";
 import type { ApiRefused } from "../api/results";
 import { currencyChoices, ifAnswered } from "./frame";
-import { byName, namesOf, type Names } from "./names";
+import { byName, namesFor } from "./names";
+import { refusalDetails, unitAndPlace } from "./refusals";
 
 /** What a row of the page for new balances is about. A currency is named by its code, also once it has an asset. */
 export type Target = { currency: string } | { assetId: string };
-
-/** The names of the catalog, for an account and its units. */
-async function namesFor(
-  api: CallerApi,
-  listed: readonly Currency[],
-  signal: AbortSignal,
-) {
-  const [accountList, institutionList, assetList] = await Promise.all([
-    accounts(api, signal),
-    institutions(api, signal),
-    assets(api, {}, signal),
-  ]);
-  return {
-    ...namesOf({
-      accounts: accountList,
-      institutions: institutionList,
-      assets: assetList,
-      currencies: listed,
-    }),
-    assetList,
-  };
-}
 
 /** Whether the ledger works out its balance, or takes each statement as it is. */
 const followsStatements = ({ tracking_mode }: Account) =>
@@ -292,26 +271,6 @@ export async function balancesThere(
   });
 }
 
-/** The words for an account and a unit, or none if the ledger can't be asked for them now. */
-async function unitAndPlace(
-  api: CallerApi,
-  { accountId, assetId }: { accountId: string; assetId: string },
-  listed: readonly Currency[],
-  signal: AbortSignal,
-) {
-  const names: Pick<Names, "placeOf" | "unitOf"> | null = await ifAnswered(
-    namesFor(api, listed, signal),
-  );
-  const unit = names?.unitOf(assetId);
-  return {
-    place: names?.placeOf(accountId) ?? { account: null },
-    unit: {
-      name: unit?.name ?? null,
-      minorUnits: unit?.minorUnits ?? null,
-    },
-  };
-}
-
 /** The starting point of the asset that the request names, if the ledger says which. */
 async function openingOf(
   api: CallerApi,
@@ -362,32 +321,14 @@ async function newerOf(
 /** What a reason says beside its words, in what the screen shows of it. */
 export async function balanceRefusal(
   api: CallerApi,
-  { reason, fields, details }: ApiRefused,
+  error: ApiRefused,
   request: SnapshotRequest,
   signal: AbortSignal,
 ) {
   const listed = (await ifAnswered(currencies(api))) ?? [];
-  const { shortfall, operation_ids } = details;
-  const [short, operations, opening, newer] = await Promise.all([
-    shortfall &&
-      unitAndPlace(
-        api,
-        {
-          accountId: shortfall.holder.account_id,
-          assetId: shortfall.asset_id,
-        },
-        listed,
-        signal,
-      ).then((named) => ({
-        ...named,
-        quantity: shortfall.quantity,
-        on: shortfall.on,
-        bucket: shortfall.bucket,
-      })),
-    operation_ids &&
-      ifAnswered(
-        Promise.all(operation_ids.map((id) => operationWith(api, id, signal))),
-      ),
+  const { reason, fields } = error;
+  const [details, opening, newer] = await Promise.all([
+    refusalDetails(api, error, { currency: request.currency, signal }),
     reason === "opening_exists"
       ? openingOf(api, request, listed, signal)
       : undefined,
@@ -395,16 +336,9 @@ export async function balanceRefusal(
       ? newerOf(api, request, signal)
       : undefined,
   ]);
-  if (!short && !operations && !opening && !newer) return undefined;
+  if (!details && !opening && !newer) return undefined;
   return {
-    ...(short && { shortfall: short }),
-    ...(operations && {
-      operations: operations.map(({ id, type, occurred_on }) => ({
-        id,
-        type,
-        on: occurred_on,
-      })),
-    }),
+    ...details,
     ...(opening && { opening }),
     ...(newer && { newer }),
   };

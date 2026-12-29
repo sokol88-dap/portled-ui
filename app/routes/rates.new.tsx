@@ -50,7 +50,7 @@ export async function loader({ request, url, context }: Route.LoaderArgs) {
 export async function action({ request, url, context }: Route.ActionArgs) {
   const { api, person } = context.get(callerContext);
   const submission = readSubmission(await request.formData());
-  const { id, values, marked } = submission;
+  const { id, version, values, marked } = submission;
   if (submission.person !== person.id) return otherPerson(id);
   const entry = entryIn(url.searchParams);
   if (entry === null) throw notFound();
@@ -69,6 +69,7 @@ export async function action({ request, url, context }: Route.ActionArgs) {
   }
   return sendQuote(api, {
     id,
+    version,
     body: () => toBody<QuoteRequest>(requestNames(entry, values), ["price"]),
     to: backFrom(url.searchParams),
     fieldNames: fieldsOf(entry),

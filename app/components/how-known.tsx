@@ -20,8 +20,11 @@ interface HowKnownProps {
   history: HistoryStatus;
   /** The day of the statement that the quantity was taken from, or `null` if the ledger has calculated it. */
   observedOn: Day | null;
-  /** The latest statement that the ledger compares its own quantity with, if there is one. */
-  statement: Statement | null;
+  /**
+   * The latest statement that the ledger compares its own quantity with, `null` if there is none, and left out if nobody
+   * has asked.
+   */
+  statement?: Statement | null;
   /** The day at whose end the holding is shown. */
   on: Day;
   /** Of the unit that is held. */
@@ -74,6 +77,9 @@ export function HowKnown({
             />
           </Fact>
         );
+      // Without the question whether a statement matches, "only" would claim that none does.
+      if (statement === undefined)
+        return <Fact>{text("known.ledger_calculated")}</Fact>;
       return (
         <>
           {(statement === null || statement.difference === null) && (

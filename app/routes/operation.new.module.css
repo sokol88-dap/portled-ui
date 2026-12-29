@@ -1,0 +1,23 @@
+/* The figures of the day before stand beside the fields where there is room for both, and below them otherwise. */
+.room {
+  container-type: inline-size;
+}
+
+.columns,
+.entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.entry {
+  align-content: start;
+  max-width: 32rem;
+}
+
+@container (min-width: 48rem) {
+  .columns {
+    grid-template-columns: minmax(0, 32rem) minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+}

@@ -111,7 +111,8 @@ const DIFFERENCE = (
   unit: string,
   on: string,
   difference: string,
-) => `${text(id, { unit, day: on, difference })}; ${CORRECT}`;
+) =>
+  `${text(id, { unit, day: on, difference })}; ${CORRECT}; ${text("account.add_operation")}`;
 
 test("shows what the account holds beside its latest statement, where the two differ, and what happened", async ({
   page,

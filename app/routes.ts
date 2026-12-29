@@ -18,6 +18,8 @@ export default [
       "routes/balance.correct.tsx",
     ),
     route("operations", "routes/operations.tsx"),
+    route("operations/new/:type", "routes/operation.new.tsx"),
+    route("operations/held", "routes/operation.held.ts"),
     route("operations/:operationId", "routes/operation.tsx"),
     route("rates", "routes/rates.tsx"),
     route("rates/new", "routes/rates.new.tsx"),
