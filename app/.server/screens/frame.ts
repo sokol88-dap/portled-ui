@@ -1,6 +1,6 @@
 // What the frame around every screen needs of the ledger.
 
-import type { Currency } from "../../contract/api";
+import type { Asset, Currency, Settings } from "../../contract/api";
 import { assets, settings } from "../api/catalog";
 import type { CallerApi } from "../api/client";
 import { pageFailure } from "../api/page-failure";
@@ -40,12 +40,21 @@ export async function currencyChoices(
     assets(api, { class: "fiat" }, signal),
     currencies(api),
   ]);
+  return choicesOf(saved, fiat, listed);
+}
+
+/** The same of what was asked for already. Of the assets only those that are a currency count. */
+export function choicesOf(
+  saved: Settings,
+  assetList: readonly Asset[],
+  listed: readonly Currency[],
+): Currencies {
   const { display_currency, goal_currency, spending_currency } = saved;
   const used = new Set([
     display_currency,
     goal_currency,
     spending_currency,
-    ...fiat.map(({ fiat_code }) => fiat_code),
+    ...assetList.map(({ fiat_code }) => fiat_code),
   ]);
   const choices = listed.map(({ code, name }): Choice => ({ code, name }));
   // Values are shown in it, whatever the list says.

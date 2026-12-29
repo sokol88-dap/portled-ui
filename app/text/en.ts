@@ -132,6 +132,7 @@ export const en = {
   "first_day.add_balance": "Add what {account} held",
   "first_day.since": "Add what happened since",
   "first_day.since_help": "By hand, or from a statement",
+  "first_day.since_by_hand": "Add what happened since, by hand",
 
   "group.on_the_way": "On the way",
   "group.no_country": "No country",
@@ -215,6 +216,7 @@ export const en = {
   "known.statement": "From the statement of {day}",
   "known.older_statement": "From an older statement, of {day}",
   "known.calculated": "Only calculated",
+  "known.ledger_calculated": "Calculated by the ledger",
   "known.unanchored": "Calculated, and the starting balance isn't known",
   "known.not_yet": "Not known: there is no balance to start from by this day",
   "known.matches": "Matches the statement of {day}",
@@ -272,6 +274,7 @@ export const en = {
   "account.no_difference": "None",
   "account.nothing_held": "The ledger knows of nothing held here on {day}.",
   "account.differences": "Where a statement and the ledger disagree",
+  "account.add_operation": "Add the missing operation",
   "account.says_more":
     "{unit}: the statement of {day} says more than the ledger, {difference}. Something between two statements isn't recorded, or a statement was typed in wrong.",
   "account.says_less":
@@ -601,9 +604,30 @@ export const en = {
     "At {place} there would be {amount} {unit} too few at the end of {day}.",
   "shortfall.blocked":
     "At {place} there would be {amount} {unit} too few of the blocked units at the end of {day}.",
+  "shortfall.account": "See the account on {day}",
 
   "refusal.operations": "It would break these operations:",
   "refusal.operation": "{type} on {day}",
+
+  "entry.title": "Add an operation",
+  "entry.kind": "What happened",
+  "entry.cash_in": "Money in",
+  "entry.cash_out": "Money out",
+  "entry.account": "Account",
+  "entry.choose_account": "Choose an account",
+  "entry.what": "Currency or asset",
+  "entry.choose_what": "Choose a currency or an asset",
+  "entry.assets": "Your assets",
+  "entry.amount": "Amount",
+  "entry.day": "Day",
+  "entry.sentence_in": "{amount} {unit} into {place} on {day}",
+  "entry.sentence_out": "{amount} {unit} out of {place} on {day}",
+  "entry.no_account": "An operation needs an account. Add one first.",
+
+  "held.show": "Show what it held",
+  "held.title": "At the end of {day}",
+  "held.nothing": "The ledger knows of nothing held there at the end of {day}.",
+  "held.unknown": "The ledger can't say now what it held.",
 
   "rows.done": "Done",
   "rows.done_help": "Done empties the rows. What isn't saved is lost.",
@@ -613,11 +637,30 @@ export const en = {
     "This was read before the last save. Load the page again to see it now.",
 
   "form.save": "Save",
+  "form.save_and_add": "Save and add another",
   "form.save_again": "Save again anyway",
   "form.discard": "Discard",
   "form.look_again": "Look again",
   "form.go_back": "It is saved, go back",
   "form.saving": "Saving",
+  "form.finishing": "The save that was interrupted is being finished",
+  "form.finished": "The interrupted save was finished, and there is one entry.",
+  "form.not_finished":
+    "The interrupted save isn't finished, so it isn't known whether it was saved.",
+  "form.ledger_down": "The ledger can't be reached.",
+  "form.sign_in_down": "Signing in isn't possible now.",
+  "form.again_safe": "Sending it again is safe: it is recorded once.",
+  "form.earlier_unknown":
+    "It isn't known whether an earlier attempt was saved.",
+  "form.saved_before":
+    "An earlier version of this was saved. What the fields say now wasn't.",
+  "form.saved_before_unknown":
+    "An earlier version of this was saved, and the ledger doesn't say which entry it is. Look at what is there.",
+  "form.saved_version": "What was saved",
+  "form.go_to_operation": "Go to the operation",
+  "form.go_to_newest": "Show what is there",
+  "form.refused_before":
+    "The version sent before was refused, and nothing of it was saved:",
   "form.finding_out": "Finding out whether this was saved",
   "form.restored": "This is what you typed before.",
   "form.not_kept":
@@ -637,11 +680,15 @@ export const en = {
   "form.has_now": "As it is now:",
   "form.unchanged": "Nothing was changed.",
   "form.other_person": "Someone else is signed in now. Nothing was saved.",
+  "form.other_person_again": "Someone else is signed in now. Nothing was sent.",
   "form.open_again": "Open the form again",
   "form.saved": "Saved",
+  "form.saved_previous": "The entry before this one was saved.",
   "form.go_on": "Go on",
   "form.not_counted":
     "Saved. It is of {day}, so it isn't counted on {shown} yet.",
+  "form.not_counted_previous":
+    "The entry before this one was saved. It is of {day}, so it isn't counted on {shown} yet.",
 
   "settings.title": "Settings",
   "settings.currency": "Display currency",

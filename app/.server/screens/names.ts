@@ -9,6 +9,8 @@ import type {
   SummaryHolding,
 } from "../../contract/api";
 import type { BusinessDate } from "../../dates/business-date";
+import { accounts, assets, institutions } from "../api/catalog";
+import type { CallerApi } from "../api/client";
 
 /** A name is `null` if the catalog didn't have it: its answer is another reading than that of the holdings. */
 export interface Place {
@@ -37,6 +39,28 @@ export interface Held {
 }
 
 export type Names = ReturnType<typeof namesOf>;
+
+/** The names of the catalog, for an account and its units. */
+export async function namesFor(
+  api: CallerApi,
+  listed: readonly Currency[],
+  signal: AbortSignal,
+) {
+  const [accountList, institutionList, assetList] = await Promise.all([
+    accounts(api, signal),
+    institutions(api, signal),
+    assets(api, {}, signal),
+  ]);
+  return {
+    ...namesOf({
+      accounts: accountList,
+      institutions: institutionList,
+      assets: assetList,
+      currencies: listed,
+    }),
+    assetList,
+  };
+}
 
 export function namesOf({
   accounts,

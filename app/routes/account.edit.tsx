@@ -98,7 +98,7 @@ export async function action({
 }: Route.ActionArgs) {
   const { api, person } = context.get(callerContext);
   const submission = readSubmission(await request.formData());
-  const { id, values, marked } = submission;
+  const { id, version, values, marked } = submission;
   if (submission.person !== person.id) return otherPerson(id);
   if (!isId(accountId)) throw notFound(id);
   const lookUp = () =>
@@ -131,6 +131,7 @@ export async function action({
   const changed = changedIn(values, marked, EDIT_FIELDS);
   return sendChange({
     id,
+    version,
     send: async () => {
       if (Object.keys(changed).length > 0)
         await changeAccount(

@@ -87,7 +87,7 @@ export async function action({
 }: Route.ActionArgs) {
   const { api, person } = context.get(callerContext);
   const submission = readSubmission(await request.formData());
-  const { id, values, marked } = submission;
+  const { id, version, values, marked } = submission;
   if (submission.person !== person.id) return otherPerson(id);
   if (!isId(accountId)) throw notFound(id);
   const fixed = { account_id: accountId };
@@ -106,6 +106,7 @@ export async function action({
   if (values === null) return lookedUp(id, await lookUp());
   return sendBalance(api, {
     id,
+    version,
     signal: request.signal,
     // A row can name anything, so nothing is recorded before it is known to name what is the person's.
     body: async () => {

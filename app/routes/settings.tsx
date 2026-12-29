@@ -70,7 +70,7 @@ interface SettingsThere {
 export async function action({ request, url, context }: Route.ActionArgs) {
   const { api, person } = context.get(callerContext);
   const submission = readSubmission(await request.formData());
-  const { id, values, marked } = submission;
+  const { id, version, values, marked } = submission;
   if (submission.person !== person.id) return otherPerson(id);
   const lookUp = () =>
     readNow(async (): Promise<SettingsThere> => {
@@ -112,6 +112,7 @@ export async function action({ request, url, context }: Route.ActionArgs) {
   };
   return sendChange({
     id,
+    version,
     send: async () => {
       if (Object.keys(changes).length > 0) await changeSettings(api, changes);
       return null;

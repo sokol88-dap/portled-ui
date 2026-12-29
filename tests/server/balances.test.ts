@@ -77,6 +77,8 @@ async function someone(statements = [BALANCE]) {
 
 const save = (person: Person, values: Values): Submission => ({
   id: "v1",
+  version: "v1",
+  key: null,
   person: person.id,
   values,
   marked: [{ id: "v1", values }],
@@ -210,6 +212,8 @@ test("a look-up answers for each version by itself, and only reads", async () =>
   });
   const { status, answer } = await answerTo(visitor, NEW, {
     id: "look",
+    version: null,
+    key: null,
     person: person.id,
     values: null,
     marked: [
@@ -297,6 +301,8 @@ test("a correction is there only with each of the fields that it sent", async ()
     correct(ACCOUNT.current, BALANCE.id),
     {
       id: "look",
+      version: null,
+      key: null,
       person: person.id,
       values: null,
       marked: versions.map(([name, changes]) => ({

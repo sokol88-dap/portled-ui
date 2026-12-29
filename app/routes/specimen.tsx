@@ -45,6 +45,7 @@ import {
 } from "../dates/business-date";
 import type { Timestamp as Moment } from "../dates/timestamp";
 import { Refusal } from "../forms/form";
+import { HeldFigures } from "../forms/operations/held-before";
 import { SignOutButton } from "../forms/sign-out-button";
 import { Caption, caption } from "../text/specimen";
 import styles from "./specimen.module.css";
@@ -127,6 +128,9 @@ export default function Specimen() {
           <Held />
           <Operations />
           <Shortfalls />
+          <Section title={caption("held.heading")}>
+            <DayBefore />
+          </Section>
           <Section title={caption("first_day.heading")}>
             <Guide />
           </Section>
@@ -217,6 +221,18 @@ function Fields() {
         options={[
           { value: "long", label: LONG_NAME },
           { value: "kind", label: caption("choice.kind") },
+        ]}
+      />
+      <Chosen />
+      <Choice
+        label={caption("choice.locked")}
+        name="locked"
+        value="institution"
+        onChange={() => undefined}
+        readOnly
+        options={[
+          { value: "country", label: caption("choice.country") },
+          { value: "institution", label: caption("choice.institution") },
         ]}
       />
       <div className={styles.fields}>
@@ -392,11 +408,31 @@ function Radios() {
   );
 }
 
+/** A choice that a form keeps, as `<Form>` of app/forms/ does. */
+function Chosen() {
+  const [value, setValue] = useState("country");
+  return (
+    <Choice
+      label={caption("choice.controlled")}
+      name="chosen"
+      value={value}
+      onChange={({ currentTarget }) => {
+        setValue(currentTarget.value);
+      }}
+      options={[
+        { value: "country", label: caption("choice.country") },
+        { value: "kind", label: caption("choice.kind") },
+      ]}
+    />
+  );
+}
+
 /** What a change would leave too little of, also in the blocked part, and with names of any length. */
 function Shortfalls() {
   return (
     <Section title={caption("shortfall.heading")}>
       <Shortfall
+        accountId={SOME_ID}
         quantity={amount("5")}
         on={EARLIER}
         place={{
@@ -407,6 +443,7 @@ function Shortfalls() {
         bucket="available"
       />
       <Shortfall
+        accountId={SOME_ID}
         quantity={amount("5")}
         on={EARLIER}
         place={{ institution: LONG_NAME, account: LONG_NAME }}
@@ -414,6 +451,37 @@ function Shortfalls() {
         bucket="blocked"
       />
     </Section>
+  );
+}
+
+/** What an account held the day before an entry, with nothing held there, and with a ledger that can't say it. */
+function DayBefore() {
+  return (
+    <>
+      <HeldFigures
+        there={{
+          before: EARLIER,
+          held: [
+            {
+              assetId: "gel",
+              unit: GEL,
+              quantity: amount("2020"),
+              history: "anchored",
+              observedOn: null,
+            },
+            {
+              assetId: "long",
+              unit: LONG_UNIT,
+              quantity: null,
+              history: "before_first_anchor",
+              observedOn: null,
+            },
+          ],
+        }}
+      />
+      <HeldFigures there={{ before: FIRST, held: [] }} />
+      <HeldFigures there={null} />
+    </>
   );
 }
 
@@ -688,6 +756,13 @@ function Known() {
           </li>
         ))}
       </ul>
+      {/* Where nobody has asked whether a statement matches. */}
+      <HowKnown
+        history="anchored"
+        observedOn={null}
+        on={CHOSEN}
+        minorUnits={2}
+      />
     </Section>
   );
 }

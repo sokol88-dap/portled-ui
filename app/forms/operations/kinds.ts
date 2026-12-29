@@ -1,0 +1,50 @@
+// The kinds of operation that a person can record by hand, all in one form (docs/architecture.md, "Forms"). The kind is
+// a value of that form, like any other. A later step adds a file for its kind, and one line here.
+
+import type { ComponentType } from "react";
+
+import type { CurrencyChoice } from "../../components/currency-options";
+import type { Place } from "../../components/names";
+import type { Calls } from "../../contract/api";
+import type { Fields } from "../form";
+import type { Values } from "../values";
+import { cashIn, cashOut } from "./cash";
+
+type OperationRequest = Calls["POST /operations"]["body"];
+
+/** What the fields of a kind, and its words, need of the person's own records and the API's lists. */
+export interface Entry {
+  accounts: readonly { id: string; place: Place }[];
+  /** Those that are no currency. */
+  assets: readonly { id: string; name: string }[];
+  currencies: {
+    own: readonly CurrencyChoice[];
+    others: readonly CurrencyChoice[];
+  };
+  /** By the code of each currency. */
+  minorUnits: Readonly<Record<string, number | null>>;
+}
+
+export interface Kind {
+  type: OperationRequest["type"];
+  /** Of its choice. */
+  label: string;
+  /** The paths of the request that it has a field for. */
+  names: readonly string[];
+  /** Which of them are amounts. */
+  amounts: readonly string[];
+  /** The field that `insufficient_quantity` stands beside. */
+  short: string;
+  required: (values: Values) => readonly string[];
+  /** Through `toBody`, of its `names` alone and in their order, so that the same values give the same bytes. */
+  request: (values: Values) => OperationRequest;
+  Fields: ComponentType<Fields & { entry: Entry }>;
+  /** A version in words. */
+  Sentence: ComponentType<{ values: Values; entry: Entry }>;
+}
+
+export const KINDS: readonly Kind[] = [cashIn, cashOut];
+
+export function kindOf(type: string): Kind | null {
+  return KINDS.find((kind) => kind.type === type) ?? null;
+}

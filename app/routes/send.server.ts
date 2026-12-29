@@ -23,6 +23,7 @@ import { viewPath } from "../view/view";
 
 export async function sendChange<Current>({
   id,
+  version,
   send,
   to,
   fieldNames,
@@ -31,13 +32,15 @@ export async function sendChange<Current>({
 }: {
   /** That of the submission. */
   id: string;
+  /** That of the marked version that is sent, whose mark an error page clears. */
+  version: string | null;
   /**
    * Sends the change, and gives the day of the entry, or `null` for what is of no day. What it asks the ledger for before
    * that may fail, and then nothing was sent.
    */
   send: () => Promise<BusinessDate | null>;
-  /** Where a save leads. */
-  to: string;
+  /** Where a save leads, or what says it once the change is sent. */
+  to: string | (() => string);
   /** The names that the page has a field for. */
   fieldNames: readonly string[];
   /** What the ledger holds now, for an outcome that nobody knows. */
@@ -47,11 +50,21 @@ export async function sendChange<Current>({
 }) {
   try {
     const on = await send();
-    return { id, state: "saved", to, on } satisfies FormAnswer<never>;
+    return {
+      id,
+      state: "saved",
+      to: typeof to === "function" ? to() : to,
+      on,
+    } satisfies FormAnswer<never>;
   } catch (error) {
     if (error instanceof ApiRefused) {
       const { status } = error;
-      if (status === 403 || status === 404) throw pageFailure(error, id);
+      if (status === 403 || status === 404) {
+        // Access is checked before the key is looked at. So a `403` of a version that is sent again says nothing about
+        // the attempt before, and its mark stays.
+        const isAgain = status === 403 && id !== version;
+        throw pageFailure(error, isAgain ? undefined : (version ?? undefined));
+      }
       return refused(id, error, fieldNames, await details?.(error));
     }
     if (error instanceof ApiUnreachable) return unreachable(id, "ledger");

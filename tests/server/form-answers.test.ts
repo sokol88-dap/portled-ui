@@ -107,6 +107,8 @@ const save = (
   marked: Submission["marked"] = [],
 ): Submission => ({
   id: "v1",
+  version: "v1",
+  key: null,
   person: person.id,
   values,
   marked: [...marked, { id: "v1", values }],
@@ -114,7 +116,14 @@ const save = (
 const look = (
   { person }: Pick<Someone, "person">,
   ...marked: Submission["marked"]
-): Submission => ({ id: "look", person: person.id, values: null, marked });
+): Submission => ({
+  id: "look",
+  version: null,
+  key: null,
+  person: person.id,
+  values: null,
+  marked,
+});
 
 const TYPE = { "content-type": "application/x-www-form-urlencoded" };
 /** As the browser writes it: a form of text alone. */

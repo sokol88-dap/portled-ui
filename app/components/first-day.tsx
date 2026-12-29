@@ -9,8 +9,8 @@ import { HoldingPlace } from "./holding";
 import type { Place } from "./names";
 
 /**
- * The four steps to a first total, with what is done of them. The first three lead to a form, which leads back. The
- * last is words alone.
+ * The four steps to a first total, with what is done of them. Each leads to a form, which leads back. The last one does
+ * once there is an account.
  */
 export function FirstDay({
   currency,
@@ -97,6 +97,13 @@ export function FirstDay({
         </Step>
         <Step title={text("first_day.since")}>
           <p className={styles.quiet}>{text("first_day.since_help")}</p>
+          {accounts.length > 0 && (
+            <LinkButton
+              to={toForm(href("/operations/new/:type", { type: "cash_in" }))}
+            >
+              {text("first_day.since_by_hand")}
+            </LinkButton>
+          )}
         </Step>
       </ol>
     </section>

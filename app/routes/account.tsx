@@ -146,6 +146,36 @@ function CorrectBalance({
   );
 }
 
+/** To the form for an entry that would explain a difference, with what the page knows of it. Not the amount. */
+function AddMissing({
+  accountId,
+  assetId,
+  day,
+  type,
+}: {
+  accountId: string;
+  assetId: string;
+  day: Day;
+  type: "cash_in" | "cash_out";
+}) {
+  const to = useEntry();
+  const known = new URLSearchParams({
+    account_id: accountId,
+    asset_id: assetId,
+    booked_on: day,
+  });
+  return (
+    <p>
+      <Link
+        to={to(`${href("/operations/new/:type", { type })}?${known}`)}
+        className={styles.held}
+      >
+        {text("account.add_operation")}
+      </Link>
+    </p>
+  );
+}
+
 /** The ways to the forms that change the account. A closed one can still be changed. */
 function Changes({ id: accountId, closedOn }: AccountPage) {
   const to = useEntry();
@@ -504,6 +534,13 @@ function Differences({ id: accountId, holdings }: AccountPage) {
           }}
         />
         <CorrectBalance accountId={accountId} balanceId={statement.id} />
+        <AddMissing
+          accountId={accountId}
+          assetId={id}
+          day={observedOn}
+          // The statement says less than the ledger, so something went out.
+          type={isNegative(difference) ? "cash_out" : "cash_in"}
+        />
       </li>,
     ];
   });

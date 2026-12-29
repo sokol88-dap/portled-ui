@@ -35,6 +35,7 @@ import {
   problemsIn,
   Refusal,
   type Sent,
+  type ShowCurrent,
   useSubmissions,
 } from "./form";
 import styles from "./form.module.css";
@@ -55,13 +56,10 @@ import { valueOf, type Values, type Version } from "./values";
 
 export interface RowsProps<R extends Row, Current> extends Pick<
   FormProps<Current>,
-  | "person"
-  | "amounts"
-  | "signedAmounts"
-  | "labels"
-  | "submitLabel"
-  | "showCurrent"
+  "person" | "amounts" | "signedAmounts" | "labels" | "submitLabel"
 > {
+  /** What the ledger holds now of each marked version, in words, as `Form` takes it. */
+  showCurrent: ShowCurrent<Current>;
   /** What holds for all rows, at first. Its names are the common ones. */
   initial: Values;
   rows: readonly R[];
@@ -418,7 +416,12 @@ function OpenedRows<R extends Row, Current>({
         setStopped({ reason: version });
         break;
       }
-      const sent = { ...version, marked: [...next.marked, version] };
+      const sent = {
+        ...version,
+        version: version.id,
+        key: null,
+        marked: [...next.marked, version],
+      };
       const posted = post(sent);
       setRunning({ sent, key: next.key });
       const answer = (await posted) as FormAnswer<Current> | null;

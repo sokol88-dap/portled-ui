@@ -14,6 +14,12 @@ import type { BusinessDate } from "../dates/business-date";
  */
 export type FormAnswer<Current> = { id: string } & (
   | { state: "saved"; to: string; on: BusinessDate | null }
+  /**
+   * The key was used for an earlier version, which is saved: `version` is its ID, `to` the record that it made and `on`
+   * the record's day. `version` is `null` if none of the marked ones is that, and then `to` leads to where it can be
+   * looked for.
+   */
+  | ({ state: "saved_before" } & SavedBefore)
   | Refused
   /** Someone else is signed in now than the person the form was opened by. Nothing was asked or sent. */
   | { state: "other_person" }
@@ -22,6 +28,12 @@ export type FormAnswer<Current> = { id: string } & (
   /** `current` is `null` if the ledger couldn't be asked for it either. */
   | { state: "unknown"; current: Current | null }
 );
+
+export interface SavedBefore {
+  version: string | null;
+  to: string;
+  on: BusinessDate | null;
+}
 
 export interface Refused {
   state: "refused";
@@ -85,6 +97,12 @@ export function refused(
     },
     { status },
   );
+}
+
+export function savedBefore(id: string, saved: SavedBefore) {
+  return data({ id, state: "saved_before", ...saved } as const, {
+    status: 409,
+  });
 }
 
 export function otherPerson(id: string) {

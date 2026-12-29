@@ -32,6 +32,11 @@
   border: 0;
 }
 
+/* What has something beside its fields, such as the figures of the day before. */
+.fields:has(> [data-beside]) {
+  max-width: 60rem;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
