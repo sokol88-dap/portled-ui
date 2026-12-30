@@ -2,7 +2,7 @@
 // Keycloak").
 
 import { once } from "node:events";
-import { type IncomingMessage, request } from "node:http";
+import { type IncomingMessage, request, type RequestOptions } from "node:http";
 import { text } from "node:stream/consumers";
 
 import * as client from "openid-client";
@@ -219,21 +219,62 @@ class Keycloak {
    * Not with `fetch`, which doesn't tell whether a connection was made. And each has a connection of its own: one that
    * Keycloak closes at the moment of its next use would cost a refresh token.
    */
-  async #send(
+  #send(
     address: string,
-    { method, headers, body, signal }: client.CustomFetchOptions,
+    options: client.CustomFetchOptions,
   ): Promise<Response> {
-    let connected = false;
+    return sendBackChannel(
+      address,
+      behind(address, this.#issuer, this.#backchannel),
+      options,
+    );
+  }
+}
+
+/** In milliseconds. A loopback SYN drop stalls connect() without sending anything, so retry on a fresh socket. */
+const CONNECT_ATTEMPT_MS = 500;
+
+interface BackChannelTransport {
+  connectAttemptMs?: number;
+  createConnection?: RequestOptions["createConnection"];
+}
+
+export async function sendBackChannel(
+  address: string,
+  target: URL,
+  { method, headers, body, signal }: client.CustomFetchOptions,
+  {
+    connectAttemptMs = CONNECT_ATTEMPT_MS,
+    createConnection,
+  }: BackChannelTransport = {},
+): Promise<Response> {
+  for (;;) {
+    if (signal?.aborted) throw new NoAnswer(address, false);
+    const state = { connected: false, connectStalled: false };
     let answer: IncomingMessage;
     let content: string;
+    const attempt = new AbortController();
+    const onSignal = () => {
+      attempt.abort(signal?.reason);
+    };
+    signal?.addEventListener("abort", onSignal, { once: true });
+    const connectTimer = setTimeout(() => {
+      if (!state.connected) {
+        state.connectStalled = true;
+        attempt.abort();
+      }
+    }, connectAttemptMs);
     try {
-      const outgoing = request(
-        behind(address, this.#issuer, this.#backchannel),
-        { method, headers, agent: false, ...(signal && { signal }) },
-      );
+      const outgoing = request(target, {
+        method,
+        headers,
+        ...(createConnection ? { createConnection } : { agent: false }),
+        signal: attempt.signal,
+      });
       outgoing.once("socket", (socket) => {
         socket.once("connect", () => {
-          connected = true;
+          state.connected = true;
+          clearTimeout(connectTimer);
         });
       });
       // `once` hears an error only until the answer begins, and after that the answer has it too.
@@ -241,10 +282,17 @@ class Keycloak {
       // openid-client sends forms and nothing else.
       outgoing.end(body instanceof URLSearchParams ? `${body}` : undefined);
       [answer] = (await once(outgoing, "response")) as [IncomingMessage];
+      clearTimeout(connectTimer);
       content = await text(answer);
     } catch {
-      throw new NoAnswer(address, connected);
+      clearTimeout(connectTimer);
+      signal?.removeEventListener("abort", onSignal);
+      // Nothing was sent on an unconnected socket, so a stalled connect can safely retry while the overall signal allows.
+      if (state.connectStalled && !state.connected && !signal?.aborted)
+        continue;
+      throw new NoAnswer(address, state.connected);
     }
+    signal?.removeEventListener("abort", onSignal);
     const received = new Headers();
     for (const [name, values = []] of Object.entries(answer.headersDistinct))
       for (const value of values) received.append(name, value);

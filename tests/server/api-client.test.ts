@@ -1,4 +1,5 @@
 import dns from "node:dns";
+import { createConnection } from "node:net";
 import { buffer } from "node:stream/consumers";
 import { setImmediate } from "node:timers/promises";
 import { inspect } from "node:util";
@@ -372,7 +373,7 @@ describe("without a connection nothing was sent", () => {
     vi.spyOn(dns, "lookup").mockImplementation(lookup);
   }
 
-  describe.each(KINDS)("$kind", ({ kind, ask }) => {
+  describe.each(KINDS)("$kind", ({ kind, ask, succeedsFor, answer }) => {
     const line = { status: null, failure: "no_connection" };
     const tried = kind === "read" ? [line, line] : [line];
 
@@ -408,6 +409,90 @@ describe("without a connection nothing was sent", () => {
       const caller = callerOf(undefined, { connect: 50 }, URL_IN_COMPOSE);
 
       expect(await errorOf(ask(caller))).toBeInstanceOf(ApiUnreachable);
+      expect(lines()).toMatchObject(tried);
+    });
+
+    test("retries a stalled pre-connect socket within the connect limit", async () => {
+      succeedsFor("person-a");
+      let attempts = 0;
+      const client = new ApiClient(
+        api.url,
+        { connect: 300, connectAttempt: 50 },
+        (options, callback) => {
+          attempts++;
+          if (attempts === 1) {
+            // Simulates a dropped loopback SYN: connect never completes.
+            return;
+          }
+          const socket = createConnection({
+            host: options.hostname,
+            port: Number(options.port),
+          });
+          socket.once("connect", () => {
+            callback(null, socket);
+          });
+          socket.once("error", (error) => {
+            callback(error, null);
+          });
+        },
+      );
+      const caller = client.for({
+        tokens: tokensOf("person-a"),
+        requestId: REQUEST_ID,
+      });
+
+      expect(await ask(caller)).toEqual(answer);
+      expect(attempts).toBe(2);
+      expect(api.requests("person-a")).toHaveLength(1);
+      expect(lines()).toMatchObject([{ status: 200, failure: null }]);
+    });
+
+    test("fails as no_connection when every connect attempt stalls past the connect limit", async () => {
+      let attempts = 0;
+      const client = new ApiClient(
+        api.url,
+        { connect: 120, connectAttempt: 40 },
+        () => {
+          attempts++;
+        },
+      );
+      const caller = client.for({
+        tokens: tokensOf("person-a"),
+        requestId: REQUEST_ID,
+      });
+
+      expect(await errorOf(ask(caller))).toBeInstanceOf(ApiUnreachable);
+      expect(attempts).toBeGreaterThanOrEqual(2);
+      expect(lines()).toMatchObject(tried);
+    });
+
+    test("does not retry inside connect when the port refuses connections", async () => {
+      await api.refuseConnections();
+      let attempts = 0;
+      const client = new ApiClient(
+        api.url,
+        { connect: 300, connectAttempt: 50 },
+        (options, callback) => {
+          attempts++;
+          const socket = createConnection({
+            host: options.hostname,
+            port: Number(options.port),
+          });
+          socket.once("connect", () => {
+            callback(null, socket);
+          });
+          socket.once("error", (error) => {
+            callback(error, null);
+          });
+        },
+      );
+      const caller = client.for({
+        tokens: tokensOf("person-a"),
+        requestId: REQUEST_ID,
+      });
+
+      expect(await errorOf(ask(caller))).toBeInstanceOf(ApiUnreachable);
+      expect(attempts).toBe(kind === "read" ? 2 : 1);
       expect(lines()).toMatchObject(tried);
     });
 

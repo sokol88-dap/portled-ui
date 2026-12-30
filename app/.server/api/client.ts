@@ -3,7 +3,7 @@
 
 import type { ReadableStream as NodeStream } from "node:stream/web";
 
-import { Agent, type Dispatcher, fetch } from "undici";
+import { Agent, buildConnector, type Dispatcher, errors, fetch } from "undici";
 
 import type { Calls, ErrorDetail, FieldError } from "../../contract/api";
 import { type ApiFailure, log } from "../log";
@@ -17,6 +17,8 @@ import {
 /** In milliseconds. `read` and `change` are the time in all: tokens, a repeat and the body included. */
 export interface ApiLimits {
   connect: number;
+  /** Per-attempt pre-connect stall budget before trying a fresh socket within `connect`. */
+  connectAttempt?: number;
   read: number;
   change: number;
   /** The time until the first byte, tokens included, and then that from one piece of the file to the next. */
@@ -28,6 +30,8 @@ const LIMITS: ApiLimits = {
   change: 30_000,
   download: 30_000,
 };
+/** In milliseconds. A loopback SYN drop stalls connect() without sending anything, so retry on a fresh socket. */
+const CONNECT_ATTEMPT_MS = 500;
 
 /** Gives the access token of one session. The session has this shape, and needs to know nothing of this module. */
 export interface TokenSource {
@@ -137,11 +141,22 @@ export class ApiClient {
   readonly #limits: ApiLimits;
   readonly #agent: Agent;
 
-  /** `url` is without /api/v1. Shorter limits are for tests. */
-  constructor(url: string, limits: Partial<ApiLimits> = {}) {
+  /** `url` is without /api/v1. Shorter limits and custom connector are for tests. */
+  constructor(
+    url: string,
+    limits: Partial<ApiLimits> = {},
+    connect?: buildConnector.connector,
+  ) {
     this.#url = url;
     this.#limits = { ...LIMITS, ...limits };
-    this.#agent = new Agent({ connectTimeout: this.#limits.connect });
+    this.#agent = new Agent({
+      connectTimeout: this.#limits.connect,
+      connect: retryingConnector(
+        this.#limits.connect,
+        this.#limits.connectAttempt ?? CONNECT_ATTEMPT_MS,
+        connect,
+      ),
+    });
   }
 
   for(caller: ApiCaller): CallerApi {
@@ -296,6 +311,53 @@ export class ApiClient {
     }
     return exchange;
   }
+}
+
+/**
+ * Retries a stalled pre-connect socket on a fresh connection while the connect budget lasts. Nothing has been written
+ * before a socket connects, so retrying a dropped loopback SYN is safe for reads, changes and downloads alike.
+ */
+function retryingConnector(
+  connectBudgetMs: number,
+  attemptMs: number,
+  connectOnce: buildConnector.connector = buildConnector({
+    timeout: Math.min(attemptMs, connectBudgetMs),
+  }),
+): buildConnector.connector {
+  return (options, callback) => {
+    const deadline = performance.now() + connectBudgetMs;
+    const tryOnce = () => {
+      let settled = false;
+      const remaining = deadline - performance.now();
+      const wait = Math.min(attemptMs, Math.max(1, remaining));
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        if (performance.now() < deadline) tryOnce();
+        else callback(new errors.ConnectTimeoutError(), null);
+      }, wait);
+      connectOnce(options, (error, socket) => {
+        if (settled) {
+          socket?.destroy();
+          return;
+        }
+        clearTimeout(timer);
+        settled = true;
+        if (error === null) {
+          callback(null, socket);
+          return;
+        }
+        const isTimeout =
+          "code" in error && error.code === "UND_ERR_CONNECT_TIMEOUT";
+        if (isTimeout && performance.now() < deadline) {
+          tryOnce();
+          return;
+        }
+        callback(error, null);
+      });
+    };
+    tryOnce();
+  };
 }
 
 /** Ends a request once something that it waits for has taken too long. */
