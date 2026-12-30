@@ -4,7 +4,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { type Agent, type IncomingHttpHeaders, request } from "node:http";
+import { Agent, type IncomingHttpHeaders, request } from "node:http";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { text } from "node:stream/consumers";
@@ -178,6 +178,9 @@ async function freePort(): Promise<number> {
   return address.port;
 }
 
+/** Reused across `ask()` calls so the test suite doesn't flood loopback with short-lived TIME_WAIT sockets. */
+const defaultAgent = new Agent({ keepAlive: true });
+
 export interface Question {
   method?: string;
   /** Sent as it is, so it can also be what no browser sends. */
@@ -185,8 +188,8 @@ export interface Question {
   /** `Host` is the public URL's if it isn't given, and isn't sent if it is `null`. */
   headers?: Record<string, string | null>;
   body?: string;
-  /** Holds connections to use again. */
-  agent?: Agent;
+  /** Holds connections to use again. Defaults to a shared keep-alive agent; pass `false` for a connection of its own. */
+  agent?: Agent | false;
 }
 
 export interface Answer {
@@ -195,7 +198,7 @@ export interface Answer {
   body: string;
 }
 
-/** One request, on a connection of its own if no agent is given. Unlike `fetch`, it can send any `Host`, method and target. */
+/** One request. Reuses connections by default; pass `agent: false` for a connection of its own. Unlike `fetch`, it can send any `Host`, method and target. */
 export async function ask(
   { port, publicUrl }: Pick<Server, "port" | "publicUrl">,
   { method = "GET", path = "/", headers = {}, body, agent }: Question = {},
@@ -208,7 +211,7 @@ export async function ask(
     port,
     method,
     path,
-    agent: agent ?? false,
+    agent: agent ?? defaultAgent,
     setHost: false,
   });
   for (const [name, value] of Object.entries({ host, ...others }))
