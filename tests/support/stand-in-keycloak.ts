@@ -64,17 +64,31 @@ interface Held {
   released: Promise<void>;
 }
 
+interface BackChannelTiming {
+  phase: "discovery" | "token" | "signing_keys";
+  startedAtMs: number;
+  elapsedMs: number | null;
+  outcome: "pending" | "finished" | "closed";
+}
+
 const CLIENT = "portled-ui";
 const REALM = "/realms/portled";
 const PROTOCOL = `${REALM}/protocol/openid-connect`;
 const COOKIE = "STAND_IN_IDENTITY";
 const KEY_ID = "key-of-the-run";
+const BACK_CHANNEL_PHASES = new Map<string, BackChannelTiming["phase"]>([
+  [`GET ${REALM}/.well-known/openid-configuration`, "discovery"],
+  [`POST ${PROTOCOL}/token`, "token"],
+  [`GET ${PROTOCOL}/certs`, "signing_keys"],
+]);
 /** In seconds, as in the realm. */
 const LIFETIMES = { access: 300, refresh: 1800 };
 
 // Making one takes a while, so a process has one pair for all its stand-ins.
 const newKeys = () => generateKeyPairSync("rsa", { modulusLength: 2048 });
+const keySetupStarted = performance.now();
 const PUBLISHED = newKeys();
+export const signingKeySetupMs = performance.now() - keySetupStarted;
 let unpublished: KeyObject | undefined;
 
 export class StandInKeycloak {
@@ -99,6 +113,7 @@ export class StandInKeycloak {
   #failure: "hangs" | "unavailable" | "answers lost" | undefined;
   #held: Held | undefined;
   #leavesAfterRenewal = false;
+  #backChannelTimings: BackChannelTiming[] | undefined;
   /** In milliseconds. */
   #ahead = 0;
 
@@ -174,6 +189,16 @@ export class StandInKeycloak {
   /** Whom a browser without a session signs in as from now on. No page asks. */
   signsIn(person: KeycloakPerson): void {
     this.#person = person;
+  }
+
+  /** Observes only discovery and the callback phases, and returns a snapshot when the test ends. */
+  watchBackChannel(): () => readonly BackChannelTiming[] {
+    const timings: BackChannelTiming[] = [];
+    this.#backChannelTimings = timings;
+    return () => {
+      this.#backChannelTimings = undefined;
+      return timings.map((timing) => ({ ...timing }));
+    };
   }
 
   /** Each time that the person signed in, and whether Keycloak would have asked for the password. */
@@ -354,6 +379,10 @@ export class StandInKeycloak {
     request: IncomingMessage,
     response: ServerResponse,
   ): Promise<void> {
+    const { method = "", url = "", headers } = request;
+    const [path = "", query = ""] = url.split("?");
+    const call = `${method} ${path}`;
+    if (where === "back channel") this.#noteBackChannel(call, response);
     let content: string;
     try {
       content = await text(request);
@@ -361,9 +390,6 @@ export class StandInKeycloak {
       // The client left in the middle of its request, so nobody hears an answer.
       return;
     }
-    const { method = "", url = "", headers } = request;
-    const [path = "", query = ""] = url.split("?");
-    const call = `${method} ${path}`;
     const renews = this.#noteRenewal(call, content);
     if (renews) {
       const held = this.#held;
@@ -408,6 +434,24 @@ export class StandInKeycloak {
       response.writeHead(501, { "content-type": "text/plain" });
       response.end(problem);
     }
+  }
+
+  #noteBackChannel(call: string, response: ServerResponse): void {
+    if (this.#backChannelTimings === undefined) return;
+    const phase = BACK_CHANNEL_PHASES.get(call);
+    if (phase === undefined) return;
+    const started = performance.now();
+    const timing: BackChannelTiming = {
+      phase,
+      startedAtMs: performance.timeOrigin + started,
+      elapsedMs: null,
+      outcome: "pending",
+    };
+    this.#backChannelTimings.push(timing);
+    response.once("close", () => {
+      timing.elapsedMs = performance.now() - started;
+      timing.outcome = response.writableFinished ? "finished" : "closed";
+    });
   }
 
   /** Whether the request brings a refresh token. It counts before anything can go wrong with it. */

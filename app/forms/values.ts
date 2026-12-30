@@ -164,7 +164,10 @@ export function changedIn(
 
 /** Whether the paths have this one. There a `*` stands for a place in a list: "fees.*.quantity". */
 export function isAmong(name: string, paths: readonly string[]): boolean {
-  return paths.includes(name.replace(/(?<=\.)\d+(?=\.|$)/g, "*"));
+  return (
+    paths.includes(name) ||
+    paths.includes(name.replace(/(?<=\.)\d+(?=\.|$)/g, "*"))
+  );
 }
 
 /**

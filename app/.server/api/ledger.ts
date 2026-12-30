@@ -3,6 +3,8 @@
 import type {
   BalanceSnapshot,
   Calls,
+  Correction,
+  CorrectionRequest,
   Operation,
   OperationDetail,
   Page_Operation_,
@@ -38,6 +40,20 @@ export function recordOperation(
   body: Calls["POST /operations"]["body"],
 ): Promise<Operation> {
   return api.change("POST /operations", {
+    headers: { "Idempotency-Key": key },
+    body,
+  });
+}
+
+/** A whole replacement under the key of its form. */
+export function correctOperation(
+  api: CallerApi,
+  operation_id: string,
+  key: string,
+  body: CorrectionRequest,
+): Promise<Correction> {
+  return api.change("POST /operations/{operation_id}/corrections", {
+    path: { operation_id },
     headers: { "Idempotency-Key": key },
     body,
   });

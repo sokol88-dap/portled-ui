@@ -19,6 +19,7 @@ import {
   type Unit as NamedUnit,
 } from "./names";
 import { type Part, statedBy } from "./stated";
+import { pendingTransfer } from "./transfer-arrival";
 
 type Day = Operation["occurred_on"];
 
@@ -49,6 +50,7 @@ export interface OperationPage {
   })[];
   /** Where units are on their way to, and `null` if none are. */
   onTheWayTo: Place | "unnamed" | null;
+  canRecordArrival: boolean;
   /** What blocks units, or releases them, in somebody's words. */
   restriction: string | null;
   relatedOperationId: string | null;
@@ -135,6 +137,7 @@ export async function operationPage(
       : facts.receiverId === null
         ? "unnamed"
         : names.placeOf(facts.receiverId),
+    canRecordArrival: pendingTransfer(operation) !== null,
     restriction: facts.evidence,
     relatedOperationId: facts.relatedOperationId,
     relatedAsset:

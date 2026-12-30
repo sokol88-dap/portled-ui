@@ -11,12 +11,19 @@ import { Choice } from "../components/choice";
 import { Page } from "../components/page";
 import { callerContext, viewContext } from "../context";
 import { otherPerson } from "../forms/answer";
+import { feeFieldOrigin, feeKeys } from "../forms/FeeRows";
 import { type Fields, Form } from "../forms/form";
 import { cashIn } from "../forms/operations/cash";
 import { HeldBefore } from "../forms/operations/held-before";
-import { type Entry, KINDS, kindOf } from "../forms/operations/kinds";
+import {
+  type Entry,
+  type Kind,
+  KINDS,
+  kindOf,
+} from "../forms/operations/kinds";
+import { transferLabels } from "../forms/operations/transfer";
 import { readSubmission } from "../forms/submission";
-import { valueOf, type Values } from "../forms/values";
+import { areSame, valueOf, type Values } from "../forms/values";
 import { text } from "../text/text";
 import { entryPath, searchOf, shownDay, viewPath } from "../view/view";
 import type { Route } from "./+types/operation.new";
@@ -52,7 +59,7 @@ export async function loader({
         href("/operations"),
       ),
       entry,
-      initial: { type: kind.type, ...initial },
+      initial: forKind({ type: kind.type, ...initial }, cashIn, kind, entry),
     };
   } catch (error) {
     throw pageFailure(error);
@@ -109,6 +116,48 @@ const AMOUNTS = [...new Set(KINDS.flatMap(({ amounts }) => amounts))];
 /** The kind is a value of the form. What a draft has may be none that is offered. */
 const kindIn = (values: Values) => kindOf(valueOf(values, "type")) ?? cashIn;
 
+function sameOperation(one: Values, other: Values): boolean {
+  const kind = kindIn(one);
+  if (kind.type !== kindIn(other).type) return false;
+  // An empty fee still changes the request's list. A row's draft identity does not.
+  if (kind.type === "transfer" && feeKeys(one).length !== feeKeys(other).length)
+    return false;
+  return areSame(kind.submitted(one), kind.submitted(other), kind.amounts);
+}
+
+/** Carry the date, account and chosen asset across kinds even where the API gives their fields other names. */
+function forKind(
+  values: Values,
+  before: Kind,
+  after: Kind,
+  entry: Entry,
+): Values {
+  const next = {
+    ...values,
+    type: after.type,
+    [after.account]: valueOf(values, before.account),
+    [after.day]: valueOf(values, before.day),
+  };
+  if (before.type === "transfer" && after.type !== "transfer") {
+    const asset = entry.assets.find(
+      ({ id }) => id === valueOf(values, "asset_id"),
+    );
+    if (asset?.isCurrency)
+      return { ...next, currency: asset.name, asset_id: "" };
+    if (asset) return { ...next, currency: "" };
+  }
+  if (before.type !== "transfer" && after.type === "transfer") {
+    const currency = valueOf(values, "currency");
+    if (currency) {
+      const asset = entry.assets.find(
+        ({ name, isCurrency }) => isCurrency && name === currency,
+      );
+      return { ...next, asset_id: asset?.id ?? "" };
+    }
+  }
+  return next;
+}
+
 type Shown = NonNullable<Route.ComponentProps["loaderData"]>;
 
 function Adding({ person, back, entry, initial }: Shown) {
@@ -118,21 +167,33 @@ function Adding({ person, back, entry, initial }: Shown) {
       initial={initial}
       required={(_, values) => kindIn(values).required(values)}
       amounts={AMOUNTS}
+      amountsIn={(values) => kindIn(values).amounts}
+      fieldOrigin={feeFieldOrigin}
       back={back}
       labels={{
-        account_id: text("entry.account"),
-        currency: text("entry.what"),
         asset_id: text("entry.what"),
         quantity: text("entry.amount"),
-        booked_on: text("entry.day"),
       }}
+      labelsIn={(values) =>
+        kindIn(values).type === "transfer"
+          ? transferLabels
+          : {
+              account_id: text("entry.account"),
+              currency: text("entry.what"),
+              booked_on: text("entry.day"),
+            }
+      }
       submitLabel={text("form.save")}
       keyed={{
+        sameVersion: sameOperation,
         showVersion: (values) => {
           const { Sentence } = kindIn(values);
           return <Sentence values={values} entry={entry} />;
         },
-        another: ["type", "booked_on", "account_id"],
+        another: (values) => {
+          const kind = kindIn(values);
+          return ["type", kind.day, kind.account];
+        },
       }}
     >
       {(fields) => <OperationFields {...fields} entry={entry} />}
@@ -141,9 +202,9 @@ function Adding({ person, back, entry, initial }: Shown) {
 }
 
 function OperationFields({ entry, ...fields }: Fields & { entry: Entry }) {
-  const { values, field } = fields;
+  const { values, field, change } = fields;
   const kind = kindIn(values);
-  const { onChange, readOnly } = field("type");
+  const { readOnly } = field("type");
   return (
     <div data-beside className={styles.room}>
       <div className={styles.columns}>
@@ -152,15 +213,18 @@ function OperationFields({ entry, ...fields }: Fields & { entry: Entry }) {
             label={text("entry.kind")}
             name="type"
             value={kind.type}
-            onChange={onChange}
+            onChange={({ currentTarget: { value } }) => {
+              const next = kindOf(value);
+              if (next !== null) change(forKind(values, kind, next, entry));
+            }}
             readOnly={readOnly}
             options={KINDS.map(({ type, label }) => ({ value: type, label }))}
           />
           <kind.Fields {...fields} entry={entry} />
         </div>
         <HeldBefore
-          accountId={valueOf(values, "account_id")}
-          day={valueOf(values, "booked_on")}
+          accountId={valueOf(values, kind.account)}
+          day={valueOf(values, kind.day)}
         />
       </div>
     </div>

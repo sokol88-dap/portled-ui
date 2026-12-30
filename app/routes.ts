@@ -21,6 +21,7 @@ export default [
     route("operations/new/:type", "routes/operation.new.tsx"),
     route("operations/held", "routes/operation.held.ts"),
     route("operations/:operationId", "routes/operation.tsx"),
+    route("operations/:operationId/arrived", "routes/operation.arrived.tsx"),
     route("rates", "routes/rates.tsx"),
     route("rates/new", "routes/rates.new.tsx"),
     route("rates/update", "routes/rates.update.tsx"),

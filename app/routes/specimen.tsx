@@ -44,8 +44,9 @@ import {
   isCalendarDate,
 } from "../dates/business-date";
 import type { Timestamp as Moment } from "../dates/timestamp";
-import { Refusal } from "../forms/form";
+import { Bound, nothing, Refusal } from "../forms/form";
 import { HeldFigures } from "../forms/operations/held-before";
+import { TransferFields } from "../forms/operations/transfer";
 import { SignOutButton } from "../forms/sign-out-button";
 import { Caption, caption } from "../text/specimen";
 import styles from "./specimen.module.css";
@@ -120,6 +121,9 @@ export default function Specimen() {
           </div>
           <Buttons />
           <Fields />
+          <Section title={caption("fields.transfer_heading")}>
+            <TransferExample />
+          </Section>
           <Messages />
           <Holdings />
           <Groups />
@@ -185,6 +189,60 @@ function Buttons() {
         <Caption id="buttons.sentence" values={{ link }} />
       </p>
     </Section>
+  );
+}
+
+function TransferExample() {
+  const values = {
+    from_account_id: "current",
+    to_account_id: "wallet",
+    asset_id: "asset",
+    sent_on: SENT,
+    _receipt: "another",
+    received_on: CHOSEN,
+    "fees.0._row": "example",
+    "fees.0.account_id": "wallet",
+    "fees.0.asset_id": "asset",
+    "fees.0.booked_on": FIRST,
+  };
+  return (
+    <Bound
+      values={values}
+      change={nothing}
+      refusalOf={(name) =>
+        name === "fees.0.quantity"
+          ? caption("fields.transfer_fee_refusal")
+          : null
+      }
+      readOnly
+    >
+      {(fields) => (
+        <div className={styles.fields}>
+          <TransferFields
+            {...fields}
+            entry={{
+              accounts: [
+                { id: "current", place: { account: LONG_NAME } },
+                {
+                  id: "wallet",
+                  place: { account: caption("fields.account_wallet") },
+                },
+              ],
+              assets: [
+                {
+                  id: "asset",
+                  name: LONG_NAME,
+                  isCurrency: false,
+                  minorUnits: null,
+                },
+              ],
+              currencies: FRAME.currencies,
+              minorUnits: {},
+            }}
+          />
+        </div>
+      )}
+    </Bound>
   );
 }
 

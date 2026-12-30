@@ -18,7 +18,7 @@ import { savedBefore, unknown } from "../forms/answer";
 import { isKey } from "../forms/key";
 import { kindOf } from "../forms/operations/kinds";
 import type { Submission } from "../forms/submission";
-import { valueOf, type Version } from "../forms/values";
+import { valueOf, type Values, type Version } from "../forms/values";
 import { viewPath } from "../view/view";
 import { sendChange } from "./send.server";
 
@@ -56,7 +56,7 @@ export async function sendOperation(
       return made.occurred_on;
     },
     to: () => pathOf(madeId),
-    fieldNames: kind.names,
+    fieldNames: kind.names(values),
     // There is nothing to look up: sending it again is safe.
     lookUp: () => Promise.resolve(null),
     details: (error) =>
@@ -68,8 +68,8 @@ export async function sendOperation(
   if (!("data" in answer) || answer.data.state !== "refused") return answer;
 
   const { reason, fields, details } = answer.data;
-  if (reason === "insufficient_quantity" && details?.shortfall)
-    // It stands beside the amount that is too high.
+  if (reason === "insufficient_quantity" && details?.shortfall && kind.short)
+    // Only a kind with one possible amount can place a shortfall without a field path.
     answer.data.fields = {
       ...fields,
       [kind.short]: [...(fields[kind.short] ?? []), reason],
@@ -78,9 +78,13 @@ export async function sendOperation(
 
   // An earlier version was saved. The newest of the others first.
   const found = await savedAmong(
-    api,
-    key,
     marked.filter((it) => it.id !== version).toReversed(),
+    (earlier) => {
+      const earlierKind = kindOf(valueOf(earlier, "type"));
+      return earlierKind === null
+        ? Promise.resolve(null)
+        : recordOperation(api, key, earlierKind.request(earlier));
+    },
   );
   if (found === "unknown") return unknown(id, null, 502);
   if (found !== null)
@@ -89,7 +93,7 @@ export async function sendOperation(
       to: pathOf(found.operation.id),
       on: found.operation.occurred_on,
     });
-  const accountId = valueOf(values, "account_id");
+  const accountId = valueOf(values, kind.account);
   return savedBefore(id, {
     version: null,
     to: viewPath(
@@ -107,18 +111,14 @@ export async function sendOperation(
  * none of them can be recorded anew. `null` if the ledger has said of every one that it isn't the saved one, and
  * `"unknown"` if it couldn't be asked about one.
  */
-async function savedAmong(
-  api: CallerApi,
-  key: string,
+export async function savedAmong<Record extends Operation>(
   versions: readonly Version[],
-): Promise<{ version: string; operation: Operation } | "unknown" | null> {
+  replay: (values: Values) => Promise<Record | null>,
+): Promise<{ version: string; operation: Record } | "unknown" | null> {
   for (const { id, values } of versions) {
-    const kind = kindOf(valueOf(values, "type"));
-    // No form has sent such a thing.
-    if (kind === null) continue;
     try {
-      const operation = await recordOperation(api, key, kind.request(values));
-      return { version: id, operation };
+      const operation = await replay(values);
+      if (operation !== null) return { version: id, operation };
     } catch (error) {
       if (error instanceof ApiRefused) {
         const { status } = error;

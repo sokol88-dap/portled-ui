@@ -1,10 +1,14 @@
 // `test` with a server and its two stand-ins for each worker. What a test opens is a path on that server.
 
 import { test as base } from "@playwright/test";
+import { monitorEventLoopDelay } from "node:perf_hooks";
 
 import { type Server, startServer } from "../support/server";
 import { StandInApi } from "../support/stand-in-api";
-import { StandInKeycloak } from "../support/stand-in-keycloak";
+import {
+  signingKeySetupMs,
+  StandInKeycloak,
+} from "../support/stand-in-keycloak";
 import { newPerson, type Person } from "../support/visitor";
 import { listen } from "./screen";
 
@@ -68,11 +72,35 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     await provide(person);
   },
   checked: [
-    async ({ api, keycloak }, provide) => {
+    async ({ api, keycloak }, provide, testInfo) => {
+      const finish = keycloak.watchBackChannel();
+      const loop = monitorEventLoopDelay({ resolution: 10 });
+      loop.enable();
       await provide(undefined);
-      await keycloak.reset();
-      keycloak.check();
-      api.check();
+      loop.disable();
+      const phases = finish();
+      let checked = false;
+      try {
+        await keycloak.reset();
+        keycloak.check();
+        api.check();
+        checked = true;
+      } finally {
+        if (
+          !checked ||
+          testInfo.status !== testInfo.expectedStatus ||
+          process.env.PORTLED_TEST_AUTH_TIMINGS === "1"
+        )
+          await testInfo.attach("keycloak-timings", {
+            contentType: "application/json",
+            body: JSON.stringify({
+              workerStartedAtMs: performance.timeOrigin,
+              signingKeySetupMs,
+              workerMaxDelayMs: loop.count > 0 ? loop.max / 1e6 : null,
+              phases,
+            }),
+          });
+      }
     },
     { auto: true },
   ],

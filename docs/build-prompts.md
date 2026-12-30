@@ -635,6 +635,48 @@ Focus:
 - The receiving account of a transfer on its way has no leg yet. Take it from the position's transit holder.
 ```
 
+#### 3.3.2 Intermittent browser failures
+
+```text
+Implement step 3.3.2 (Intermittent browser failures) from docs/development-plan.md.
+
+Read: docs/testing.md#the-browser-layer, #keycloak and #portled-api, and docs/architecture.md#when-a-sign-in-fails and #calls-to-portled-api.
+
+Skills: debugging-issues, writing-tests, calling-the-api, verifying-work.
+
+Focus:
+
+Important. The first account tests intermittently fail at sign-in or while loading the ledger after sign-in.
+- In the original unfiltered gate, three cold tests at account.spec.ts lines 117, 170, and 199 returned simultaneous callback 503s after about 5.03 seconds. Chromium reported 614 of 617 passing.
+- In the unfiltered diagnostic gate, lines 199 and 170 returned simultaneous sign-in 503s after about 2.04 seconds. Chromium reported 615 of 617 passing.
+- In the latest follow-up gate, line 170 completed the callback with 302 in 18 ms. Discovery, token exchange, and signing-key responses each finished in under 3 ms. The account page then returned 503 after 5,033 ms and showed “The ledger can't be reached.” The maximum worker event-loop delay was about 27.7 ms. Chromium reported 616 of 617 passing.
+- Reproduce under the normal unfiltered ./scripts/checks gate from a cold start, using four Chromium workers and zero retries. Focused runs have passed while the gate intermittently fails.
+- Use safe phase timings to determine where each request stopped making progress. Identify any shared cause from evidence. Record phase names and elapsed times without URLs, request contents, secrets, or private data. Make the smallest fix supported by the findings. Keep the existing assertions, time limits, zero retries, and normal suite parallelism.
+- Add a failing regression for each confirmed cause, verify under normal four-worker load, and run the complete unfiltered gate. Passing reruns alone leave the finding open.
+```
+
+#### 3.3.3 Transfers: findings left open by review
+
+```text
+Implement step 3.3.3 (Transfers: findings left open by review) from docs/development-plan.md.
+
+Read: docs/architecture.md#a-form-with-a-key and #adding-an-operation, docs/testing.md#the-browser-layer, and docs/decisions/0008-forms-keep-their-key-and-their-text.md.
+
+Skills: building-forms, building-components, writing-routes, writing-tests, verifying-work.
+
+Focus:
+
+1. Important. A reload offers Save for a stale arrival draft (app/routes/operation.arrived.tsx:130–162).
+   - Open a pending transfer at revision 1 for 4.125 units. Change it in another tab to pending revision 2 for 9.5 units. After a stale refusal, reload. The screen shows 9.5 and enables Save, but the request still carries 4.125 and expected_revision 1, so it is refused again.
+   - Compare the restored draft's revision with the loader's revision. Keep a stale draft closed for Save and offer an explicit action to apply its retained receipt date and reason to the latest pending revision. Build that correction from the latest revision and its facts. Preserve automatic replay of outstanding marks with the original body and key.
+   - Add browser regressions for reload after a stale refusal, explicit application, the revision and facts in the correction request, and replay of an outstanding mark.
+
+2. Minor. Switching kinds brings back a currency after the person cleared the asset (app/routes/operation.new.tsx:141–158).
+   - Select GEL in Money in, switch to Transfer, clear the asset, and switch back to Money in. GEL reappears.
+   - Clear the retained cash currency when the person explicitly clears the transfer asset.
+   - Add a browser regression for that transition. The Money in asset choice remains empty.
+```
+
 #### 3.4 Exchange
 
 ```text
