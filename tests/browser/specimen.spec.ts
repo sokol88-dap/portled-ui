@@ -27,7 +27,10 @@ test("a refused field is announced with its reason", async ({ page }) => {
       caption("fields.name_refusal"),
     ],
     [
-      page.getByRole("combobox", { name: caption("fields.account_refused") }),
+      page.getByRole("combobox", {
+        name: caption("fields.account_refused"),
+        exact: true,
+      }),
       caption("fields.account_refusal"),
     ],
     [
@@ -42,6 +45,13 @@ test("a refused field is announced with its reason", async ({ page }) => {
     [
       page.getByRole("checkbox", { name: caption("fields.switch_refused") }),
       caption("fields.switch_refusal"),
+    ],
+    [
+      page.getByRole("textbox", {
+        name: text("entry.fee_amount"),
+        exact: true,
+      }),
+      caption("fields.transfer_fee_refusal"),
     ],
   ] as const;
   for (const [field, reason, hint] of refused) {

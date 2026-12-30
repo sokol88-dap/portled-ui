@@ -15,6 +15,20 @@
   gap: var(--space-3);
 }
 
+.transit {
+  display: grid;
+  gap: var(--space-3);
+  padding-inline-start: var(--space-4);
+  margin: 0;
+}
+
+.transitLink {
+  display: grid;
+  width: fit-content;
+  min-height: var(--target);
+  overflow-wrap: anywhere;
+}
+
 /* A fact, and no warning. */
 .quiet {
   color: var(--text-quiet);

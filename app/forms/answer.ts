@@ -63,6 +63,8 @@ export interface RefusalDetails {
   };
   /** The balance that has replaced the one that the correction was of. */
   newer?: { accountId: string; balanceId: string };
+  /** What changed while a transfer was being marked received. */
+  latestTransfer?: { revision: number; receivedOn: BusinessDate | null };
 }
 
 /** What an `ApiRefused` has. */

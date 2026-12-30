@@ -9,6 +9,7 @@ import { Amount } from "../components/amount";
 import { BusinessDate } from "../components/business-date";
 import { LinkButton } from "../components/button";
 import { DocumentText } from "../components/document-text";
+import { HeldUnits, HoldingPlace } from "../components/holding";
 import { HowKnown } from "../components/how-known";
 import {
   OpeningRow,
@@ -86,9 +87,45 @@ export default function Account({ loaderData }: Route.ComponentProps) {
         <Terms day={loaderData.day} terms={loaderData.terms} />
       )}
       <Holdings {...loaderData} />
+      <TransfersOnTheirWay {...loaderData} />
       <Differences {...loaderData} />
       <Operations {...loaderData} />
     </Page>
+  );
+}
+
+function TransfersOnTheirWay({
+  transit,
+  day,
+}: Pick<AccountPage, "transit" | "day">) {
+  if (transit.length === 0) return null;
+  return (
+    <section className={styles.section} aria-labelledby="account-transit">
+      <h2 id="account-transit">{text("account.transit")}</h2>
+      <ul className={styles.transit}>
+        {transit.map(
+          ({ operationId, assetId, place, unit, quantity, history }) => (
+            <li key={operationId + assetId} className={styles.cell}>
+              <ViewLink
+                to={href("/operations/:operationId", { operationId })}
+                className={styles.transitLink}
+              >
+                <HeldUnits quantity={quantity} unit={unit} />
+                <span>
+                  <HoldingPlace place={place} />
+                </span>
+              </ViewLink>
+              <HowKnown
+                history={history}
+                observedOn={null}
+                on={day}
+                minorUnits={unit.minorUnits}
+              />
+            </li>
+          ),
+        )}
+      </ul>
+    </section>
   );
 }
 

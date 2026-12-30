@@ -1,4 +1,4 @@
-import { href } from "react-router";
+import { href, useLocation } from "react-router";
 
 import { isId, notFound, pageFailure } from "../.server/api/page-failure";
 import { currencies } from "../.server/api/reference";
@@ -18,7 +18,7 @@ import { callerContext, viewContext } from "../context";
 import { formatDate } from "../dates/business-date";
 import { wordFor } from "../text/codes";
 import { text } from "../text/text";
-import { shownDay } from "../view/view";
+import { entryPath, shownDay } from "../view/view";
 import { ViewLink } from "../view/view-link";
 import type { Route } from "./+types/operation";
 import styles from "./operation.module.css";
@@ -58,19 +58,22 @@ export const meta: Route.MetaFunction = ({ loaderData }) => [
   { title: text("page.title", { page: nameOf(loaderData) }) },
 ];
 
-export default function Operation({ loaderData }: Route.ComponentProps) {
+export default function Operation({
+  loaderData,
+  params: { operationId },
+}: Route.ComponentProps) {
   return (
     <Page title={nameOf(loaderData)}>
       {loaderData === null ? (
         <p>{text("assets.no_day")}</p>
       ) : (
-        <Shown {...loaderData} />
+        <Shown operationId={operationId} {...loaderData} />
       )}
     </Page>
   );
 }
 
-function Shown(operation: OperationPage) {
+function Shown(operation: OperationPage & { operationId: string }) {
   const { type, restriction, relatedOperationId, relatedAsset } = operation;
   return (
     <>
@@ -173,7 +176,14 @@ function Part({ name, children }: { name: string; children: React.ReactNode }) {
   );
 }
 
-function Moves({ type, lines, onTheWayTo }: OperationPage) {
+function Moves({
+  type,
+  lines,
+  onTheWayTo,
+  canRecordArrival,
+  operationId,
+}: OperationPage & { operationId: string }) {
+  const here = useLocation();
   return (
     <Part name={text("operation.moves")}>
       {onTheWayTo !== null && (
@@ -184,6 +194,19 @@ function Moves({ type, lines, onTheWayTo }: OperationPage) {
                 account: nameOfPlace(onTheWayTo),
               })}
         </p>
+      )}
+      {canRecordArrival && (
+        <div>
+          <ViewLink
+            to={entryPath(
+              href("/operations/:operationId/arrived", { operationId }),
+              here,
+            )}
+            className={styles.link}
+          >
+            {text("arrival.title")}
+          </ViewLink>
+        </div>
       )}
       {lines.length === 0 ? (
         <p>{text("operation.nothing_moves")}</p>

@@ -26,9 +26,13 @@ function requestOf(type: string, values: Values) {
   return kind.request(values);
 }
 
-describe("money in and money out", () => {
-  test("are the kinds that are offered", () => {
-    expect(KINDS.map(({ type }) => type)).toEqual(["cash_in", "cash_out"]);
+describe("manual operations", () => {
+  test("offers money in, money out and transfers", () => {
+    expect(KINDS.map(({ type }) => type)).toEqual([
+      "cash_in",
+      "cash_out",
+      "transfer",
+    ]);
     expect(kindOf("fx")).toBeNull();
     expect(kindOf("constructor")).toBeNull();
     expect(kindOf("")).toBeNull();

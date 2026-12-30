@@ -131,6 +131,44 @@ test("the discovery document names each address as the real one does", async () 
   });
 });
 
+test("back-channel timings contain only fixed phase names and timing data", async () => {
+  const finish = keycloak.watchBackChannel();
+  const discovery = await fetch(
+    `${back}/realms/portled/.well-known/openid-configuration`,
+  );
+  expect(discovery.status).toBe(200);
+  await discovery.text();
+  await signedIn();
+  const keys = await fetch(`${back}${PATH}/certs?query=data-kept-private`);
+  expect(keys.status).toBe(200);
+  await keys.text();
+
+  expect(
+    finish().map(({ startedAtMs, elapsedMs, ...labels }) => {
+      expect(startedAtMs).toBeGreaterThan(0);
+      expect(elapsedMs).toBeGreaterThanOrEqual(0);
+      return labels;
+    }),
+  ).toEqual([
+    { phase: "discovery", outcome: "finished" },
+    { phase: "token", outcome: "finished" },
+    { phase: "signing_keys", outcome: "finished" },
+  ]);
+
+  const next = keycloak.watchBackChannel();
+  expect(next()).toEqual([]);
+});
+
+test("back-channel timings record a token connection that closes without an answer", async () => {
+  const { query } = await authorize();
+  const finish = keycloak.watchBackChannel();
+  keycloak.answersLost();
+  await expect(exchange(query.get("code"))).rejects.toThrow("fetch failed");
+  await keycloak.refuseConnections();
+
+  expect(finish()).toMatchObject([{ phase: "token", outcome: "closed" }]);
+});
+
 describe("signing in", () => {
   test("gives tokens for a code, once", async () => {
     const { query } = await authorize();

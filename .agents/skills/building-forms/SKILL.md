@@ -66,6 +66,8 @@ The action is that of a form: `readSubmission`, the same answers, and for a look
 - `toBody` gives strings. A boolean of the request is made in the route or beside the fields, as in `app/forms/account-values.ts`.
 - **Text that is filled with what the ledger has**, and can have several lines there, is `<TextAreaField>`. An `<input>` drops the line breaks, and a save after an edit loses them.
 - A list that the person fills, such as the currencies of an account, has a field for each row, named by its place, and buttons to add and to remove one (`app/forms/account-fields.tsx`). `required` takes `currencies.*`, so that an empty row is said to be missing and isn't sent. The button that removes a row ignores a `detail` above 1, because the next row moves up under the pointer.
+- **A removable row keeps its own identity in the draft.** Use `fieldOrigin` on `Form` to find the old path of a field in the version the API refused. Send the rows in their current order, without the identity. Test that removing a middle row moves the next refusal with its field.
+- Use an exact indexed path in `required` when what is needed depends on the row, such as a fee named by asset or currency. Test that leaving a row blank sends nothing.
 - **What isn't on the screen isn't sent.** A field that shows for one choice alone, such as the country of a wallet, is left out of the request and of `fieldNames` for any other. And what isn't sent isn't shown as chosen: the field goes with the choice that it depends on.
 - An amount is `<AmountField>`: `type="text"` with `inputMode="decimal"`, never `type="number"`, which rounds, takes `1e5` and changes with the mouse wheel. A date is `<DateField>`, without a maximum.
 - Check in the browser only what spares a round trip: required, a form of amount that can't be read. The API's rules stay with the API. Don't copy one, such as "received before sent".
@@ -73,9 +75,11 @@ The action is that of a form: `readSubmission`, the same answers, and for a look
 ## Refusals
 
 - Return `refused(error, fieldNames)`, with the API's status. It puts each reason beside its field, and what has no field on the screen at the top. **Nothing may be dropped.** Test a path that the form doesn't have.
+- If an action cannot turn a field's value into a request, return a field refusal with the attempt's ID. This clears the mark so the person can edit the draft or discard it.
 - Beside the field means: the text is in the field's `aria-describedby`, the field has `aria-invalid`, which the fields of `app/components/` do with what they get as `refusal`, and the focus moves to the first refused field, or to the summary.
 - **A `403` and a `404` are pages**, also for an action: `throw pageFailure(error, id)`, with the ID of the version, so that the error page clears its mark.
 - Say the details in words and with components: the shortfall as `<Shortfall>`, the day as `<BusinessDate>`. The shared `Refusal` shows them, so a new kind of detail goes there and in `RefusalDetails`. The action returns what the screen shows, never the IDs that the API states and no screen needs.
+- Say a shortfall at the top when the API gives no field path and the form offers more than one possible amount.
 - `409 stale_revision` shows the newer state and keeps the text. Never repeat with the newer revision without asking.
 
 ## The key
@@ -91,6 +95,7 @@ For operations, corrections, uploads and commits:
 - **A note of a save that stays above the next entry says which one it means**, such as "The entry before this one was saved" after "Save and add another". A bare "Saved" would stand over a refusal or an unknown outcome.
 - **While a mark of another version is left, say that its outcome isn't known**, beside whatever the last attempt was told, and never that nothing was saved.
 - **What was saved earlier and [says the same](../../../docs/architecture.md#what-says-the-same) as the fields is a save**, and not a saved version beside another text.
+- Give a keyed form `sameVersion` if its draft keeps fields that its request leaves out. Compare the submitted fields with `areSame` and keep the order and number of submitted rows.
 - **An attempt that sends a marked version again says nothing about the attempt before** unless the ledger got as far as the key. So its mark stays after a `403`, a ledger that can't be reached and `identity_provider_unavailable`.
 - `idempotency_key_reused` means that an earlier version was saved, and names no record. The action sends the other marked versions again with the same key until the API repeats its answer. Then show what was saved beside what was typed. Never answer it with a new key.
 

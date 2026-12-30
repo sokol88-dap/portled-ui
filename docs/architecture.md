@@ -532,13 +532,19 @@ Operations come a page at a time, the newest first: on the page of an account, i
 
 ### Adding an operation
 
-`operations/new/:type` is one route with one `<Form>`, one draft and one key for every kind. `:type` says which kind is chosen when the form opens. From then on the kind is the value `type`, and choosing another one changes that value alone, without a navigation. With a draft and a key for each kind, a change from "Money in" to "Money out" after a lost answer would take a new key, and record both.
+`operations/new/:type` is one route with one `<Form>`, one draft and one key for every kind. `:type` says which kind is chosen when the form opens. From then on the kind is the value `type`. Choosing another kind carries the account and day across without navigating. With a draft and a key for each kind, a change from "Money in" to "Money out" after a lost answer would take a new key, and record both.
 
 - **A kind is one object**, `Kind` of `app/forms/operations/kinds.ts`: its label, the paths of the request that it has a field for, its amounts, the field that a shortfall stands beside, what is required, the request that the values become, its fields, and a version in words. A step that adds a kind adds its file and its line in `KINDS`. A kind that isn't there yet isn't offered.
 - **The request is made of the kind's own names, in a fixed order**, so that a version gives the same bytes after a reload.
-- **The address can fill in** `account_id`, `asset_id` and `booked_on`. An asset that is a currency becomes its code. What the person doesn't have is left empty.
+- **The address can fill in** `account_id`, `asset_id` and `booked_on`. A kind maps those names to its own fields. Money in and out can name a currency by code. A transfer names an existing asset by ID. What the person doesn't have is left empty.
 - **What the account held at the end of the day before** stands beside the form, from `GET /positions`. It is asked for once when the form opens, and after another account or day only by a button, because a date field reports each part that is typed. `operations/held` answers it, because account and day change while the person types, and the address and the draft must not.
 - **If the session is gone when it asks**, the sign-in leads back to that route as a document, which redirects to the form by `safeReturnTo`.
+
+### Recording a transfer's arrival
+
+The account pages show the transit holding for the chosen day on both accounts named by its holder. Its link leads to the transfer's own operation and history. The operation offers **It has arrived** while its current facts leave the receipt date open.
+
+The arrival form sends a keyed correction with its original revision number, the reason and the receipt date. The action takes replacement facts from the operation's current revision when it matches the form. It adds the receipt date and sends the entire replacement, including fees and named lots. The draft keeps the original facts for replay. If the operation has advanced since the form opened, the API can replay a saved correction under the same key or refuse the older expected revision. A stale refusal shows the current revision and receipt date when available, with the typed date and reason still on the form.
 
 ### What says the same
 
@@ -547,6 +553,7 @@ Nobody may record a version again by only writing it another way. So `areSame` o
 - **An amount goes by its decimal value**: "700", "7 00" and "700.00" are one amount. Only the paths in `amounts` are amounts, and a minus sign is part of one only with `signedAmounts`. Nothing is calculated.
 - **An amount that can't be read goes by its characters**, such as "1,000", which could be two amounts.
 - **Every other field goes by its characters.**
+- **An operation compares the fields of its request.** Fields kept for an inactive choice and fee row identities belong to the draft. The order and number of fee rows still count.
 
 ### A page with several requests
 

@@ -3,11 +3,22 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 
 import { signInPath } from "../../app/.server/identity/return-to";
+import type { TransferRequest } from "../../app/contract/api";
 import { type Submission, written } from "../../app/forms/submission";
 import type { Values } from "../../app/forms/values";
 import { text } from "../../app/text/text";
 import { keeps, madeId } from "../support/operations";
-import { ACCOUNT, holds, portfolio } from "../support/portfolio";
+import {
+  ACCOUNT,
+  amount,
+  ASSET,
+  day,
+  detail,
+  holds,
+  id,
+  operation,
+  portfolio,
+} from "../support/portfolio";
 import { logOf, type Server, startServer } from "../support/server";
 import { StandInApi } from "../support/stand-in-api";
 import { StandInKeycloak } from "../support/stand-in-keycloak";
@@ -128,6 +139,81 @@ test("a form of another person sends nothing", async () => {
 
   expect(status).toBe(409);
   expect(sentBy(person)).toEqual([]);
+});
+
+const CORRECT = "POST /operations/{operation_id}/corrections";
+const TRANSFER = id(41);
+const ARRIVAL = "/operations/" + TRANSFER + "/arrived";
+const FACTS: TransferRequest = {
+  type: "transfer",
+  from_account_id: ACCOUNT.brokerC,
+  to_account_id: ACCOUNT.brokerD,
+  asset_id: ASSET.share,
+  quantity: amount("4"),
+  sent_on: day("2026-10-28"),
+  fees: [
+    {
+      account_id: ACCOUNT.wallet,
+      asset_id: ASSET.ether,
+      quantity: amount("0.001"),
+    },
+  ],
+};
+const ARRIVAL_VALUES = {
+  _revision: "1",
+  _facts: JSON.stringify({ ...FACTS, quantity: "999" }),
+  _operation_id: id(42),
+  received_on: "2026-10-30",
+  reason: "Date from the statement",
+};
+
+test("arrival uses the operation in the address, the ledger facts and the form key", async () => {
+  const { person, visitor } = await someone();
+  const original = operation(41, "transfer", FACTS.sent_on, []);
+  const replace = { ...FACTS, received_on: day("2026-10-30") };
+  api
+    .for(person.subject)
+    .answers(
+      "GET /operations/{operation_id}",
+      detail(original, { facts: FACTS }),
+    );
+  api.for(person.subject).answers(CORRECT, {
+    operation: detail({ ...original, revision: 2 }, { facts: replace }),
+    balances: [],
+  });
+
+  const response = await send(visitor, save(person, ARRIVAL_VALUES), ARRIVAL);
+  expect(response.status).toBe(200);
+  const corrections = api
+    .requests(person.subject)
+    .filter(({ call }) => call === CORRECT);
+  expect(
+    corrections.map(({ path, headers, body }) => ({
+      path,
+      key: headers["idempotency-key"],
+      body,
+    })),
+  ).toEqual([
+    {
+      path: { operation_id: TRANSFER },
+      key: KEY,
+      body: { expected_revision: 1, reason: ARRIVAL_VALUES.reason, replace },
+    },
+  ]);
+});
+
+test("arrival without a key is refused before reading or changing the operation", async () => {
+  const { person, visitor } = await someone();
+  const response = await send(
+    visitor,
+    save(person, ARRIVAL_VALUES, { key: null }),
+    ARRIVAL,
+  );
+
+  expect(response.status).toBe(400);
+  const calls = api.requests(person.subject).map(({ call }) => call);
+  expect(calls).not.toContain("GET /operations/{operation_id}");
+  expect(calls).not.toContain(CORRECT);
 });
 
 const held = (query: Record<string, string>) =>

@@ -26,6 +26,13 @@ const NAMES = [
 ] as const;
 const AMOUNTS = ["quantity"] as const;
 
+const submitted = (values: Values): Values =>
+  Object.fromEntries(
+    NAMES.flatMap((name) =>
+      Object.hasOwn(values, name) ? [[name, valueOf(values, name)]] : [],
+    ),
+  );
+
 export const cashIn = cash(
   "cash_in",
   text("entry.cash_in"),
@@ -45,7 +52,9 @@ function cash(
   return {
     type,
     label,
-    names: NAMES,
+    account: "account_id",
+    day: "booked_on",
+    names: () => NAMES,
     amounts: AMOUNTS,
     short: "quantity",
     required: (values) => [
@@ -54,17 +63,11 @@ function cash(
       "booked_on",
       valueOf(values, "asset_id") === "" ? "currency" : "asset_id",
     ],
-    request: (values) => {
-      const sent = Object.fromEntries(
-        NAMES.flatMap((name) =>
-          Object.hasOwn(values, name) ? [[name, valueOf(values, name)]] : [],
-        ),
-      );
-      return {
-        type,
-        ...toBody<Omit<CashInRequest, "type">>(sent, AMOUNTS),
-      };
-    },
+    submitted,
+    request: (values) => ({
+      type,
+      ...toBody<Omit<CashInRequest, "type">>(submitted(values), AMOUNTS),
+    }),
     Fields: CashFields,
     Sentence: ({ values, entry }) => (
       <Sentence id={sentence} values={values} entry={entry} />
@@ -113,11 +116,13 @@ function CashFields({
         <option value="">{text("entry.choose_what")}</option>
         <CurrencyOptions {...entry.currencies} />
         <optgroup label={text("entry.assets")}>
-          {entry.assets.map(({ id, name }) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
+          {entry.assets
+            .filter(({ isCurrency }) => !isCurrency)
+            .map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
         </optgroup>
       </SelectField>
       <AmountField {...field("quantity")} label={text("entry.amount")} />

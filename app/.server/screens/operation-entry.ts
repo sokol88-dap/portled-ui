@@ -50,8 +50,13 @@ export async function operationEntryOf(
             ) || byName(one.place.account, other.place.account),
         ),
       assets: assetList
-        .filter(({ fiat_code }) => fiat_code === null)
-        .map(({ id, name }) => ({ id, name }))
+        .map(({ id, name, fiat_code }) => ({
+          id,
+          name: fiat_code ?? name,
+          isCurrency: fiat_code !== null,
+          minorUnits:
+            listed.find(({ code }) => code === fiat_code)?.minor_units ?? null,
+        }))
         .sort((one, other) => byName(one.name, other.name)),
       currencies: { own, others },
       minorUnits: Object.fromEntries(

@@ -55,8 +55,10 @@ export type ShowCurrent<Current> = (
 interface Keyed {
   /** A version in words, to say what was saved or refused. */
   showVersion: (values: Values) => ReactNode;
+  /** Compare what two versions would send when the draft keeps other fields too. */
+  sameVersion?: (one: Values, other: Values) => boolean;
   /** The names that the form after "Save and add another" keeps. */
-  another: readonly string[];
+  another?: readonly string[] | ((values: Values) => readonly string[]);
 }
 
 /** A form has one of the two: what a lost answer leaves open is asked for, or sent again under the key. */
@@ -70,6 +72,8 @@ type Settling<Current> =
   | { keyed: Keyed; showCurrent?: never; fieldsNow?: never };
 
 export type FormProps<Current> = SharedProps & Settling<Current>;
+
+type FieldLabels = Readonly<Record<string, string>>;
 
 interface SharedProps {
   /** For whom it is rendered. */
@@ -87,16 +91,26 @@ interface SharedProps {
   amounts: readonly string[];
   /** Whether such an amount may be below zero, as a balance can. */
   signedAmounts?: boolean;
+  /** Which amounts are on screen when the form offers multiple kinds. */
+  amountsIn?: (values: Values) => readonly string[];
+  /** A field's path in an earlier version, where an editable list may have shifted. */
+  fieldOrigin?: (
+    name: string,
+    values: Values,
+    earlier: Values,
+  ) => string | null;
   /** Where Discard, and "it is there already", lead. */
   back: string;
   /** What a path without a field is called at the top. */
-  labels: Readonly<Record<string, string>>;
+  labels: FieldLabels;
+  /** Extra field labels for the kind of entry that was sent. */
+  labelsIn?: (values: Values) => FieldLabels;
   submitLabel: string;
   /**
    * What stands there instead of the button that saves, if what the address names takes no change any more. A version that
    * was sent before is still looked up.
    */
-  closed?: ReactNode;
+  closed?: ReactNode | ((refused: Refused | null) => ReactNode);
   /** `required` is what has to be filled in now, and `refused` what the ledger said no to, for words that depend on it. */
   children: (
     fields: Fields,
@@ -170,7 +184,9 @@ export function Form<Current>(props: FormProps<Current>) {
         <Button type="submit" primary disabled>
           {submitLabel}
         </Button>
-        {props.keyed && <Button disabled>{text("form.save_and_add")}</Button>}
+        {props.keyed?.another && (
+          <Button disabled>{text("form.save_and_add")}</Button>
+        )}
       </div>
     </form>
   );
@@ -329,8 +345,11 @@ function OpenedForm<Current>({
   required,
   amounts,
   signedAmounts,
+  amountsIn,
+  fieldOrigin,
   back,
   labels,
+  labelsIn,
   submitLabel,
   showCurrent,
   fieldsNow,
@@ -363,6 +382,9 @@ function OpenedForm<Current>({
     keyed !== undefined,
   );
   const { values } = draft;
+  const sameVersion = (before: Values) =>
+    keyed?.sameVersion?.(before, values) ??
+    areSame(before, values, amounts, signedAmounts);
   const needed = neededNow(required, lookedUp, values);
   const form = useRef<HTMLFormElement>(null);
   const summary = useRef<HTMLDivElement>(null);
@@ -380,7 +402,7 @@ function OpenedForm<Current>({
       key: draft.key,
       values: newest.values,
       marked: draft.marked,
-      differs: !areSame(newest.values, values, amounts, signedAmounts),
+      differs: !sameVersion(newest.values),
     };
   });
   const [stopped, setStopped] = useState<Stopped | null>(null);
@@ -422,7 +444,7 @@ function OpenedForm<Current>({
     (answer?.state === "saved" && !sent?.differs) ||
     (answer?.state === "saved_before" &&
       earlier !== undefined &&
-      areSame(earlier.values, values, amounts, signedAmounts))
+      sameVersion(earlier.values))
       ? answer
       : null;
   /** The earlier version that was saved, while the fields say something else. */
@@ -449,7 +471,11 @@ function OpenedForm<Current>({
   const isOver = recorded !== null || answer?.state === "other_person";
   const isLocked =
     isUnderWay || !isSettled || isUnfinished || savedBefore !== null;
-  const isClosed = closed !== null && closed !== false;
+  const closing =
+    typeof closed === "function"
+      ? closed(answer?.state === "refused" ? answer : null)
+      : closed;
+  const isClosed = closing !== null && closing !== false;
   /** Nothing may be sent before a look-up has succeeded. */
   const isStuck = !isSettled && !isSaving;
   const current =
@@ -505,8 +531,13 @@ function OpenedForm<Current>({
       draft.clear();
       // Without a session every page of ours leads to sign in, and that would take the place of the signing out.
       if (draft.hasEnded()) return;
-      if (sent?.isAnother && keyed) {
-        onNewForm(only(sent.values ?? {}, keyed.another));
+      if (sent?.isAnother && keyed?.another) {
+        const values = sent.values ?? {};
+        const names =
+          typeof keyed.another === "function"
+            ? keyed.another(values)
+            : keyed.another;
+        onNewForm(only(values, names));
         // This page again, with the note of the save, which then stands above the next entry.
         void navigate(pathname + search, wayOn(recorded.on, { another: true }));
       } else
@@ -548,7 +579,12 @@ function OpenedForm<Current>({
   /** All of it is one event, so that no second one finds a gap. */
   const save = (isAnotherNext = false) => {
     if (sendingRef.current !== null || isLocked || isOver || isClosed) return;
-    const problems = problemsIn(values, needed, amounts, signedAmounts);
+    const problems = problemsIn(
+      values,
+      needed,
+      amountsIn?.(values) ?? amounts,
+      signedAmounts,
+    );
     if (Object.keys(problems).length > 0) {
       setStopped({ values, problems, reason: null });
       return;
@@ -599,21 +635,23 @@ function OpenedForm<Current>({
   /** It is about what stood there then, and says nothing about what was typed since. */
   const refusalOf = (name: string): ReactNode => {
     const about = stopped ?? sent;
+    if (about?.values == null) return null;
+    const origin = fieldOrigin ? fieldOrigin(name, values, about.values) : name;
     if (
-      about?.values == null ||
-      valueOf(about.values, name) !== valueOf(values, name)
+      origin === null ||
+      valueOf(about.values, origin) !== valueOf(values, name)
     )
       return null;
-    if (stopped !== null) return valueOf(stopped.problems, name) || null;
+    if (stopped !== null) return valueOf(stopped.problems, origin) || null;
     if (
       answer?.state !== "refused" ||
       isUnfinished ||
       // Then all of it stands at the top, beside the version that it is about.
       sent?.differs ||
-      !Object.hasOwn(answer.fields, name)
+      !Object.hasOwn(answer.fields, origin)
     )
       return null;
-    const reasons = answer.fields[name] ?? [];
+    const reasons = answer.fields[origin] ?? [];
     const words = reasons.map(reasonText).join(" ");
     const shortfall = reasons.includes(SHORT)
       ? answer.details?.shortfall
@@ -629,6 +667,7 @@ function OpenedForm<Current>({
 
   /** What this attempt was told, or why it never left. */
   const whatIsWrongNow = (): ReactNode => {
+    const named = { ...labels, ...labelsIn?.(sent?.values ?? values) };
     if (stopped !== null)
       return stopped.reason !== null && text(NOT_SENT[stopped.reason]);
     if (savedBefore !== null)
@@ -653,7 +692,7 @@ function OpenedForm<Current>({
               ),
               ...answer.others,
             ]}
-            labels={labels}
+            labels={named}
           />
         </>
       );
@@ -674,7 +713,7 @@ function OpenedForm<Current>({
     if (answer?.state === "unreachable" && isEarlierOpen)
       return <p>{whyDown(answer.why)}</p>;
     if (answer !== null && answer.state !== "saved_before")
-      return whatHappened(answer, labels);
+      return whatHappened(answer, named);
     return isUnknown && text("form.unknown");
   };
 
@@ -738,7 +777,7 @@ function OpenedForm<Current>({
             {submitLabel}
           </Button>
         )}
-        {keyed && (
+        {keyed?.another && (
           <Button
             key="another"
             onClick={() => {
@@ -794,7 +833,7 @@ function OpenedForm<Current>({
         </div>
       ) : (
         <>
-          {isClosed && <div className={styles.current}>{closed}</div>}
+          {isClosed && <div className={styles.current}>{closing}</div>}
           {current !== null && (
             <section className={styles.current} aria-labelledby={currentId}>
               <h2 id={currentId}>{text("form.current")}</h2>
@@ -936,7 +975,7 @@ export function problemsIn(
 /** The reason at the top. After a save there is none. */
 function whatHappened<Current>(
   answer: Exclude<FormAnswer<Current>, { state: "saved_before" }>,
-  labels: FormProps<Current>["labels"],
+  labels: FieldLabels,
 ): ReactNode {
   switch (answer.state) {
     case "saved":
@@ -976,7 +1015,7 @@ export function Refusal({
   /** Those with a field on the screen, where their reasons stand. */
   fields?: Refused["fields"];
   details?: Refused["details"] | undefined;
-  labels: Readonly<Record<string, string>>;
+  labels: FieldLabels;
 }) {
   const sentence = reasonText(reason ?? "");
   const { shortfall, operations, newer } = details ?? {};
@@ -1022,7 +1061,10 @@ export function Refusal({
           {others.map(({ path, reason }, index) => (
             <li key={index}>
               {text("form.labelled", {
-                label: valueOf(labels, path) || text("form.other_path"),
+                label:
+                  valueOf(labels, path) ||
+                  valueOf(labels, path.replace(/(?<=\.)\d+(?=\.|$)/g, "*")) ||
+                  text("form.other_path"),
                 reason: reasonText(reason),
               })}
             </li>

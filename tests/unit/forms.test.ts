@@ -640,6 +640,19 @@ describe("what keeps a form from being sent", () => {
       {},
     );
   });
+
+  test("an exact list path is required only at its named index, alongside wildcard paths", () => {
+    expect(
+      problemsIn(
+        { "fees.0.account_id": "", "fees.1.currency": "" },
+        ["fees.1.account_id", "fees.*.currency"],
+        [],
+      ),
+    ).toEqual({
+      "fees.1.account_id": reasonText("missing"),
+      "fees.1.currency": reasonText("missing"),
+    });
+  });
 });
 
 test.each([

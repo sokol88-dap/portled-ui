@@ -17,7 +17,13 @@ import { balanceSnapshots } from "../api/ledger";
 import { portfolioSummary } from "../api/portfolio";
 import { countries } from "../api/reference";
 import { type Statement, statementOf } from "./assets";
-import { byName, namesOf, receiversIn, type Unit as NamedUnit } from "./names";
+import {
+  byName,
+  type Held,
+  namesOf,
+  receiversIn,
+  type Unit as NamedUnit,
+} from "./names";
 import { amongOperations, openingsOfPage } from "./opening-pages";
 import {
   entryOf,
@@ -47,6 +53,7 @@ export interface AccountPage {
   /** The balance is that of the latest statement, and the operations don't change it. */
   followsStatements: boolean;
   holdings: Holding[];
+  transit: TransitHolding[];
   /** One page, the newest first, and the openings that belong there. */
   entries: Entry[];
   /** `null` on the last page. */
@@ -56,6 +63,15 @@ export interface AccountPage {
 
 interface Terms extends Omit<Required<DepositTerms>, "expected_payments"> {
   expected_payments: (ExpectedPayment & { minorUnits: number | null })[];
+}
+
+interface TransitHolding {
+  operationId: string;
+  assetId: string;
+  place: Extract<Held["place"], { sentOn: Day }>;
+  unit: Unit;
+  quantity: SummaryHolding["quantity"];
+  history: SummaryHolding["history_status"];
 }
 
 interface Holding {
@@ -186,6 +202,28 @@ export async function accountPage(
         statement: withId(statementOf(one), one.statement?.id),
       }))
       .sort(byUnit),
+    transit: held.flatMap(({ holder, asset_id, quantity, history_status }) => {
+      if (
+        holder.kind !== "transit" ||
+        (holder.from_account_id !== account.id &&
+          holder.to_account_id !== account.id)
+      )
+        return [];
+      return [
+        {
+          operationId: holder.operation_id,
+          assetId: asset_id,
+          place: {
+            from: names.placeOf(holder.from_account_id),
+            to: names.placeOf(holder.to_account_id),
+            sentOn: holder.sent_on,
+          },
+          unit: unitOf(asset_id),
+          quantity,
+          history: history_status,
+        },
+      ];
+    }),
     entries: amongOperations(
       openingsOfPage(openingEntries, {
         operations: operationEntries,

@@ -566,6 +566,32 @@ The skills are complete already: they came with the design. This step proves the
 
 **Done when.** `npm run test:browser -- transfers` passes.
 
+### 3.3.2 Intermittent browser failures
+**Goal.** Resolve the intermittent sign-in and post-login ledger failures that block the browser gate.
+
+**Follows.** Step 3.3.1.
+
+**Build.** Reproduce the failures from a cold start with the unfiltered `./scripts/checks` gate, using four Chromium workers and zero retries. Use safe phase timings to locate each failure and establish which, if any, share a cause. Make the smallest fix supported by the evidence. Keep the existing assertions, time limits, and normal suite parallelism.
+
+**Tests to write first.** Add a regression that fails for each confirmed cause. Use the affected account tests to verify the fix under normal four-worker load.
+
+**Done when.** The cause of each failure is established, the regression tests pass with the fix, and the unfiltered `./scripts/checks` gate passes with four workers and zero retries. Passing reruns alone leave the findings open.
+
+### 3.3.3 Transfers: findings left open by review
+**Goal.** A restored arrival draft uses the transfer revision the person explicitly accepts. A cleared asset stays clear when the entry kind changes.
+
+**Follows.** Step 3.3.2.
+
+**Build.**
+- Compare the restored arrival draft's expected revision with the loader's revision. Keep a stale draft closed and offer to apply its receipt date and reason to the latest pending revision. On acceptance, take the replacement from that revision's transfer facts. Let the form finish outstanding marks with their original requests and keys.
+- Clear the retained cash currency when the person explicitly clears the asset in Transfer.
+
+**Files.** `app/routes/operation.arrived.tsx`, `app/routes/operation.new.tsx`, `tests/browser/transfers.spec.ts`.
+
+**Tests to write first.** In `transfers.spec.ts`, reload a stale arrival draft, apply its date and reason explicitly, verify the revision and replacement facts, and cover replay of an outstanding mark. Switch from Money in with GEL to Transfer, clear the asset, and switch back.
+
+**Done when.** `npm run test:browser -- 'tests/browser/transfers\.spec\.ts$'` passes. The correction uses the latest facts only after explicit acceptance, outstanding marks replay the original request under its original key, and Money in stays clear after the asset is cleared in Transfer.
+
 ### 3.4 Exchange
 **Goal.** One currency becomes another, with both sides as the bank booked them.
 
