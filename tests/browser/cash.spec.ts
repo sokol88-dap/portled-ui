@@ -597,7 +597,7 @@ test("an address of a kind that there isn't is no page", async ({
   person,
 }) => {
   ledger(api, person);
-  const response = await open(page, "/operations/new/fx");
+  const response = await open(page, "/operations/new/buy");
   expect(response?.status()).toBe(404);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     text("error.not_found"),
