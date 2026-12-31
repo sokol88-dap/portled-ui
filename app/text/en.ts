@@ -621,6 +621,9 @@ export const en = {
   "arrival.back": "View the transfer",
   "arrival.closed": "This operation is no longer a pending transfer.",
   "arrival.current_revision": "The ledger now has revision {revision}.",
+  "arrival.stale_draft":
+    "This draft is for an earlier revision of the transfer.",
+  "arrival.apply_latest": "Apply to revision {revision}",
   "arrival.facts": "Transfer facts",
   "entry.from_account": "From account",
   "entry.to_account": "To account",

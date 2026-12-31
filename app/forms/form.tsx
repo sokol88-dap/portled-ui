@@ -110,7 +110,16 @@ interface SharedProps {
    * What stands there instead of the button that saves, if what the address names takes no change any more. A version that
    * was sent before is still looked up.
    */
-  closed?: ReactNode | ((refused: Refused | null) => ReactNode);
+  closed?:
+    | ReactNode
+    | ((
+        refused: Refused | null,
+        draft: {
+          values: Values;
+          hasMarks: boolean;
+          replace: (next: Values) => void;
+        },
+      ) => ReactNode);
   /** `required` is what has to be filled in now, and `refused` what the ledger said no to, for words that depend on it. */
   children: (
     fields: Fields,
@@ -151,8 +160,11 @@ export function Form<Current>(props: FormProps<Current>) {
     count: number;
     address: string;
     initial: Values | null;
-  }>({ count: 0, address, initial: null });
-  const kept = opened.address === address ? opened.initial : null;
+    mode: "another" | "replace" | null;
+  }>({ count: 0, address, initial: null, mode: null });
+  const isSame = opened.address === address;
+  const kept = isSame ? opened.initial : null;
+  const mode = isSame ? opened.mode : null;
   if (useHydrated())
     return (
       <OpenedForm
@@ -160,13 +172,14 @@ export function Form<Current>(props: FormProps<Current>) {
         key={JSON.stringify([person, address, opened.count])}
         {...props}
         initial={kept ?? initial}
-        isAnother={kept !== null}
+        openMode={mode}
         address={address}
-        onNewForm={(next) => {
+        onNewForm={(next, nextMode = next === null ? null : "another") => {
           setOpened(({ count }) => ({
             count: count + 1,
             address,
             initial: next,
+            mode: nextMode,
           }));
         }}
       />
@@ -355,15 +368,18 @@ function OpenedForm<Current>({
   fieldsNow,
   keyed,
   closed = null,
-  isAnother,
+  openMode,
   onNewForm,
   children,
 }: FormProps<Current> & {
   address: string;
-  /** Whether "Save and add another" has opened it. */
-  isAnother: boolean;
+  /** Whether this form was opened after "Save and add another" or by replacing a stale draft. */
+  openMode: "another" | "replace" | null;
   /** Opens a new form at this address, with what its fields have at first, or what the page says. */
-  onNewForm: (initial: Values | null) => void;
+  onNewForm: (
+    initial: Values | null,
+    mode?: "another" | "replace" | null,
+  ) => void;
 }) {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
@@ -471,9 +487,18 @@ function OpenedForm<Current>({
   const isOver = recorded !== null || answer?.state === "other_person";
   const isLocked =
     isUnderWay || !isSettled || isUnfinished || savedBefore !== null;
+  const replace = (next: Values) => {
+    if (isLocked || marked.length > 0) return;
+    draft.clear();
+    onNewForm(next, "replace");
+  };
   const closing =
     typeof closed === "function"
-      ? closed(answer?.state === "refused" ? answer : null)
+      ? closed(answer?.state === "refused" ? answer : null, {
+          values,
+          hasMarks: marked.length > 0,
+          replace,
+        })
       : closed;
   const isClosed = closing !== null && closing !== false;
   /** Nothing may be sent before a look-up has succeeded. */
@@ -554,8 +579,16 @@ function OpenedForm<Current>({
   }, [endedId]);
   const begin = useEffectEvent(() => {
     if (sent !== null && sendingRef.current === null) void post(sent);
+    else if (openMode === "replace") {
+      draft.change(initial);
+      form.current
+        ?.querySelector<
+          HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+        >("input:not([type=radio]), select, textarea")
+        ?.focus();
+    }
     // What has just been typed is gone, and the next entry begins at the first field that is empty.
-    else if (isAnother)
+    else if (openMode === "another")
       [
         ...(form.current?.querySelectorAll<
           HTMLInputElement | HTMLSelectElement

@@ -144,7 +144,7 @@ function forKind(
     );
     if (asset?.isCurrency)
       return { ...next, currency: asset.name, asset_id: "" };
-    if (asset) return { ...next, currency: "" };
+    return { ...next, currency: "" };
   }
   if (before.type !== "transfer" && after.type === "transfer") {
     const currency = valueOf(values, "currency");
