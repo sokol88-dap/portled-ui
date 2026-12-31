@@ -1082,3 +1082,180 @@ test("an arrival interrupted by sign-in finishes with a single correction", asyn
   ]);
   expect(writes).toHaveLength(1);
 });
+
+const REVISED_PENDING: TransferRequest = {
+  ...PENDING,
+  quantity: amount("9.5"),
+  received_on: null,
+  fees: [FEES[0]],
+};
+
+function revisedPendingOperation(facts: TransferRequest = REVISED_PENDING) {
+  const sent = leg("transfer_out", ACCOUNT.brokerC, ASSET.share, "-9.5", SENT);
+  const going = leg("transit_in", null, ASSET.share, "9.5", SENT, "in_transit");
+  const base = operation(41, "transfer", SENT, [sent, going]);
+  const updated = detail(base, { facts });
+  return {
+    ...updated,
+    revision: 2,
+    revisions: [
+      ...updated.revisions,
+      revision(2, "transfer", {}, { reason: "Corrected quantity" }),
+    ],
+  };
+}
+
+test("reloading after a stale arrival refusal keeps Save closed until the draft is applied to the latest pending revision", async ({
+  page,
+  api,
+  person,
+}) => {
+  const mine = portfolio();
+  mine.holdings = [];
+  mine.operations = {};
+  mine.details = [transferOf(ORIGINAL)];
+  holds(api, person, mine);
+
+  await open(page, DONE);
+  await arrivalForm(page);
+  const initialDraft = await draftOf(page, person);
+  expect(initialDraft?.key).toMatch(/^[a-f0-9-]{36}$/);
+
+  // Another tab updates the pending transfer to revision 2 with different facts.
+  const revised = revisedPendingOperation();
+  mine.details = [revised];
+  const writes: Correction[] = [];
+  api.for(person.subject).answers(CORRECT, ({ body }) => {
+    const sent = body as { expected_revision: number };
+    if (sent.expected_revision !== 2)
+      throw new Refusal(409, "stale_revision", { current_revision: 2 });
+    const completed = {
+      ...revised,
+      revision: 3,
+      facts: { ...REVISED_PENDING, received_on: RECEIVED },
+      revisions: [
+        ...revised.revisions,
+        revision(3, "transfer", {}, { reason: ARRIVAL_REASON }),
+      ],
+    };
+    mine.details = [completed];
+    const correction = { operation: completed, balances: [] };
+    writes.push(correction);
+    return correction;
+  });
+
+  await save(page).click();
+  await expect(alert(page)).toContainText(reasonText("stale_revision"));
+  await expect(save(page)).toHaveCount(0);
+
+  await page.reload();
+  await untilHydrated(page);
+  await expect(
+    main(page).getByRole("region", { name: text("arrival.facts") }),
+  ).toContainText("9.5");
+  await expect(save(page)).toHaveCount(0);
+  await expect(main(page)).toContainText(text("arrival.stale_draft"));
+  await expect(main(page)).toContainText(
+    text("arrival.current_revision", { revision: 2 }),
+  );
+  await expect(field(page, text("entry.received_on"))).toHaveValue(RECEIVED);
+  await expect(field(page, text("arrival.reason"))).toHaveValue(ARRIVAL_REASON);
+  const apply = button(page, text("arrival.apply_latest", { revision: 2 }));
+  await expect(apply).toBeVisible();
+  await checkScreen(page, { refused: 409 });
+
+  await apply.click();
+  await expect(save(page)).toBeEnabled();
+  await expect(field(page, text("entry.received_on"))).toHaveValue(RECEIVED);
+  await expect(field(page, text("entry.received_on"))).toBeEditable();
+  await expect(field(page, text("arrival.reason"))).toHaveValue(ARRIVAL_REASON);
+  const appliedDraft = await draftOf(page, person);
+  expect(appliedDraft?.values).toMatchObject({
+    _revision: "2",
+    received_on: RECEIVED,
+    reason: ARRIVAL_REASON,
+  });
+  expect(appliedDraft?.key).toMatch(/^[a-f0-9-]{36}$/);
+  expect(appliedDraft?.key).not.toBe(initialDraft?.key);
+
+  await save(page).click();
+  await expect(page).toHaveURL(DONE);
+  expect(writes).toHaveLength(1);
+  const requests = sentTo(api, person, CORRECT);
+  expect(requests).toHaveLength(2);
+  expect(requests[0]?.body).toEqual({
+    expected_revision: 1,
+    reason: ARRIVAL_REASON,
+    replace: { ...ORIGINAL, received_on: RECEIVED },
+  });
+  expect(requests[1]?.body).toEqual({
+    expected_revision: 2,
+    reason: ARRIVAL_REASON,
+    replace: { ...REVISED_PENDING, received_on: RECEIVED },
+  });
+  expect(requests[1]?.headers["idempotency-key"]).toBe(appliedDraft?.key);
+  expect(await draftOf(page, person)).toBeNull();
+});
+
+test("reloading with an outstanding arrival mark against a newer pending revision still replays the original request and key", async ({
+  page,
+  api,
+  person,
+}) => {
+  const mine = portfolio();
+  mine.holdings = [];
+  mine.operations = {};
+  mine.details = [transferOf(ORIGINAL)];
+  holds(api, person, mine);
+
+  const revised = revisedPendingOperation();
+  api.for(person.subject).answers(CORRECT, () => {
+    throw new Refusal(409, "stale_revision", { current_revision: 2 });
+  });
+
+  await open(page, DONE);
+  await arrivalForm(page);
+  const lost = api.closeAfterRequest(CORRECT);
+  await save(page).click();
+  await lost.reached;
+  await expect(alert(page)).toContainText(text("form.unknown"));
+  const marked = await draftOf(page, person);
+  expect(marked?.marked).toHaveLength(1);
+  expect(marked?.key).toMatch(/^[a-f0-9-]{36}$/);
+
+  mine.details = [revised];
+  await page.reload();
+  await untilHydrated(page);
+
+  await expect(alert(page)).toContainText(reasonText("stale_revision"));
+  await expect(save(page)).toHaveCount(0);
+  await expect(
+    button(page, text("arrival.apply_latest", { revision: 2 })),
+  ).toBeVisible();
+  expectArrivalReplay(api, person, marked?.key);
+  await expect
+    .poll(async () => (await draftOf(page, person))?.marked)
+    .toEqual([]);
+  await checkScreen(page, { refused: [502, 409] });
+});
+
+test("clearing the transfer asset keeps Money in empty after switching back", async ({
+  page,
+  api,
+  person,
+}) => {
+  ledger(api, person);
+  await open(page, "/operations/new/cash_in" + SEARCH);
+  const what = field(page, text("entry.what"));
+  await what.selectOption("GEL");
+  await expect(what).toHaveValue("GEL");
+
+  await main(page).getByText(text("entry.transfer"), { exact: true }).click();
+  await expect(what).toHaveValue(ASSET.gel);
+  await what.selectOption("");
+  await expect(what).toHaveValue("");
+
+  await main(page).getByText(text("entry.cash_in"), { exact: true }).click();
+  await expect(what).toHaveValue("");
+  await checkScreen(page);
+});

@@ -9,6 +9,7 @@ import {
   pendingTransfer,
 } from "../.server/screens/transfer-arrival";
 import { BusinessDate } from "../components/business-date";
+import { Button } from "../components/button";
 import { DateField } from "../components/date-field";
 import { DocumentText } from "../components/document-text";
 import { HeldUnits, HoldingPlace } from "../components/holding";
@@ -64,6 +65,7 @@ export async function loader({
       back,
       current: undefined,
       pending: {
+        revision: operation.revision,
         // The form's marked version needs the original JSON even if a reload reads a later revision.
         initial: {
           _revision: String(operation.revision),
@@ -148,17 +150,52 @@ function ArrivalForm({
           reason: text("arrival.reason"),
         }}
         submitLabel={text("form.save")}
-        closed={(refusal) => {
-          if (refusal?.reason === "stale_revision")
+        closed={(refusal, { values, hasMarks, replace }) => {
+          if (refusal?.reason === "stale_revision") {
+            const latest = refusal.details?.latestTransfer;
+            const canApply =
+              !hasMarks &&
+              pending !== null &&
+              latest?.revision === pending.revision &&
+              latest.receivedOn === null &&
+              valueOf(values, "_revision") !== pending.initial._revision;
             return (
               <CurrentTransfer
-                current={refusal.details?.latestTransfer}
+                current={latest}
                 back={back}
+                apply={
+                  canApply
+                    ? {
+                        revision: pending.revision,
+                        onApply: () => {
+                          replace(applyToLatest(pending.initial, values));
+                        },
+                      }
+                    : undefined
+                }
               />
             );
-          return pending === null ? (
-            <CurrentTransfer closed current={current} back={back} />
-          ) : null;
+          }
+          if (pending === null)
+            return <CurrentTransfer closed current={current} back={back} />;
+          if (
+            !hasMarks &&
+            valueOf(values, "_revision") !== pending.initial._revision
+          )
+            return (
+              <CurrentTransfer
+                staleDraft
+                current={{ revision: pending.revision, receivedOn: null }}
+                back={back}
+                apply={{
+                  revision: pending.revision,
+                  onApply: () => {
+                    replace(applyToLatest(pending.initial, values));
+                  },
+                }}
+              />
+            );
+          return null;
         }}
         keyed={{ showVersion: Receipt }}
       >
@@ -181,18 +218,31 @@ function ArrivalForm({
   );
 }
 
+function applyToLatest(latestInitial: Values, values: Values): Values {
+  return {
+    ...latestInitial,
+    received_on: valueOf(values, "received_on"),
+    reason: valueOf(values, "reason"),
+  };
+}
+
 function CurrentTransfer({
   current,
   back,
   closed,
+  staleDraft,
+  apply,
 }: {
   current: RefusalDetails["latestTransfer"];
   back: string;
   closed?: boolean;
+  staleDraft?: boolean;
+  apply?: { revision: number; onApply: () => void } | undefined;
 }) {
   return (
     <div>
       {closed && <p>{text("arrival.closed")}</p>}
+      {staleDraft && <p>{text("arrival.stale_draft")}</p>}
       {current && (
         <p>
           {text("arrival.current_revision", { revision: current.revision })}
@@ -204,6 +254,13 @@ function CurrentTransfer({
             id="entry.transfer_received"
             values={{ day: <BusinessDate date={current.receivedOn} /> }}
           />
+        </p>
+      )}
+      {apply && (
+        <p>
+          <Button primary onClick={apply.onApply}>
+            {text("arrival.apply_latest", { revision: apply.revision })}
+          </Button>
         </p>
       )}
       <p>
