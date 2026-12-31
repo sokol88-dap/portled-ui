@@ -27,13 +27,14 @@ function requestOf(type: string, values: Values) {
 }
 
 describe("manual operations", () => {
-  test("offers money in, money out and transfers", () => {
+  test("offers money in, money out, transfers and exchanges", () => {
     expect(KINDS.map(({ type }) => type)).toEqual([
       "cash_in",
       "cash_out",
       "transfer",
+      "fx",
     ]);
-    expect(kindOf("fx")).toBeNull();
+    expect(kindOf("buy")).toBeNull();
     expect(kindOf("constructor")).toBeNull();
     expect(kindOf("")).toBeNull();
   });
@@ -99,5 +100,66 @@ describe("manual operations", () => {
       "booked_on",
       "asset_id",
     ]);
+  });
+
+  test("fx uses debit day for credit until credit day is changed, and builds fees", () => {
+    const base: Values = {
+      type: "fx",
+      "debit.account_id": A,
+      "debit.currency": "USD",
+      "debit.amount": "1,000.00",
+      "debit.booked_on": "2026-10-01",
+      "credit.account_id": A,
+      "credit.currency": "GEL",
+      "credit.amount": "2,700.00",
+      "credit.booked_on": "2026-10-31",
+    };
+    expect(requestOf("fx", base)).toEqual({
+      type: "fx",
+      debit: {
+        account_id: A,
+        currency: "USD",
+        amount: "1000.00",
+        booked_on: "2026-10-01",
+      },
+      credit: {
+        account_id: A,
+        currency: "GEL",
+        amount: "2700.00",
+        booked_on: "2026-10-01",
+      },
+    });
+    expect(
+      requestOf("fx", {
+        ...base,
+        "credit.booked_on": "2026-10-02",
+        _credit_day_changed: "1",
+        "fees.0._row": "r1",
+        "fees.0.account_id": A,
+        "fees.0.currency": "USD",
+        "fees.0.quantity": "5.00",
+      }),
+    ).toEqual({
+      type: "fx",
+      debit: {
+        account_id: A,
+        currency: "USD",
+        amount: "1000.00",
+        booked_on: "2026-10-01",
+      },
+      credit: {
+        account_id: A,
+        currency: "GEL",
+        amount: "2700.00",
+        booked_on: "2026-10-02",
+      },
+      fees: [
+        {
+          account_id: A,
+          currency: "USD",
+          quantity: "5.00",
+        },
+      ],
+    });
   });
 });

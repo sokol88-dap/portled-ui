@@ -61,18 +61,25 @@ export async function sendOperation(
     lookUp: () => Promise.resolve(null),
     details: (error) =>
       refusalDetails(api, error, {
-        currency: "currency" in request ? request.currency : null,
+        currency:
+          "currency" in request
+            ? request.currency
+            : request.type === "fx" && !request.fees?.length
+              ? request.debit.currency
+              : null,
         signal,
       }),
   });
   if (!("data" in answer) || answer.data.state !== "refused") return answer;
 
   const { reason, fields, details } = answer.data;
-  if (reason === "insufficient_quantity" && details?.shortfall && kind.short)
+  const short =
+    typeof kind.short === "function" ? kind.short(values) : kind.short;
+  if (reason === "insufficient_quantity" && details?.shortfall && short)
     // Only a kind with one possible amount can place a shortfall without a field path.
     answer.data.fields = {
       ...fields,
-      [kind.short]: [...(fields[kind.short] ?? []), reason],
+      [short]: [...(fields[short] ?? []), reason],
     };
   if (reason !== "idempotency_key_reused") return answer;
 

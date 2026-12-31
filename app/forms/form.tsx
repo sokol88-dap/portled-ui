@@ -338,6 +338,8 @@ export function useSubmissions(person: string, draft: Draft) {
     sendingRef,
     post,
     endedId,
+    /** Whether React Router's fetcher has settled after the latest submission. */
+    isIdle: fetcher.state === "idle",
     /** The answer to the last submission that brought one. */
     latest,
   };
@@ -405,7 +407,10 @@ function OpenedForm<Current>({
   const form = useRef<HTMLFormElement>(null);
   const summary = useRef<HTMLDivElement>(null);
   const currentId = useId();
-  const { sendingRef, post, endedId, latest } = useSubmissions(person, draft);
+  const { sendingRef, post, endedId, isIdle, latest } = useSubmissions(
+    person,
+    draft,
+  );
   const [sent, setSent] = useState<Attempt | null>(() => {
     // A mark from before means that nobody knows what became of that version.
     const newest = draft.marked.at(-1);
@@ -423,7 +428,9 @@ function OpenedForm<Current>({
   });
   const [stopped, setStopped] = useState<Stopped | null>(null);
 
-  const isUnderWay = sent !== null && sent.id !== endedId;
+  const isUnderWay =
+    sent !== null &&
+    (sent.id !== endedId || (!isIdle && latest?.id !== sent.id));
   // React Router keeps the answer to the submission before. `null` for a submission that has ended without one, too.
   const answer =
     !isUnderWay && latest !== undefined && latest.id === sent?.id
@@ -550,6 +557,8 @@ function OpenedForm<Current>({
   const take = useEffectEvent(() => {
     // Also the first rendering comes here, before anything was sent.
     if (endedId === null || endedId !== sendingRef.current) return;
+    // Wait until React Router has committed the fetcher's answer (or settled without one).
+    if (!isIdle && latest?.id !== endedId) return;
     sendingRef.current = null;
     if (recorded !== null) {
       // The other way round the draft would outlive the save.
@@ -576,7 +585,7 @@ function OpenedForm<Current>({
   });
   useEffect(() => {
     take();
-  }, [endedId]);
+  }, [endedId, isIdle, latest]);
   const begin = useEffectEvent(() => {
     if (sent !== null && sendingRef.current === null) void post(sent);
     else if (openMode === "replace") {

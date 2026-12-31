@@ -120,7 +120,7 @@ test.each<[string, Partial<Submission>]>([
   ["with a key that isn't one", { key: "1" }],
   ["with a key of two lines", { key: `${KEY}\r\nx: y` }],
   ["that only asks", { values: null, version: null }],
-  ["of a kind that isn't there", { values: { ...VALUES, type: "fx" } }],
+  ["of a kind that isn't there", { values: { ...VALUES, type: "buy" } }],
   ["without a kind", { values: {} }],
 ])("a submission %s is refused, and nothing is sent", async (_, more) => {
   const { person, visitor } = await someone();

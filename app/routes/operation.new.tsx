@@ -14,6 +14,7 @@ import { otherPerson } from "../forms/answer";
 import { feeFieldOrigin, feeKeys } from "../forms/FeeRows";
 import { type Fields, Form } from "../forms/form";
 import { cashIn } from "../forms/operations/cash";
+import { fxLabels, syncFxCreditDay } from "../forms/operations/fx";
 import { HeldBefore } from "../forms/operations/held-before";
 import {
   type Entry,
@@ -120,7 +121,10 @@ function sameOperation(one: Values, other: Values): boolean {
   const kind = kindIn(one);
   if (kind.type !== kindIn(other).type) return false;
   // An empty fee still changes the request's list. A row's draft identity does not.
-  if (kind.type === "transfer" && feeKeys(one).length !== feeKeys(other).length)
+  if (
+    (kind.type === "transfer" || kind.type === "fx") &&
+    feeKeys(one).length !== feeKeys(other).length
+  )
     return false;
   return areSame(kind.submitted(one), kind.submitted(other), kind.amounts);
 }
@@ -132,7 +136,7 @@ function forKind(
   after: Kind,
   entry: Entry,
 ): Values {
-  const next = {
+  let next: Values = {
     ...values,
     type: after.type,
     [after.account]: valueOf(values, before.account),
@@ -142,17 +146,25 @@ function forKind(
     const asset = entry.assets.find(
       ({ id }) => id === valueOf(values, "asset_id"),
     );
-    if (asset?.isCurrency)
-      return { ...next, currency: asset.name, asset_id: "" };
-    return { ...next, currency: "" };
+    next = asset?.isCurrency
+      ? { ...next, currency: asset.name, asset_id: "" }
+      : { ...next, currency: "" };
+  }
+  if (after.type === "fx") {
+    next = syncFxCreditDay(next);
+    if (before.type !== "fx") {
+      const currency = valueOf(next, "currency");
+      if (currency && valueOf(next, "debit.currency") === "")
+        next = { ...next, "debit.currency": currency };
+    }
   }
   if (before.type !== "transfer" && after.type === "transfer") {
-    const currency = valueOf(values, "currency");
+    const currency = valueOf(next, "currency");
     if (currency) {
       const asset = entry.assets.find(
         ({ name, isCurrency }) => isCurrency && name === currency,
       );
-      return { ...next, asset_id: asset?.id ?? "" };
+      next = { ...next, asset_id: asset?.id ?? "" };
     }
   }
   return next;
@@ -174,15 +186,16 @@ function Adding({ person, back, entry, initial }: Shown) {
         asset_id: text("entry.what"),
         quantity: text("entry.amount"),
       }}
-      labelsIn={(values) =>
-        kindIn(values).type === "transfer"
-          ? transferLabels
-          : {
-              account_id: text("entry.account"),
-              currency: text("entry.what"),
-              booked_on: text("entry.day"),
-            }
-      }
+      labelsIn={(values) => {
+        const { type } = kindIn(values);
+        if (type === "transfer") return transferLabels;
+        if (type === "fx") return fxLabels;
+        return {
+          account_id: text("entry.account"),
+          currency: text("entry.what"),
+          booked_on: text("entry.day"),
+        };
+      }}
       submitLabel={text("form.save")}
       keyed={{
         sameVersion: sameOperation,

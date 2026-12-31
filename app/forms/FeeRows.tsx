@@ -93,7 +93,8 @@ export function FeeRows({
   change,
   field,
   entry,
-}: Fields & { entry: Entry }) {
+  dayHint = text("entry.fee_day_hint"),
+}: Fields & { entry: Entry; dayHint?: string }) {
   const rows = feeKeys(values);
   const list = useRef<HTMLFieldSetElement>(null);
   const add = useRef<HTMLButtonElement>(null);
@@ -143,7 +144,7 @@ export function FeeRows({
             <DateField
               {...field(name("booked_on"))}
               label={text("entry.fee_day")}
-              hint={text("entry.fee_day_hint")}
+              hint={dayHint}
             />
             <div className={styles.remove}>
               <Button
@@ -163,7 +164,7 @@ export function FeeRows({
       <div>
         <Button
           ref={add}
-          disabled={field("_receipt").readOnly}
+          disabled={field("type").readOnly}
           onClick={() => {
             flushSync(() => {
               change({

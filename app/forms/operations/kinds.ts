@@ -9,6 +9,7 @@ import type { Calls } from "../../contract/api";
 import type { Fields } from "../form";
 import type { Values } from "../values";
 import { cashIn, cashOut } from "./cash";
+import { fx } from "./fx";
 import { transfer } from "./transfer";
 
 type OperationRequest = Calls["POST /operations"]["body"];
@@ -42,7 +43,7 @@ export interface Kind {
   /** Which of them are amounts. */
   amounts: readonly string[];
   /** The amount field for a shortfall without a field path, when there is only one possible amount. */
-  short?: string;
+  short?: string | ((values: Values) => string | undefined);
   required: (values: Values) => readonly string[];
   /** The flat fields shared by the request and its comparison with an earlier version. */
   submitted: (values: Values) => Values;
@@ -53,7 +54,7 @@ export interface Kind {
   Sentence: ComponentType<{ values: Values; entry: Entry }>;
 }
 
-export const KINDS: readonly Kind[] = [cashIn, cashOut, transfer];
+export const KINDS: readonly Kind[] = [cashIn, cashOut, transfer, fx];
 
 export function kindOf(type: string): Kind | null {
   return KINDS.find((kind) => kind.type === type) ?? null;
