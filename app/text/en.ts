@@ -652,6 +652,7 @@ export const en = {
   "entry.related_option_unit": "{type}, {day} ({unit})",
   "entry.related_option_amount": "{type}, {day} ({amount} {unit})",
   "entry.related_option_numbered": "{label} (#{number})",
+  "entry.related_option_restored": "#{number} {label}",
   "entry.related_choose_account":
     "Choose an account to see its latest operations.",
   "entry.related_none_found": "No recent operations found for this account.",

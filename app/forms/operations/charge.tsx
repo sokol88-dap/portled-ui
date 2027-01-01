@@ -4,7 +4,12 @@
 import { useContext, useEffect, useEffectEvent } from "react";
 import { href, useFetcher, useLocation } from "react-router";
 
-import { type Decimal, format, parseTyped } from "../../amounts/amount";
+import {
+  asDecimal,
+  type Decimal,
+  format,
+  parseTyped,
+} from "../../amounts/amount";
 import { AmountsHidden } from "../../amounts/hidden";
 import { Amount } from "../../components/amount";
 import { AmountField } from "../../components/amount-field";
@@ -13,6 +18,7 @@ import { CurrencyOptions } from "../../components/currency-options";
 import { DateField } from "../../components/date-field";
 import { HoldingPlace } from "../../components/holding";
 import { useHydrated } from "../../components/hydrated";
+import { Message } from "../../components/message";
 import { nameOfUnit } from "../../components/names";
 import { SelectField } from "../../components/select-field";
 import type {
@@ -62,6 +68,7 @@ const RELATED_ACCOUNT = "_related_account_id";
 const RELATED_TYPE = "_related_type";
 const RELATED_ON = "_related_on";
 const RELATED_UNIT = "_related_unit";
+const RELATED_MINOR_UNITS = "_related_minor_units";
 const RELATED_QUANTITY = "_related_quantity";
 
 const CLEARED_RELATED: Values = {
@@ -70,6 +77,7 @@ const CLEARED_RELATED: Values = {
   [RELATED_TYPE]: "",
   [RELATED_ON]: "",
   [RELATED_UNIT]: "",
+  [RELATED_MINOR_UNITS]: "",
   [RELATED_QUANTITY]: "",
 };
 
@@ -189,12 +197,12 @@ function ChargeFields({
   const answer = fetcher.data?.accountId === accountId ? fetcher.data : null;
   const latest = answer?.latest ?? null;
 
-  const relatedHint =
-    accountId === ""
-      ? text("entry.related_choose_account")
-      : answer !== null && latest === null
+  const relatedNotice =
+    answer === null
+      ? undefined
+      : latest === null
         ? text("entry.related_unknown")
-        : latest?.length === 0
+        : latest.length === 0
           ? text("entry.related_none_found")
           : undefined;
 
@@ -203,6 +211,11 @@ function ChargeFields({
   const accountField = field("account_id");
   const relatedField = field("related_operation_id");
   const options = relatedOptionLabels(latest ?? [], amountsHidden);
+  const restoredLabel =
+    selectedOperation !== "" &&
+    !options.some(({ id }) => id === selectedOperation)
+      ? restoredOptionLabel(selectedOperation, values, entry, amountsHidden)
+      : null;
 
   return (
     <>
@@ -270,6 +283,7 @@ function ChargeFields({
             return;
           }
           const chosen = (latest ?? []).find(({ id }) => id === value);
+          const minorUnits = chosen?.minorUnits ?? null;
           change({
             ...values,
             related_operation_id: value,
@@ -277,19 +291,24 @@ function ChargeFields({
             [RELATED_TYPE]: chosen?.type ?? "",
             [RELATED_ON]: chosen?.on ?? "",
             [RELATED_UNIT]: chosen?.unit ?? "",
+            [RELATED_MINOR_UNITS]:
+              minorUnits === null ? "" : ".".padEnd(minorUnits + 1, "0"),
             [RELATED_QUANTITY]: chosen?.quantity ?? "",
           });
         }}
         label={text("entry.related_operation")}
-        hint={relatedHint}
+        hint={
+          <>
+            {accountId === "" && text("entry.related_choose_account")}
+            <Message tone="note">{relatedNotice}</Message>
+            {restoredLabel !== null && <p>{restoredLabel}</p>}
+          </>
+        }
       >
         <option value="">{text("entry.related_none")}</option>
-        {selectedOperation !== "" &&
-          !options.some(({ id }) => id === selectedOperation) && (
-            <option value={selectedOperation}>
-              {text("entry.related_chosen")}
-            </option>
-          )}
+        {restoredLabel !== null && (
+          <option value={selectedOperation}>{restoredLabel}</option>
+        )}
         {options.map(({ id, label }) => (
           <option key={id} value={id}>
             {label}
@@ -300,43 +319,88 @@ function ChargeFields({
   );
 }
 
+function relatedMinorUnits(
+  values: Values,
+  unit: string,
+  { assets, minorUnits }: Entry,
+): number | null {
+  if (Object.hasOwn(values, RELATED_MINOR_UNITS)) {
+    const padding = valueOf(values, RELATED_MINOR_UNITS);
+    return /^\.0*$/.test(padding) ? padding.length - 1 : null;
+  }
+  if (
+    !Object.hasOwn(minorUnits, unit) ||
+    assets.some(({ name, isCurrency }) => !isCurrency && name === unit)
+  ) {
+    return null;
+  }
+  return minorUnits[unit] ?? null;
+}
+
+function restoredOptionLabel(
+  id: string,
+  values: Values,
+  entry: Entry,
+  amountsHidden: boolean,
+): string {
+  const type = valueOf(values, RELATED_TYPE);
+  const on = valueOf(values, RELATED_ON);
+  const unit = valueOf(values, RELATED_UNIT);
+  const label =
+    type === "" || !isCalendarDate(on)
+      ? text("entry.related_chosen")
+      : relatedOptionLabel(
+          {
+            type,
+            on,
+            unit: unit || null,
+            minorUnits: relatedMinorUnits(values, unit, entry),
+            quantity: asDecimal(valueOf(values, RELATED_QUANTITY)),
+          },
+          amountsHidden,
+        );
+  return text("entry.related_option_restored", {
+    label,
+    number: operationTag(id),
+  });
+}
+
+function relatedOptionLabel(
+  { type, on, unit, minorUnits, quantity }: Omit<LatestOperation, "id">,
+  amountsHidden: boolean,
+): string {
+  const words = { type: wordFor("OperationType", type), day: formatDate(on) };
+  if (unit === null) return text("entry.related_option", words);
+  if (quantity === null || amountsHidden) {
+    return text("entry.related_option_unit", { ...words, unit });
+  }
+  return text("entry.related_option_amount", {
+    ...words,
+    amount: format(quantity, minorUnits ?? undefined, true),
+    unit,
+  });
+}
+
 function relatedOptionLabels(
   items: readonly LatestOperation[],
   amountsHidden: boolean,
 ): { id: string; label: string }[] {
-  const base = items.map(({ id, type, on, unit, minorUnits, quantity }) => ({
-    id,
-    label:
-      unit !== null && quantity !== null && !amountsHidden
-        ? text("entry.related_option_amount", {
-            type: wordFor("OperationType", type),
-            day: formatDate(on),
-            amount: format(quantity, minorUnits ?? undefined, true),
-            unit,
-          })
-        : unit !== null
-          ? text("entry.related_option_unit", {
-              type: wordFor("OperationType", type),
-              day: formatDate(on),
-              unit,
-            })
-          : text("entry.related_option", {
-              type: wordFor("OperationType", type),
-              day: formatDate(on),
-            }),
+  const base = items.map((item) => ({
+    id: item.id,
+    label: relatedOptionLabel(item, amountsHidden),
   }));
   const counts = new Map<string, number>();
   for (const { label } of base) counts.set(label, (counts.get(label) ?? 0) + 1);
-  return base.map(({ id, label }) => {
-    if ((counts.get(label) ?? 0) <= 1) return { id, label };
-    return {
-      id,
-      label: text("entry.related_option_numbered", {
-        label,
-        number: operationTag(id),
-      }),
-    };
-  });
+  return base.map(({ id, label }) => ({
+    id,
+    label:
+      (counts.get(label) ?? 0) > 1
+        ? text("entry.related_option_numbered", {
+            label,
+            number: operationTag(id),
+          })
+        : label,
+  }));
 }
 
 function ChargeSentence({
@@ -369,7 +433,7 @@ function ChargeSentence({
   const relatedOn = valueOf(values, RELATED_ON);
   const relatedUnit = valueOf(values, RELATED_UNIT);
   const relatedQty = parseTyped(valueOf(values, RELATED_QUANTITY), true);
-  const relatedMinor = entry.minorUnits[relatedUnit] ?? null;
+  const relatedMinor = relatedMinorUnits(values, relatedUnit, entry);
 
   const belongs =
     relatedType !== "" && isCalendarDate(relatedOn) ? (
