@@ -48,6 +48,14 @@ type PathBelow<Name extends string, Field> = Field extends Decimal
       ? `${Name}.*.${AmountPath<Row>}`
       : `${Name}.${AmountPath<Field>}`;
 
+/** Whether a field path allows a minus sign. */
+export function isSignedAmount(
+  name: string,
+  signed: boolean | readonly string[],
+): boolean {
+  return typeof signed === "boolean" ? signed : isAmong(name, signed);
+}
+
 /**
  * Whether two sets of values say the same, so that sending the second would record the first again. A name that one of the
  * two lacks is as good as an empty one: the request is the same. An amount goes by its value, as "700", "7 00" and
@@ -57,15 +65,16 @@ export function areSame(
   one: Values,
   other: Values,
   amounts: readonly string[],
-  /** Whether such an amount may be below zero. */
-  signed = false,
+  /** Whether such an amount may be below zero, or the paths of amounts that may. */
+  signed: boolean | readonly string[] = false,
 ): boolean {
   return Object.keys({ ...one, ...other }).every((name) => {
     const [first, second] = [valueOf(one, name), valueOf(other, name)];
     if (first === second) return true;
     if (!isAmong(name, amounts)) return false;
-    const read = parseTyped(first, signed);
-    const reread = parseTyped(second, signed);
+    const allowSign = isSignedAmount(name, signed);
+    const read = parseTyped(first, allowSign);
+    const reread = parseTyped(second, allowSign);
     return read.ok && reread.ok && same(read.amount, reread.amount);
   });
 }
@@ -178,8 +187,8 @@ export function isAmong(name: string, paths: readonly string[]): boolean {
 export function toBody<Body>(
   values: Values,
   amounts: readonly AmountPath<Body>[],
-  /** Whether an amount of this request may be below zero. */
-  signed = false,
+  /** Whether an amount of this request may be below zero, or the paths of amounts that may. */
+  signed: boolean | readonly string[] = false,
 ): Body {
   const root: Branch = new Map();
   for (const [name, value] of Object.entries(values)) {
@@ -188,7 +197,9 @@ export function toBody<Body>(
     const last = parts.pop() ?? "";
     const branch = branchAt(root, parts);
     if (branch.has(last)) throw new Error(`${name} is a value and has others`);
-    const typed = isAmong(name, amounts) ? parseTyped(value, signed) : null;
+    const typed = isAmong(name, amounts)
+      ? parseTyped(value, isSignedAmount(name, signed))
+      : null;
     branch.set(last, typed?.ok ? typed.amount : value);
   }
   // The names are the contract's. The API checks what a person made of them.

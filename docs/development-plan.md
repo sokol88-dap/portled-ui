@@ -616,6 +616,21 @@ The skills are complete already: they came with the design. This step proves the
 
 **Done when.** `npm run test:browser -- income` passes.
 
+### 3.4.2 Income, fees and tax: findings left open by review
+**Goal.** A restored fee or withheld tax draft identifies its linked operation even when the latest-operations list omits it, and asynchronous lookup status and failure notices are announced in a live region.
+
+**Follows.** Step 3.4.1.
+
+**Build.**
+- In the fallback `<option>` for a restored `related_operation_id` not present in the latest-operations list, display the stored operation type, date, unit, amount (respecting hidden amounts), and distinguishing ID instead of a bare "Selected operation".
+- Keep a `<Message tone="note">` live region mounted for the latest-operations lookup and announce lookup failure and empty-result messages there.
+
+**Files.** `app/forms/operations/charge.tsx`, `app/text/en.ts`, `tests/browser/income.spec.ts`.
+
+**Tests to write first.** In `income.spec.ts`, reload a fee draft with a linked dividend when `/operations/latest` returns an empty list and verify the fallback option identifies the stored dividend (both with amounts visible and with amounts hidden). Verify that lookup failure (`503`) and empty-result notices are announced inside a live region.
+
+**Done when.** `npm run test:browser -- income` passes, the restored fallback option identifies the stored linked operation while respecting hidden amounts, and async lookup status and errors announce in a live region.
+
 ### 3.5 The catalog of assets
 **Goal.** Each share, fund or coin is there once, whichever broker or wallet holds it.
 

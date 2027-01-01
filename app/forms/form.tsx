@@ -40,6 +40,7 @@ import {
   areSame,
   inFields,
   isAmong,
+  isSignedAmount,
   valueOf,
   type Values,
   type Version,
@@ -89,8 +90,8 @@ interface SharedProps {
     | ((lookedUp: Values | undefined, values: Values) => readonly string[]);
   /** The paths that are amounts, with a `*` for a place in a list. */
   amounts: readonly string[];
-  /** Whether such an amount may be below zero, as a balance can. */
-  signedAmounts?: boolean;
+  /** Whether such an amount may be below zero, as a balance can, or the paths of amounts that may. */
+  signedAmounts?: boolean | readonly string[];
   /** Which amounts are on screen when the form offers multiple kinds. */
   amountsIn?: (values: Values) => readonly string[];
   /** A field's path in an earlier version, where an editable list may have shifted. */
@@ -998,7 +999,7 @@ export function problemsIn(
   values: Values,
   required: readonly string[],
   amounts: readonly string[],
-  signed = false,
+  signed: boolean | readonly string[] = false,
 ): Record<string, string> {
   const problems: Record<string, string> = {};
   // A path with a `*` names no field by itself: a list without rows lacks nothing.
@@ -1007,7 +1008,9 @@ export function problemsIn(
     const value = valueOf(values, name);
     const isEmpty = value.trim() === "";
     if (isEmpty && !isAmong(name, required)) continue;
-    const typed = isAmong(name, amounts) ? parseTyped(value, signed) : null;
+    const typed = isAmong(name, amounts)
+      ? parseTyped(value, isSignedAmount(name, signed))
+      : null;
     if (typed?.ok === false) problems[name] = text(TYPED[typed.reason]);
     else if (isEmpty) problems[name] = reasonText("missing");
   }

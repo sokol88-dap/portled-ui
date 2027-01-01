@@ -9,7 +9,9 @@ import type { Calls } from "../../contract/api";
 import type { Fields } from "../form";
 import type { Values } from "../values";
 import { cashIn, cashOut } from "./cash";
+import { fee, taxWithheld } from "./charge";
 import { fx } from "./fx";
+import { dividend, interest } from "./income";
 import { transfer } from "./transfer";
 
 type OperationRequest = Calls["POST /operations"]["body"];
@@ -42,6 +44,8 @@ export interface Kind {
   names: (values: Values) => readonly string[];
   /** Which of them are amounts. */
   amounts: readonly string[];
+  /** Which of those amounts may carry a minus sign. */
+  signedAmounts?: readonly string[];
   /** The amount field for a shortfall without a field path, when there is only one possible amount. */
   short?: string | ((values: Values) => string | undefined);
   required: (values: Values) => readonly string[];
@@ -54,7 +58,16 @@ export interface Kind {
   Sentence: ComponentType<{ values: Values; entry: Entry }>;
 }
 
-export const KINDS: readonly Kind[] = [cashIn, cashOut, transfer, fx];
+export const KINDS: readonly Kind[] = [
+  cashIn,
+  cashOut,
+  transfer,
+  fx,
+  interest,
+  dividend,
+  fee,
+  taxWithheld,
+];
 
 export function kindOf(type: string): Kind | null {
   return KINDS.find((kind) => kind.type === type) ?? null;

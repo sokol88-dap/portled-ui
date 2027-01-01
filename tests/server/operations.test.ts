@@ -288,6 +288,60 @@ test("a failure after the sign-in on the way back to the day before is the error
   expect(visit.body).toContain(text("action.try_again"));
 });
 
+const latest = (query: Record<string, string>) =>
+  `/operations/latest?${new URLSearchParams(query)}`;
+const LATEST_ASKED = {
+  account_id: ACCOUNT.current,
+  return_to: "/operations/new/fee?on=2026-10-31",
+};
+
+test("latest operations needs a session, and leads to sign in and back", async () => {
+  const address = latest(LATEST_ASKED);
+  const { status, headers } = await new Visitor(server).open(address);
+
+  expect(status).toBe(302);
+  expect(headers.location).toBe(signInPath(address));
+});
+
+test.each([
+  ["no account", { account_id: "" }],
+  ["something else than an account", { account_id: "../accounts" }],
+])("latest operations with %s is refused", async (_, more) => {
+  const { person, visitor } = await someone();
+  const { status } = await visitor.open(
+    `/operations/latest.data?${new URLSearchParams({ ...LATEST_ASKED, ...more })}`,
+  );
+
+  expect(status).toBe(400);
+  expect(
+    api
+      .requests(person.subject)
+      .filter(({ call }) => call === "GET /operations"),
+  ).toEqual([]);
+});
+
+test.each([
+  [LATEST_ASKED.return_to, LATEST_ASKED.return_to],
+  ["https://elsewhere.example/", "/"],
+  ["//elsewhere.example/", "/"],
+])(
+  "latest operations as a page of its own leads to the form, and never away: %s",
+  async (return_to, expected) => {
+    const { person, visitor } = await someone();
+    const { status, headers } = await visitor.open(
+      latest({ ...LATEST_ASKED, return_to }),
+    );
+
+    expect(status).toBe(302);
+    expect(headers.location).toBe(expected);
+    expect(
+      api
+        .requests(person.subject)
+        .filter(({ call }) => call === "GET /operations"),
+    ).toEqual([]);
+  },
+);
+
 test("neither the key nor what was typed is in the log", async () => {
   const own = await startServer({
     ...keycloak.environment(),

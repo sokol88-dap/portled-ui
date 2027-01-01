@@ -21,8 +21,8 @@ How a request travels is in [architecture.md](../../../docs/architecture.md#the-
 
 ## Loaders
 
-- **Fetch only in loaders**, never in `useEffect`. There are three exceptions: the PDF page, what `Form` sends from an effect for a form that opens with a mark, because only the browser knows the mark, and the day before on the form of an operation (`app/forms/operations/held-before.tsx`), whose account and day come from the draft.
-- **What a screen needs for a value that is typed comes from a resource route** and `useFetcher().load`, such as `app/routes/operation.held.ts`. An error thrown to it would replace the page and its form, so it answers `null` for a ledger that gives no answer, and as a document it leads back to the form.
+- **Fetch only in loaders**, never in `useEffect`. There are three exceptions: the PDF page, what `Form` sends from an effect for a form that opens with a mark, because only the browser knows the mark, and what the form of an operation asks for from the draft (`app/forms/operations/held-before.tsx` for the day before and `app/forms/operations/charge.tsx` for an account's latest operations).
+- **What a screen needs for a value that is typed comes from a resource route** and `useFetcher().load`, such as `app/routes/operation.held.ts` and `app/routes/operation.latest.ts`. An error thrown to it would replace the page and its form, so it answers `null` for a ledger that gives no answer, and as a document it leads back to the form.
 - Return what the screen shows, field by field. Everything returned is written into the page and can be read there.
 - Use the `url` argument. `request.url` contains `.data` and React Router's own parameters.
 - Pass `request.signal` to reads and downloads.

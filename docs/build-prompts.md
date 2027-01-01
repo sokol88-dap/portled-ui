@@ -706,6 +706,28 @@ Focus:
 - A withheld tax that the statement books on a line of its own is an operation of its own, linked to the dividend. The form says when to use which.
 ```
 
+#### 3.4.2 Income, fees and tax: findings left open by review
+
+```text
+Implement step 3.4.2 (Income, fees and tax: findings left open by review) from docs/development-plan.md.
+
+Read: docs/architecture.md#adding-an-operation and #hidden-amounts, and docs/testing.md#the-browser-layer.
+
+Skills: building-forms, building-components, writing-tests, verifying-work.
+
+Focus:
+
+1. Important. A restored fee or tax draft can submit a link the person cannot identify (app/forms/operations/charge.tsx:287-292).
+   - Repro: Select a dividend on a fee or withheld tax form, then reload when the account's latest-operations list is empty. The screen shows "No recent operations found" alongside "Selected operation", while Save still sends the original related_operation_id.
+   - Expected fix: Display the stored operation type, date, unit, amount (respecting hidden amounts), and distinguishing ID in the fallback option.
+   - Tests: Add a browser regression test for this restored state, including with amounts hidden.
+
+2. Important. The asynchronous lookup failure and empty-result messages are outside a live region, contrary to building-components (app/forms/operations/charge.tsx:192-199,284).
+   - Repro: A 503 on /operations/latest shows the unavailable hint with no live-region ancestor.
+   - Expected fix: Keep a <Message tone="note"> mounted and announce lookup failure and empty-result messages there.
+   - Tests: Verify in browser tests that the failure and empty-result notices are announced inside a live region.
+```
+
 #### 3.5 The catalog of assets
 
 ```text
