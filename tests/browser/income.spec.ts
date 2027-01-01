@@ -5,11 +5,13 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { isDeepStrictEqual } from "node:util";
 
 import type {
+  Asset,
   DividendRequest,
   FeeRequest,
   InterestRequest,
   TaxWithheldRequest,
 } from "../../app/contract/api";
+import { DRAFT_PREFIX } from "../../app/forms/drafts";
 import { reasonText } from "../../app/text/codes";
 import { text } from "../../app/text/text";
 import {
@@ -67,10 +69,16 @@ const rowField = (row: Locator, name: string) =>
 type IncomeOrChargeRequest =
   InterestRequest | DividendRequest | FeeRequest | TaxWithheldRequest;
 
-function ledger(api: StandInApi, person: Person) {
+function ledger(api: StandInApi, person: Person, dividendQuantity = "85.00") {
   const mine = portfolio();
   const dividendOp = operation(80, "dividend", day("2026-10-15"), [
-    leg("dividend", ACCOUNT.current, ASSET.usd, "85.00", day("2026-10-15")),
+    leg(
+      "dividend",
+      ACCOUNT.current,
+      ASSET.usd,
+      dividendQuantity,
+      day("2026-10-15"),
+    ),
   ]);
   mine.operations[ACCOUNT.current] = [[dividendOp]];
   holds(api, person, mine);
@@ -559,6 +567,200 @@ test("distinguishes two same-day USD dividends by amount, and falls back when am
   ]);
 });
 
+for (const [kind, start, visibility] of [
+  ["fee", FEE_START, "shown"],
+  ["fee", FEE_START, "hidden"],
+  ["tax_withheld", TAX_START, "shown"],
+  ["tax_withheld", TAX_START, "hidden"],
+] as const) {
+  test(`shows the full restored ${kind} link at 360 px with amounts ${visibility} when recent operations are empty`, async ({
+    page,
+    api,
+    person,
+  }) => {
+    const linkedAmount = "85.99";
+    const { mine, dividendOp } = ledger(api, person, linkedAmount);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await open(page, start);
+    await field(page, text("entry.account")).selectOption(ACCOUNT.current);
+    const related = field(page, text("entry.related_operation"));
+    const option = related.locator(`option[value="${dividendOp.id}"]`);
+    const shownLabel = text("entry.related_option_amount", {
+      type: text("entry.dividend"),
+      day: "15 Oct 2026",
+      amount: `+${linkedAmount}`,
+      unit: "USD",
+    });
+    await expect(option).toHaveText(shownLabel);
+    await related.selectOption(dividendOp.id);
+    await field(page, text("entry.what")).selectOption("USD");
+    await field(page, text("entry.amount")).fill("2.50");
+    await field(page, text("entry.day")).fill("2026-10-15");
+    expect(await markup(page)).toContain(`+${linkedAmount}`);
+
+    if (visibility === "hidden") {
+      await page
+        .getByRole("button", { name: text("amounts.hide"), exact: true })
+        .click();
+      await expect(
+        page.getByRole("button", { name: text("amounts.show"), exact: true }),
+      ).toBeVisible();
+    }
+
+    mine.operations[ACCOUNT.current] = [[]];
+    await page.reload();
+    await expect(main(page)).toContainText(text("form.restored"));
+    await expect(main(page)).toContainText(text("entry.related_none_found"));
+    await expect(related).toHaveValue(dividendOp.id);
+
+    const label =
+      visibility === "shown"
+        ? shownLabel
+        : text("entry.related_option_unit", {
+            type: text("entry.dividend"),
+            day: "15 Oct 2026",
+            unit: "USD",
+          });
+    const restoredLabel = text("entry.related_option_restored", {
+      label,
+      number: dividendOp.id.slice(-8),
+    });
+    await expect(option).toHaveText(restoredLabel);
+    const visibleLabel = main(page)
+      .getByRole("paragraph")
+      .filter({ hasText: restoredLabel });
+    await expect(visibleLabel).toBeVisible();
+    await expect(visibleLabel).toHaveText(restoredLabel);
+    const fits = await visibleLabel.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return [...range.getClientRects()].every(
+        ({ left, top, right, bottom }) =>
+          left >= bounds.left &&
+          top >= bounds.top &&
+          right <= bounds.right &&
+          bottom <= bounds.bottom,
+      );
+    });
+    expect(fits, "the full related operation label fits at 360 px").toBe(true);
+    expect((await markup(page)).includes(linkedAmount)).toBe(
+      visibility === "shown",
+    );
+    await checkScreen(page);
+
+    await save(page).click();
+    await expect(page).toHaveURL(DONE);
+    expect(bodies(api, person)).toEqual([
+      {
+        type: kind,
+        account_id: ACCOUNT.current,
+        currency: "USD",
+        amount: "2.50",
+        booked_on: "2026-10-15",
+        related_operation_id: dividendOp.id,
+      },
+    ]);
+  });
+}
+
+const usdSecurity: Asset = {
+  id: id(27),
+  class: "security",
+  name: "USD",
+  fiat_code: null,
+  identifiers: [],
+};
+
+for (const [assetId, unit, shownQuantity] of [
+  [usdSecurity.id, "a security named USD", "−2"],
+  [ASSET.usd, "the USD currency", "−2.00"],
+] as const) {
+  test(`keeps the quantity format of ${unit} when restoring a fee linked to a transfer`, async ({
+    page,
+    api,
+    person,
+  }) => {
+    const { mine } = ledger(api, person);
+    const security = { ...usdSecurity };
+    mine.assets.push(security);
+    const on = "2026-10-15";
+    const transfer = operation(92, "transfer", on, [
+      leg("transfer_out", ACCOUNT.brokerC, assetId, "-2", on),
+      leg("transfer_in", ACCOUNT.brokerD, assetId, "2", on),
+    ]);
+    mine.operations[ACCOUNT.brokerC] = [[transfer]];
+
+    await open(page, FEE_START);
+    await field(page, text("entry.account")).selectOption(ACCOUNT.brokerC);
+    const related = field(page, text("entry.related_operation"));
+    const option = related.locator(`option[value="${transfer.id}"]`);
+    const label = text("entry.related_option_amount", {
+      type: text("operation.transfer"),
+      day: "15 Oct 2026",
+      amount: shownQuantity,
+      unit: "USD",
+    });
+    await expect(option).toHaveText(label);
+    await related.selectOption(transfer.id);
+
+    if (assetId === security.id) security.name = "Renamed security";
+    mine.operations[ACCOUNT.brokerC] = [[]];
+    await page.reload();
+    await expect(main(page)).toContainText(text("form.restored"));
+    await expect(main(page)).toContainText(text("entry.related_none_found"));
+    await expect(related).toHaveValue(transfer.id);
+    const restoredLabel = text("entry.related_option_restored", {
+      label,
+      number: transfer.id.slice(-8),
+    });
+    await expect(option).toHaveText(restoredLabel);
+    await expect(
+      main(page).getByRole("paragraph").filter({ hasText: restoredLabel }),
+    ).toBeVisible();
+    await checkScreen(page);
+  });
+}
+
+for (const lookup of ["empty", "503"] as const) {
+  test(`announces the latest-operations lookup when it returns ${lookup} in a live region that was already mounted`, async ({
+    page,
+    api,
+    person,
+  }) => {
+    const { mine } = ledger(api, person);
+    if (lookup === "empty") {
+      mine.operations[ACCOUNT.current] = [[]];
+    } else {
+      api
+        .for(person.subject)
+        .refuses("GET /operations", 503, "internal_server_error");
+    }
+    const notice = text(
+      lookup === "empty" ? "entry.related_none_found" : "entry.related_unknown",
+    );
+    await open(page, FEE_START);
+    const noticeText = main(page).getByText(notice, { exact: true });
+    await expect(noticeText).toHaveCount(0);
+    const mountedRegions = await page.evaluateHandle(
+      () => new Set(document.querySelectorAll('[role="status"]')),
+    );
+
+    await field(page, text("entry.account")).selectOption(ACCOUNT.current);
+    await expect(noticeText).toBeVisible();
+    const region = main(page).getByRole("status").filter({ hasText: notice });
+    await expect(region).toBeVisible();
+    expect(
+      await region.evaluate(
+        (node, mounted) => mounted.has(node),
+        mountedRegions,
+      ),
+    ).toBe(true);
+    await mountedRegions.dispose();
+    await checkScreen(page);
+  });
+}
+
 test("shows the linked operation in the saved-version summary after a lost answer and clearing the link", async ({
   page,
   api,
@@ -593,6 +795,85 @@ test("shows the linked operation in the saved-version summary after a lost answe
   await expect(related).toHaveValue("");
   await checkScreen(page, { refused: [502, 409] });
 });
+
+for (const [unit, hasUsdSecurity, shownAmount] of [
+  ["the USD currency alone", false, "+85.00"],
+  ["both a currency and a security named USD", true, "+85"],
+] as const) {
+  test(`formats a legacy linked fee on restore and in the saved-version summary with ${unit}`, async ({
+    page,
+    api,
+    person,
+  }) => {
+    const { mine, dividendOp } = ledger(api, person);
+    if (hasUsdSecurity) mine.assets.push({ ...usdSecurity });
+    await open(page, FEE_START);
+    await field(page, text("entry.amount")).fill("2.50");
+    const request = {
+      type: "fee",
+      account_id: ACCOUNT.current,
+      currency: "USD",
+      amount: "2.50",
+      booked_on: "2026-10-15",
+      related_operation_id: dividendOp.id,
+    };
+    await page.evaluate(
+      ({ key, values }) => {
+        const draft = JSON.parse(sessionStorage.getItem(key) ?? "") as Record<
+          string,
+          unknown
+        >;
+        sessionStorage.setItem(key, JSON.stringify({ ...draft, values }));
+      },
+      {
+        key: `${DRAFT_PREFIX}${person.id}:/operations/new/fee`,
+        values: {
+          ...request,
+          _related_account_id: ACCOUNT.current,
+          _related_type: "dividend",
+          _related_on: "2026-10-15",
+          _related_unit: "USD",
+          _related_quantity: "85",
+        },
+      },
+    );
+
+    mine.operations[ACCOUNT.current] = [[]];
+    await page.reload();
+    await expect(main(page)).toContainText(text("form.restored"));
+    await expect(main(page)).toContainText(text("entry.related_none_found"));
+    const related = field(page, text("entry.related_operation"));
+    await expect(related).toHaveValue(dividendOp.id);
+    const words = {
+      type: text("operation.dividend"),
+      day: "15 Oct 2026",
+      amount: shownAmount,
+      unit: "USD",
+    };
+    await expect
+      .soft(related.locator(`option[value="${dividendOp.id}"]`))
+      .toHaveText(
+        text("entry.related_option_restored", {
+          label: text("entry.related_option_amount", words),
+          number: dividendOp.id.slice(-8),
+        }),
+      );
+
+    const lost = api.cutBody(POST);
+    await save(page).click();
+    await lost.reached;
+    await expect(alert(page)).toContainText(text("form.unknown"));
+    expect(bodies(api, person)).toEqual([request]);
+
+    await related.selectOption("");
+    await save(page).click();
+    await expect(alert(page)).toContainText(text("form.saved_before"));
+    await expect(main(page)).toContainText(
+      text("entry.belongs_to_amount", words),
+    );
+    await checkScreen(page, { refused: [502, 409] });
+  });
+}
 
 test("allows signed disclosed amounts while keeping net amount unsigned", async ({
   page,
