@@ -2,6 +2,7 @@
 
 import { describe, expect, test } from "vitest";
 
+import { incomeFieldOrigin } from "../../app/forms/operations/income";
 import { KINDS, kindOf } from "../../app/forms/operations/kinds";
 import { readVersions, type Values } from "../../app/forms/values";
 
@@ -27,12 +28,16 @@ function requestOf(type: string, values: Values) {
 }
 
 describe("manual operations", () => {
-  test("offers money in, money out, transfers and exchanges", () => {
+  test("offers money in, money out, transfers, exchanges, income, fees and tax withheld", () => {
     expect(KINDS.map(({ type }) => type)).toEqual([
       "cash_in",
       "cash_out",
       "transfer",
       "fx",
+      "interest",
+      "dividend",
+      "fee",
+      "tax_withheld",
     ]);
     expect(kindOf("buy")).toBeNull();
     expect(kindOf("constructor")).toBeNull();
@@ -162,4 +167,177 @@ describe("manual operations", () => {
       ],
     });
   });
+
+  test("interest and dividend omit empty components and build disclosed parts", () => {
+    const base: Values = {
+      type: "interest",
+      account_id: A,
+      currency: "CHF",
+      net_amount: "12.50",
+      booked_on: "2026-10-20",
+      "components.gross.amount": "",
+      "components.gross.currency": "",
+    };
+    expect(requestOf("interest", base)).toEqual({
+      type: "interest",
+      account_id: A,
+      currency: "CHF",
+      net_amount: "12.50",
+      booked_on: "2026-10-20",
+    });
+    expect(
+      requestOf("dividend", {
+        ...base,
+        type: "dividend",
+        currency: "USD",
+        net_amount: "80.00",
+        related_asset_id: ASSET,
+        "components.gross.amount": "100.00",
+        "components.withholding.0._row": "w1",
+        "components.withholding.0.amount": "15.00",
+        "components.fees.0._row": "f1",
+        "components.fees.0.amount": "5.00",
+        "components.fees.0.currency": "EUR",
+      }),
+    ).toEqual({
+      type: "dividend",
+      account_id: A,
+      currency: "USD",
+      net_amount: "80.00",
+      booked_on: "2026-10-20",
+      related_asset_id: ASSET,
+      components: {
+        gross: { amount: "100.00", currency: "USD" },
+        withholding: [{ amount: "15.00", currency: "USD" }],
+        fees: [{ amount: "5.00", currency: "EUR" }],
+      },
+    });
+    expect(
+      requestOf("dividend", {
+        type: "dividend",
+        account_id: A,
+        asset_id: ASSET,
+        net_amount: "2",
+        booked_on: "2026-10-20",
+        "components.gross.amount": "2.5",
+      }),
+    ).toEqual({
+      type: "dividend",
+      account_id: A,
+      asset_id: ASSET,
+      net_amount: "2",
+      booked_on: "2026-10-20",
+      components: {
+        gross: { amount: "2.5", asset_id: ASSET },
+      },
+    });
+    expect(
+      requestOf("dividend", {
+        ...base,
+        type: "dividend",
+        currency: "USD",
+        net_amount: "85.00",
+        "components.withholding.0._row": "w1",
+        "components.withholding.0.amount": "-15.00",
+      }),
+    ).toEqual({
+      type: "dividend",
+      account_id: A,
+      currency: "USD",
+      net_amount: "85.00",
+      booked_on: "2026-10-20",
+      components: {
+        withholding: [{ amount: "-15.00", currency: "USD" }],
+      },
+    });
+  });
+
+  test("incomeFieldOrigin follows a withholding row after an earlier row is removed", () => {
+    const before: Values = {
+      "components.withholding.0._row": "w1",
+      "components.withholding.1._row": "w2",
+    };
+    const after: Values = {
+      "components.withholding.0._row": "w2",
+    };
+    expect(
+      incomeFieldOrigin("components.withholding.0.amount", after, before),
+    ).toBe("components.withholding.1.amount");
+    expect(incomeFieldOrigin("net_amount", after, before)).toBe("net_amount");
+  });
+
+  test("incomeFieldOrigin clears a refusal on an inherited unit when the net unit changes", () => {
+    const refused: Values = {
+      currency: "USD",
+      "components.gross.amount": "100.00",
+      "components.gross.currency": "",
+      "components.withholding.0._row": "w1",
+      "components.withholding.0.amount": "15.00",
+      "components.withholding.0.currency": "",
+    };
+    const unchanged = { ...refused };
+    expect(
+      incomeFieldOrigin("components.gross.currency", unchanged, refused),
+    ).toBe("components.gross.currency");
+    expect(
+      incomeFieldOrigin(
+        "components.withholding.0.currency",
+        unchanged,
+        refused,
+      ),
+    ).toBe("components.withholding.0.currency");
+
+    const changed = { ...refused, currency: "CHF" };
+    expect(
+      incomeFieldOrigin("components.gross.currency", changed, refused),
+    ).toBeNull();
+    expect(
+      incomeFieldOrigin("components.withholding.0.currency", changed, refused),
+    ).toBeNull();
+
+    const clearedGross = { ...refused, "components.gross.amount": "" };
+    expect(
+      incomeFieldOrigin("components.gross.currency", clearedGross, refused),
+    ).toBeNull();
+  });
+
+  test.each(["fee", "tax_withheld"] as const)(
+    "%s builds its request with optional related_operation_id",
+    (type) => {
+      const opId = "0193a6d0-0000-7000-8000-000000000099";
+      expect(
+        requestOf(type, {
+          type,
+          account_id: A,
+          currency: "USD",
+          amount: "2.50",
+          booked_on: "2026-10-15",
+          related_operation_id: "",
+        }),
+      ).toEqual({
+        type,
+        account_id: A,
+        currency: "USD",
+        amount: "2.50",
+        booked_on: "2026-10-15",
+      });
+      expect(
+        requestOf(type, {
+          type,
+          account_id: A,
+          currency: "USD",
+          amount: "2.50",
+          booked_on: "2026-10-15",
+          related_operation_id: opId,
+        }),
+      ).toEqual({
+        type,
+        account_id: A,
+        currency: "USD",
+        amount: "2.50",
+        booked_on: "2026-10-15",
+        related_operation_id: opId,
+      });
+    },
+  );
 });

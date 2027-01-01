@@ -14,8 +14,14 @@ import { otherPerson } from "../forms/answer";
 import { feeFieldOrigin, feeKeys } from "../forms/FeeRows";
 import { type Fields, Form } from "../forms/form";
 import { cashIn } from "../forms/operations/cash";
+import { chargeLabels, syncRelatedOperation } from "../forms/operations/charge";
 import { fxLabels, syncFxCreditDay } from "../forms/operations/fx";
 import { HeldBefore } from "../forms/operations/held-before";
+import {
+  incomeFieldOrigin,
+  incomeLabels,
+  sameIncomeRowCounts,
+} from "../forms/operations/income";
 import {
   type Entry,
   type Kind,
@@ -113,20 +119,43 @@ function NoAccount() {
 }
 
 const AMOUNTS = [...new Set(KINDS.flatMap(({ amounts }) => amounts))];
+const SIGNED_AMOUNTS = [
+  ...new Set(KINDS.flatMap(({ signedAmounts }) => signedAmounts ?? [])),
+];
 
 /** The kind is a value of the form. What a draft has may be none that is offered. */
 const kindIn = (values: Values) => kindOf(valueOf(values, "type")) ?? cashIn;
 
+function operationFieldOrigin(
+  name: string,
+  values: Values,
+  before: Values,
+): string | null {
+  const fromFee = feeFieldOrigin(name, values, before);
+  if (fromFee !== name) return fromFee;
+  return incomeFieldOrigin(name, values, before);
+}
+
 function sameOperation(one: Values, other: Values): boolean {
   const kind = kindIn(one);
   if (kind.type !== kindIn(other).type) return false;
-  // An empty fee still changes the request's list. A row's draft identity does not.
+  // An empty fee or disclosed row still changes the request's list. A row's draft identity does not.
   if (
     (kind.type === "transfer" || kind.type === "fx") &&
     feeKeys(one).length !== feeKeys(other).length
   )
     return false;
-  return areSame(kind.submitted(one), kind.submitted(other), kind.amounts);
+  if (
+    (kind.type === "interest" || kind.type === "dividend") &&
+    !sameIncomeRowCounts(one, other)
+  )
+    return false;
+  return areSame(
+    kind.submitted(one),
+    kind.submitted(other),
+    kind.amounts,
+    kind.signedAmounts,
+  );
 }
 
 /** Carry the date, account and chosen asset across kinds even where the API gives their fields other names. */
@@ -167,7 +196,7 @@ function forKind(
       next = { ...next, asset_id: asset?.id ?? "" };
     }
   }
-  return next;
+  return syncRelatedOperation(next, valueOf(next, after.account));
 }
 
 type Shown = NonNullable<Route.ComponentProps["loaderData"]>;
@@ -179,8 +208,9 @@ function Adding({ person, back, entry, initial }: Shown) {
       initial={initial}
       required={(_, values) => kindIn(values).required(values)}
       amounts={AMOUNTS}
+      signedAmounts={SIGNED_AMOUNTS}
       amountsIn={(values) => kindIn(values).amounts}
-      fieldOrigin={feeFieldOrigin}
+      fieldOrigin={operationFieldOrigin}
       back={back}
       labels={{
         asset_id: text("entry.what"),
@@ -190,6 +220,8 @@ function Adding({ person, back, entry, initial }: Shown) {
         const { type } = kindIn(values);
         if (type === "transfer") return transferLabels;
         if (type === "fx") return fxLabels;
+        if (type === "interest" || type === "dividend") return incomeLabels;
+        if (type === "fee" || type === "tax_withheld") return chargeLabels;
         return {
           account_id: text("entry.account"),
           currency: text("entry.what"),

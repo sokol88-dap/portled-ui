@@ -169,7 +169,7 @@ export function saysStill(
   sending: Values,
   common: readonly string[],
   amounts: readonly string[],
-  signed = false,
+  signed: boolean | readonly string[] = false,
 ): boolean {
   const compared = {
     ...sending,

@@ -9,6 +9,7 @@ import {
 } from "../../dates/business-date";
 import { accounts, assets, institutions, settings } from "../api/catalog";
 import type { CallerApi } from "../api/client";
+import { operations } from "../api/ledger";
 import { positions } from "../api/portfolio";
 import { choicesOf } from "./frame";
 import { byName, namesOf } from "./names";
@@ -113,4 +114,44 @@ export async function heldBefore(
       )
       .sort((one, other) => byName(one.unit.name, other.unit.name)),
   };
+}
+
+/** The account's latest active operations, for linking a fee or withheld tax to the one it belongs to. */
+export async function latestOperations(
+  api: CallerApi,
+  accountId: string,
+  listed: readonly Currency[],
+  signal: AbortSignal,
+) {
+  const [{ items }, assetList] = await Promise.all([
+    operations(
+      api,
+      { account_id: accountId, order: "desc", limit: 20 },
+      signal,
+    ),
+    assets(api, {}, signal),
+  ]);
+  const { unitOf } = namesOf({
+    accounts: [],
+    institutions: [],
+    assets: assetList,
+    currencies: listed,
+  });
+  return items
+    .filter(({ status }) => status !== "voided")
+    .map(({ id, type, occurred_on, movements }) => {
+      const leg = movements.find(
+        ({ holder }) =>
+          holder.kind === "account" && holder.account_id === accountId,
+      );
+      const unit = leg ? unitOf(leg.asset_id) : null;
+      return {
+        id,
+        type,
+        on: occurred_on,
+        unit: unit?.name ?? null,
+        minorUnits: unit?.minorUnits ?? null,
+        quantity: leg?.quantity ?? null,
+      };
+    });
 }
