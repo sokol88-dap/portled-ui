@@ -20,6 +20,7 @@ export const specimen = {
   "buttons.sentence_link": "the page that fails",
 
   "fields.heading": "Fields",
+  "fields.asset_heading": "Asset name and identifier rows",
   "fields.transfer_heading": "Transfer with a fee",
   "fields.transfer_fee_refusal": "The fee needs an amount.",
   "fields.name": "Name of the account",

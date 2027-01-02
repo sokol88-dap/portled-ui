@@ -51,7 +51,7 @@ Look at `app/routes/rates.update.tsx` before you write another one, and read [wh
 - **`rowOf`**, which makes the row of a version again. It has to work for a row that the loader no longer lists, and return `null` for values that name nothing, because storage can hold anything. One thing has one `key`: an asset's price is one row, with or without a currency.
 - **`amounts`**, without which a row counts as empty and isn't sent.
 - **`about`**, the request's names for what the row is about. **The action checks them** against what the person has before it sends anything, and throws `notFound(id)` for anything else. Here alone the values say what a change is about.
-- **`adding`**, if a person can add rows. It gets `add` and the rows that are shown, so that nothing is offered twice. Then `rowOf` also makes the rows that only the draft knows of. `children` gets what the ledger last refused for its row, for what a reason offers, such as `OpeningThere`.
+- **`adding`**, if a person can add rows. It gets `add`, the rows that are shown, the draft values, whether a save blocks adding and a callback to change the draft. Then `rowOf` also makes the rows that only the draft knows of. `children` gets what the ledger last refused for its row, for what a reason offers, such as `OpeningThere`.
 - A field of a row may have a common name, such as `source`: filled in, it replaces the common one for that row. Only the names in its `fields` are taken from what is stored for a row, so that a draft can't replace what stands in a common field.
 
 The action is that of a form: `readSubmission`, the same answers, and for a look-up (`values: null`) it only reads.
@@ -67,6 +67,7 @@ The action is that of a form: `readSubmission`, the same answers, and for a look
 - **Text that is filled with what the ledger has**, and can have several lines there, is `<TextAreaField>`. An `<input>` drops the line breaks, and a save after an edit loses them.
 - A list that the person fills, such as the currencies of an account, has a field for each row, named by its place, and buttons to add and to remove one (`app/forms/account-fields.tsx`). `required` takes `currencies.*`, so that an empty row is said to be missing and isn't sent. The button that removes a row ignores a `detail` above 1, because the next row moves up under the pointer.
 - **A removable row keeps its own identity in the draft.** Use `fieldOrigin` on `Form` to find the old path of a field in the version the API refused. Send the rows in their current order, without the identity. Test that removing a middle row moves the next refusal with its field.
+- A list the API replaces as a whole, such as asset identifiers, is one tracked value on edit. Use `fieldView.project` to derive indexed control paths after restoring the draft or reading what the ledger has. Set `fieldView.same` when comparing a tracked value needs the same rules as the request. Compare submitted values and keep row identities for field paths. Use `sameVersion` when comparing requests for explicit retry confirmation also needs to ignore draft-only values.
 - Use an exact indexed path in `required` when what is needed depends on the row, such as a fee named by asset or currency. Test that leaving a row blank sends nothing.
 - **What isn't on the screen isn't sent.** A field that shows for one choice alone, such as the country of a wallet, is left out of the request and of `fieldNames` for any other. And what isn't sent isn't shown as chosen: the field goes with the choice that it depends on.
 - An amount is `<AmountField>`: `type="text"` with `inputMode="decimal"`, never `type="number"`, which rounds, takes `1e5` and changes with the mouse wheel. A date is `<DateField>`, without a maximum.
@@ -115,10 +116,12 @@ A form that opens with a mark settles it before Save is there:
 
 Without a key, for accounts, institutions, assets, balances, rates, settings and review decisions: after `OutcomeUnknown` the action reads the current state and returns it, and the form shows it before it offers to save again. A review decision needs no mark: its page shows the state each time.
 
+An identifier-free asset registration can match an existing asset after a lost answer. Keep the outcome uncertain and give `Form` a `needsConfirmation` check so the matching draft requires an explicit retry.
+
 ## Drafts
 
 - `useDraft` keeps the values and the key in `sessionStorage` under the person and the address. `Form` clears it after a success and on Discard. Pressing the button to sign out clears all of them, in every tab through the `BroadcastChannel`, and nothing is written after that. A draft from before the last signing out is removed, not restored: a reopened tab can bring one back. Never keep a draft in `localStorage`.
-- **Storage can fail**, because it is full or blocked, and every access can throw. Then the text stays on the screen and the form says that it isn't kept. Without a stored mark nothing is sent.
+- **Storage can fail**, because it is full or blocked, and every access can throw. Then the text stays on the screen and the form says that it isn't kept. Without a stored mark nothing is sent. A form that opens asset registration first checks that it kept the draft so the entry stays open if storage fails.
 - Restoring says so: "This is what you typed before." It doesn't say whether it was saved: with a mark nobody knows that yet.
 - Every form carries `_person`, and the action refuses another one.
 

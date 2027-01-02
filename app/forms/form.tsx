@@ -38,6 +38,7 @@ import styles from "./form.module.css";
 import { type Submission, written } from "./submission";
 import {
   areSame,
+  type FieldView,
   inFields,
   isAmong,
   isSignedAmount,
@@ -50,14 +51,23 @@ import {
 export type ShowCurrent<Current> = (
   current: Current,
   marked: readonly Version[],
-) => { there: readonly string[]; content: ReactNode };
+) => {
+  there: readonly string[];
+  content: ReactNode;
+  /** An uncertain match can still make an ordinary submission too easy to repeat. */
+  needsConfirmation?: (values: Values) => boolean;
+  candidates?: readonly {
+    id: string;
+    name: string;
+    content: ReactNode;
+    choice?: { to: string; label: string };
+  }[];
+};
 
 /** What stands in the place of a look-up for a change that takes an Idempotency-Key. */
 interface Keyed {
   /** A version in words, to say what was saved or refused. */
   showVersion: (values: Values) => ReactNode;
-  /** Compare what two versions would send when the draft keeps other fields too. */
-  sameVersion?: (one: Values, other: Values) => boolean;
   /** The names that the form after "Save and add another" keeps. */
   another?: readonly string[] | ((values: Values) => readonly string[]);
 }
@@ -80,6 +90,10 @@ interface SharedProps {
   /** For whom it is rendered. */
   person: string;
   initial: Values;
+  /** Derives the control paths after the draft and the ledger's current fields have been combined. */
+  fieldView?: FieldView;
+  /** Compare what two versions would send when the draft keeps other fields too. */
+  sameVersion?: (one: Values, other: Values) => boolean;
   /**
    * The paths that have to be filled in, with a `*` for a place in a list. A form that changes something can't clear a
    * value, also not one that only a look-up has found. So it may say them by what `fieldsNow` has returned, or by
@@ -131,8 +145,8 @@ interface SharedProps {
 
 export interface Fields {
   values: Values;
-  /** Replaces all values at once. Does nothing while the form is locked. */
-  change: (next: Values) => void;
+  /** Replaces all values at once, and returns true if they were stored. Does nothing while the form is locked. */
+  change: Draft["change"];
   /** For `<TextField>`, `<TextAreaField>`, `<AmountField>`, `<DateField>` and `<SelectField>`. */
   field: (name: string) => FieldBinding;
 }
@@ -209,15 +223,18 @@ export function Form<Current>(props: FormProps<Current>) {
 /** Gives the fields of the page what stands in them. */
 export function Bound({
   values,
-  change,
+  change: update,
   refusalOf,
   readOnly,
   children,
-}: Pick<Fields, "values" | "change"> & {
+}: Pick<Fields, "values"> & {
+  change: (...args: Parameters<Draft["change"]>) => unknown;
   refusalOf: (name: string) => ReactNode;
   readOnly: boolean;
   children: (fields: Fields) => ReactNode;
 }) {
+  const change: Fields["change"] = (next, options) =>
+    update(next, options) === true;
   return children({
     values,
     change,
@@ -369,6 +386,8 @@ function OpenedForm<Current>({
   submitLabel,
   showCurrent,
   fieldsNow,
+  fieldView,
+  sameVersion: sameRequest,
   keyed,
   closed = null,
   openMode,
@@ -399,10 +418,11 @@ function OpenedForm<Current>({
     initial,
     lookedUp,
     keyed !== undefined,
+    fieldView,
   );
   const { values } = draft;
-  const sameVersion = (before: Values) =>
-    keyed?.sameVersion?.(before, values) ??
+  const sameAsCurrent = (before: Values) =>
+    sameRequest?.(before, values) ??
     areSame(before, values, amounts, signedAmounts);
   const needed = neededNow(required, lookedUp, values);
   const form = useRef<HTMLFormElement>(null);
@@ -424,7 +444,7 @@ function OpenedForm<Current>({
       key: draft.key,
       values: newest.values,
       marked: draft.marked,
-      differs: !sameVersion(newest.values),
+      differs: !sameAsCurrent(newest.values),
     };
   });
   const [stopped, setStopped] = useState<Stopped | null>(null);
@@ -468,7 +488,7 @@ function OpenedForm<Current>({
     (answer?.state === "saved" && !sent?.differs) ||
     (answer?.state === "saved_before" &&
       earlier !== undefined &&
-      sameVersion(earlier.values))
+      sameAsCurrent(earlier.values))
       ? answer
       : null;
   /** The earlier version that was saved, while the fields say something else. */
@@ -511,6 +531,13 @@ function OpenedForm<Current>({
   const isClosed = closing !== null && closing !== false;
   /** Nothing may be sent before a look-up has succeeded. */
   const isStuck = !isSettled && !isSaving;
+  const leaveFor = (to: string) => {
+    if (sendingRef.current !== null || (isLocked && savedBefore === null))
+      return;
+    draft.clear();
+    onNewForm(null);
+    void navigate(to, { replace: true });
+  };
   const current =
     showCurrent !== undefined &&
     known !== null &&
@@ -523,13 +550,11 @@ function OpenedForm<Current>({
     known?.marked.some(
       (version) =>
         current?.there.includes(version.id) &&
-        areSame(
-          inFields(version.values, marked, initial, lookedUp),
-          values,
-          amounts,
-          signedAmounts,
+        sameAsCurrent(
+          inFields(version.values, marked, initial, lookedUp, fieldView),
         ),
     ) ?? false;
+  const mustConfirm = isThere || current?.needsConfirmation?.(values) === true;
   const saved = marked.find(({ id }) => id === savedBefore?.version);
   /**
    * Whether an earlier attempt is still open, while the one after it was told something definite or never left. Only an
@@ -615,9 +640,10 @@ function OpenedForm<Current>({
     if (stopped !== null) showWhyStopped();
   }, [stopped]);
 
-  const change = (next: Values) => {
+  const change: Fields["change"] = (next, options) => {
     if (sendingRef.current === null && !isLocked && !isClosed)
-      draft.change(next);
+      return draft.change(next, options);
+    return false;
   };
   /** All of it is one event, so that no second one finds a gap. */
   const save = (isAnotherNext = false) => {
@@ -652,18 +678,14 @@ function OpenedForm<Current>({
   };
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    // Enter in a field must not record again what the ledger has. That takes the button for it.
-    if (!isThere) save();
+    // An ordinary submission must not repeat a version that requires explicit confirmation.
+    if (!mustConfirm) save();
   };
   const lookAgain = () => {
     if (sendingRef.current === null) send(lookUp(marked));
   };
   const leave = () => {
-    if (sendingRef.current !== null || (isLocked && savedBefore === null))
-      return;
-    draft.clear();
-    onNewForm(null);
-    void navigate(back, { replace: true });
+    leaveFor(back);
   };
   const goToSaved = () => {
     if (sendingRef.current !== null || savedBefore === null) return;
@@ -756,7 +778,9 @@ function OpenedForm<Current>({
     if (answer?.state === "unreachable" && isEarlierOpen)
       return <p>{whyDown(answer.why)}</p>;
     if (answer !== null && answer.state !== "saved_before")
-      return whatHappened(answer, named);
+      return whatHappened(answer, named, () => {
+        draft.clear();
+      });
     return isUnknown && text("form.unknown");
   };
 
@@ -804,7 +828,7 @@ function OpenedForm<Current>({
           </Button>
         )}
         {/* Neither is disabled while it saves, or it would lose the focus. */}
-        {isClosed ? null : isThere ? (
+        {isClosed ? null : mustConfirm ? (
           // No submit button, and an element of its own, so that neither Enter nor a click on Save gets here.
           <Button
             key="again"
@@ -881,6 +905,21 @@ function OpenedForm<Current>({
             <section className={styles.current} aria-labelledby={currentId}>
               <h2 id={currentId}>{text("form.current")}</h2>
               {current.content}
+              {current.candidates?.map(({ id, name, content, choice }) => (
+                <div key={id} role="group" aria-label={name}>
+                  {content}
+                  {choice && (
+                    <Button
+                      disabled={isLocked}
+                      onClick={() => {
+                        leaveFor(choice.to);
+                      }}
+                    >
+                      {choice.label}
+                    </Button>
+                  )}
+                </div>
+              ))}
             </section>
           )}
           {keyed && saved && (
@@ -1021,6 +1060,7 @@ export function problemsIn(
 function whatHappened<Current>(
   answer: Exclude<FormAnswer<Current>, { state: "saved_before" }>,
   labels: FieldLabels,
+  onUseAsset: () => void,
 ): ReactNode {
   switch (answer.state) {
     case "saved":
@@ -1029,7 +1069,12 @@ function whatHappened<Current>(
       // An empty box would say that something is wrong, and not what.
       return (
         !isAllBeside(answer) && (
-          <Refusal key={answer.id} {...answer} labels={labels} />
+          <Refusal
+            key={answer.id}
+            {...answer}
+            labels={labels}
+            onUseAsset={onUseAsset}
+          />
         )
       );
     case "other_person":
@@ -1056,14 +1101,16 @@ export function Refusal({
   others,
   details,
   labels,
+  onUseAsset,
 }: Pick<Refused, "reason" | "retryAfter" | "others"> & {
   /** Those with a field on the screen, where their reasons stand. */
   fields?: Refused["fields"];
   details?: Refused["details"] | undefined;
   labels: FieldLabels;
+  onUseAsset?: () => void;
 }) {
   const sentence = reasonText(reason ?? "");
-  const { shortfall, operations, newer } = details ?? {};
+  const { shortfall, operations, newer, existingAsset } = details ?? {};
   // What would be short is said beside its amount, and not a second time.
   const isBeside = isShortAtField({ fields, details });
   return (
@@ -1090,6 +1137,36 @@ export function Refusal({
               </li>
             ))}
           </ul>
+        </>
+      )}
+      {existingAsset && (
+        <>
+          <p>
+            <ViewLink
+              to={href("/assets/:assetId", { assetId: existingAsset.assetId })}
+            >
+              {text("asset_catalog.existing")}
+            </ViewLink>
+          </p>
+          {existingAsset.useTo !== undefined && (
+            <p>
+              <ViewLink
+                to={existingAsset.useTo}
+                onClick={(event) => {
+                  if (
+                    event.button === 0 &&
+                    !event.metaKey &&
+                    !event.ctrlKey &&
+                    !event.shiftKey &&
+                    !event.altKey
+                  )
+                    onUseAsset?.();
+                }}
+              >
+                {text("asset_catalog.use_existing")}
+              </ViewLink>
+            </p>
+          )}
         </>
       )}
       {newer && (

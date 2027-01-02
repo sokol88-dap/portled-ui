@@ -8,6 +8,7 @@ import { SelectField } from "../../components/select-field";
 import type { ItemisedFee, TransferRequest } from "../../contract/api";
 import { isCalendarDate } from "../../dates/business-date";
 import { Text, text } from "../../text/text";
+import { RegisterAsset } from "../asset-selection";
 import {
   AccountOptions,
   FeeRows,
@@ -111,6 +112,7 @@ export function TransferFields(fields: Fields & { entry: Entry }) {
           </option>
         ))}
       </SelectField>
+      <RegisterAsset target="asset_id" readOnly={field("asset_id").readOnly} />
       <AmountField {...field("quantity")} label={text("entry.amount")} />
       <DateField {...field("sent_on")} label={text("entry.sent_on")} />
       <Choice

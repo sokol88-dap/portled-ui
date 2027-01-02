@@ -44,8 +44,8 @@ export function createApp(vite?: RequestHandler): RequestListener {
     // From build/server/, where this file ends up.
     const client = join(import.meta.dirname, "../client");
     app.use(
-      "/assets",
-      express.static(join(client, "assets"), {
+      "/static",
+      express.static(join(client, "static"), {
         fallthrough: false,
         redirect: false,
         // Runs only for a file that was found. These have a hash in their name.

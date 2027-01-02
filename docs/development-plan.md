@@ -657,6 +657,21 @@ The skills are complete already: they came with the design. This step proves the
 
 **Done when.** `npm run test:browser -- trades` passes.
 
+### 3.5.2 The catalog of assets: findings left open by review
+**Goal.** An identifier edit preserves a name changed in another tab. Confirming a registration after a lost answer returns the asset to the draft that asked for it.
+
+**Follows.** Step 3.5.
+
+**Build.**
+- Compare normalized asset names across the draft, the original values and marked versions. Use the same normalization when building the PATCH.
+- Give a confirmed registration version a return address carrying the matching asset and the pending registration token. Use it for "It is saved, go back".
+
+**Files.** `app/forms/asset-values.ts`, `app/forms/form.tsx`, `app/routes/assets.new.tsx`, `tests/browser/assets-catalog.spec.ts`.
+
+**Tests to write first.** In `assets-catalog.spec.ts`, add a trailing space to `Example Share`, rename the asset to `Updated elsewhere` in another tab, and edit the ISIN in the first tab. Verify that the PATCH contains only identifiers and the ledger keeps the new name. From a transfer with an asset already selected and a quantity entered, lose the registration response, confirm the new asset by lookup, and use "It is saved, go back". Reload the transfer and verify its new asset and retained fields.
+
+**Done when.** `npm run test:browser -- assets-catalog` passes. The identifier edit preserves the concurrent rename, and the primary recovery action returns the confirmed asset to the transfer draft, where the selection and the typed fields survive reload.
+
 ### 3.6 Blocked units
 **Goal.** What is held but can't be used is known as such.
 

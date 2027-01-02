@@ -7,6 +7,10 @@ export default [
     route("", "routes/home.tsx", [
       route("why/:accountId/:assetId", "routes/why.tsx"),
     ]),
+    route("assets", "routes/assets.tsx"),
+    route("assets/new", "routes/assets.new.tsx"),
+    route("assets/:assetId", "routes/assets.detail.tsx"),
+    route("assets/:assetId/edit", "routes/assets.edit.tsx"),
     route("accounts", "routes/accounts.tsx"),
     route("accounts/new", "routes/account.new.tsx"),
     route("accounts/:accountId", "routes/account.tsx"),

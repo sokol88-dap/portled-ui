@@ -33,6 +33,7 @@ import {
 } from "../../dates/business-date";
 import { wordFor } from "../../text/codes";
 import { Text, text } from "../../text/text";
+import { RegisterAsset } from "../asset-selection";
 import { AccountOptions } from "../FeeRows";
 import type { Fields } from "../form";
 import { toBody, valueOf, type Values } from "../values";
@@ -272,6 +273,7 @@ function ChargeFields({
             ))}
         </optgroup>
       </SelectField>
+      <RegisterAsset target="asset_id" readOnly={currency.readOnly} />
       <AmountField {...field("amount")} label={text("entry.amount")} />
       <DateField {...field("booked_on")} label={text("entry.day")} />
       <SelectField

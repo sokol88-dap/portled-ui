@@ -44,6 +44,8 @@ import {
   isCalendarDate,
 } from "../dates/business-date";
 import type { Timestamp as Moment } from "../dates/timestamp";
+import { AssetFields, AssetIdentifiers } from "../forms/asset-fields";
+import { newAssetFields, withIdentifiers } from "../forms/asset-values";
 import { Bound, nothing, Refusal } from "../forms/form";
 import { HeldFigures } from "../forms/operations/held-before";
 import { TransferFields } from "../forms/operations/transfer";
@@ -124,6 +126,7 @@ export default function Specimen() {
           <Section title={caption("fields.transfer_heading")}>
             <TransferExample />
           </Section>
+          <CatalogExamples />
           <Messages />
           <Holdings />
           <Groups />
@@ -188,6 +191,38 @@ function Buttons() {
       <p>
         <Caption id="buttons.sentence" values={{ link }} />
       </p>
+    </Section>
+  );
+}
+
+function CatalogExamples() {
+  const identifiers = [
+    { scheme: "isin", value: "US0000000002" },
+    { scheme: "ticker", value: LONG_NAME, exchange: LONG_NAME },
+    { scheme: "contract", value: LONG_NAME, network: LONG_NAME },
+  ] as const;
+  const [values, change] = useState(() =>
+    withIdentifiers(
+      { ...newAssetFields, name: LONG_NAME, class: "security" },
+      identifiers.map((item, index) => ({
+        key: String(index),
+        exchange: "",
+        network: "",
+        ...item,
+      })),
+    ),
+  );
+  return (
+    <Section title={caption("fields.asset_heading")}>
+      <AssetIdentifiers identifiers={[...identifiers]} />
+      <Bound
+        values={values}
+        change={change}
+        refusalOf={() => null}
+        readOnly={false}
+      >
+        {(fields) => <AssetFields {...fields} />}
+      </Bound>
     </Section>
   );
 }

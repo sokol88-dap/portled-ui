@@ -21,6 +21,7 @@ import type {
 } from "../../contract/api";
 import { isCalendarDate } from "../../dates/business-date";
 import { Text, text } from "../../text/text";
+import { RegisterAsset } from "../asset-selection";
 import { AccountOptions } from "../FeeRows";
 import type { Fields } from "../form";
 import { toBody, valueOf, type Values } from "../values";
@@ -61,6 +62,25 @@ function rowKeys(values: Values, prefix: DisclosedList): string[] {
     const key = valueOf(values, rowPath(prefix, index, "_row"));
     if (key === "") return keys;
     keys.push(key);
+  }
+}
+
+export function incomeAssetFields(
+  values: Values,
+  target: string,
+): readonly [string, string?] | undefined {
+  if (target === "related_asset_id") return [target];
+  if (target === "components.gross.asset_id")
+    return [target, "components.gross.currency"];
+  for (const prefix of ["components.withholding", "components.fees"] as const) {
+    const index = rowKeys(values, prefix).findIndex(
+      (key) => target === `${prefix}:${key}`,
+    );
+    if (index >= 0)
+      return [
+        rowPath(prefix, index, "asset_id"),
+        rowPath(prefix, index, "currency"),
+      ];
   }
 }
 
@@ -339,6 +359,7 @@ function IncomeFields(fields: Fields & { entry: Entry }) {
             ))}
         </optgroup>
       </SelectField>
+      <RegisterAsset target="asset_id" readOnly={currency.readOnly} />
       <AmountField
         {...field("net_amount")}
         label={text("entry.net_amount")}
@@ -356,6 +377,11 @@ function IncomeFields(fields: Fields & { entry: Entry }) {
           </option>
         ))}
       </SelectField>
+      <RegisterAsset
+        target="related_asset_id"
+        readOnly={field("related_asset_id").readOnly}
+        label={text("asset_catalog.add_underlying")}
+      />
       <fieldset className={styles.disclosed}>
         <legend>{text("entry.disclosed")}</legend>
         <p className={styles.help}>{text("entry.disclosed_help")}</p>
@@ -397,6 +423,11 @@ function IncomeFields(fields: Fields & { entry: Entry }) {
                 ))}
             </optgroup>
           </SelectField>
+          <RegisterAsset
+            target="components.gross.asset_id"
+            readOnly={grossCurrency.readOnly}
+            label={text("asset_catalog.add_gross")}
+          />
         </div>
         <DisclosedRows
           {...fields}
@@ -493,6 +524,15 @@ function DisclosedRows({
                   ))}
               </optgroup>
             </SelectField>
+            <RegisterAsset
+              target={`${prefix}:${key}`}
+              readOnly={currencyField.readOnly}
+              label={text(
+                prefix === "components.fees"
+                  ? "asset_catalog.add_fee"
+                  : "asset_catalog.add_withholding",
+              )}
+            />
             <div className={styles.remove}>
               <Button
                 disabled={amountField.readOnly}

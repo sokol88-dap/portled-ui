@@ -91,10 +91,24 @@ export function withWas(shown: Values): Values {
   return { ...shown, ...(Object.fromEntries(was) as Values) };
 }
 
+type FieldEquality = (name: string, one: string, other: string) => boolean;
+const sameText: FieldEquality = (_, one, other) => one === other;
+
+export interface FieldView {
+  project(values: Values): Values;
+  same?: FieldEquality;
+}
+
 /** Whether the field has something that can be sent, and something else than the form showed there. */
-function isChanged(values: Values, name: string): boolean {
+function isChanged(
+  values: Values,
+  name: string,
+  sameField = sameText,
+): boolean {
   const value = valueOf(values, name);
-  return value !== "" && value !== valueOf(values, `${WAS}${name}`);
+  return (
+    value !== "" && !sameField(name, value, valueOf(values, `${WAS}${name}`))
+  );
 }
 
 /**
@@ -107,16 +121,21 @@ export function shownAnew(
   values: Values,
   shown: Values,
   marked: readonly Version[] = [],
+  sameField = sameText,
 ): Values {
   const anew = Object.entries(shown)
     .filter(
       ([was]) =>
         was.startsWith(WAS) &&
-        !marked.some((it) => isChanged(it.values, was.slice(WAS.length))),
+        !marked.some((it) =>
+          isChanged(it.values, was.slice(WAS.length), sameField),
+        ),
     )
     .flatMap(([was, now]) => {
       const name = was.slice(WAS.length);
-      const isUntouched = valueOf(values, name) === valueOf(values, was);
+      const before = valueOf(values, was);
+      if (before === now) return [];
+      const isUntouched = sameField(name, valueOf(values, name), before);
       return [was, ...(isUntouched ? [name] : [])].map(
         (it) => [it, now] as const,
       );
@@ -137,12 +156,17 @@ export function inFields(
   marked: readonly Version[],
   initial: Values,
   lookedUp?: Values,
+  fieldView?: FieldView,
 ): Values {
-  if (typed === null) return initial;
-  if (marked.length === 0) return shownAnew(typed, initial);
-  return lookedUp === undefined
-    ? typed
-    : shownAnew(typed, withWas(lookedUp), marked);
+  const values =
+    typed === null
+      ? initial
+      : marked.length === 0
+        ? shownAnew(typed, initial, [], fieldView?.same)
+        : lookedUp === undefined
+          ? typed
+          : shownAnew(typed, withWas(lookedUp), marked, fieldView?.same);
+  return fieldView?.project(values) ?? values;
 }
 
 /**

@@ -3,6 +3,10 @@
 
 import { type BusinessDate, isCalendarDate } from "../dates/business-date";
 
+/** The one-time choice that an asset registration brings back to an entry draft. */
+export const USE_ASSET = "use_asset";
+export const ASSET_REGISTRATION = "asset_registration";
+
 export interface View {
   /** The current date in UTC, which is shown if none is chosen. */
   today: BusinessDate;

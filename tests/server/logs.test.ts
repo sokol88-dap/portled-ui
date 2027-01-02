@@ -15,7 +15,7 @@ function summary({ method, path, status }: Line): string {
 test("each request leaves one line, without its query and its cookie", async () => {
   const server = await startServer();
   const page = await ask(server, { path: "/signed-out" });
-  const asset = /"(\/assets\/[^"]+\.js)"/.exec(page.body)?.[1] ?? "";
+  const asset = /"(\/static\/[^"]+\.js)"/.exec(page.body)?.[1] ?? "";
   const headers = { Cookie: "portled_ui_session=cookie-value" };
   const Origin = server.publicUrl;
   const questions: [Question, string][] = [
@@ -23,7 +23,7 @@ test("each request leaves one line, without its query and its cookie", async () 
     [{ path: "/?on=query-value", headers }, "GET / 302"],
     [{ path: "/nowhere?on=query-value", headers }, "GET /nowhere 404"],
     [{ path: `${asset}?query-value`, headers }, `GET ${asset} 200`],
-    [{ path: "/assets/missing.js" }, "GET /assets/missing.js 404"],
+    [{ path: "/static/missing.js" }, "GET /static/missing.js 404"],
     [{ headers: { ...headers, Host: "ledger.example" } }, "GET / 400"],
     [{ method: "POST", path: "/?query-value", headers }, "POST / 403"],
     [

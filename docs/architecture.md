@@ -87,7 +87,7 @@ A directory exists only once a step puts code in it.
 3. **Host.** A `Host` other than the public URL's gets `400`, and so does a request without one. `X-Forwarded-*` is never read. A target that isn't a path gets `400` too, because `http://evil.example/` names a host of its own, and so does a path that can't be decoded, such as `/%ZZ`, because React Router would print it.
 4. **Origin.** A request that isn't `GET` or `HEAD` must carry an `Origin` equal to the public URL, or it gets `403`. A missing one, `null`, and another port are refused. `allowedActionOrigins` of React Router checks UI routes only, so it can't replace this.
 5. **`GET /health/ready`** answers `200 {"status":"ready"}`. It depends on no other service. Any method but `GET` and `HEAD` gets `405`.
-6. **Assets** from `build/client`. Files under `/assets/` have a hash in their name and are cached for a year. A missing one gets its `404` here and never reaches React Router. Nothing is redirected. In development Vite stands in this place, so its files are behind the gate too.
+6. **Assets** from `build/client`. Files under `/static/` have a hash in their name and are cached for a year. A missing one gets its `404` here and never reaches React Router. Nothing is redirected. In development Vite stands in this place, so its files are behind the gate too.
 7. **React Router**, with a `RouterContextProvider` that holds the nonce and the request ID.
 8. **`answerFailure`**, for the errors that 6 and 7 pass on. It keeps a status from 400 to 499 and makes everything else a `500`, which it logs. It takes back the headers of the answer that failed, sets those of the gate again, and sends the status as plain text. Express's own handler would replace the policy and print the error with its message.
 
@@ -481,7 +481,7 @@ Operations come a page at a time, the newest first: on the page of an account, i
 - **One key for each opened form**, for what takes an `Idempotency-Key` ([a form with a key](#a-form-with-a-key)).
 - **One submission at a time** for every form. A second click while one is under way does nothing. For what takes no key, this is the only protection against a double click, so it holds from the first event on and not only once the button has changed. The button isn't disabled meanwhile, so the focus stays.
 - **What is typed is kept** in the tab's `sessionStorage`, under the person and the form's address, with the key. It is removed when the form is saved or discarded, and when the button to sign out is pressed in any tab. It is restored after a reload, a sign-in and a restart of the server, and the form says so. A file can't be kept: it has to be chosen again.
-- **The form's address** is its path and its query without `on`, `in` and `return_to`, which say where a person looks from. So another date at the top leaves the text and the marks where they are. **There is one `Form` for each address**, because two of them would overwrite each other's draft. A page with several requests has one draft with a mark for each.
+- **The form's address** is its path and its query without `on`, `in` and `return_to`, which say where a person looks from, or `asset_registration` and `use_asset`, which carry a one-time catalog selection. So another date at the top leaves the text and the marks where they are. **There is one `Form` for each address**, because two of them would overwrite each other's draft. A page with several requests has one draft with a mark for each.
 - **Nobody types before the draft is there.** Only the browser knows it, so until the page is hydrated the fields are disabled. After that they are controlled.
 - **A version counts as sent before the request leaves.** The form marks it in the draft first, and only a definite answer about that version clears the mark. So a reload in the middle of a save, or a restart of this server, leaves a mark behind. A form that opens with a mark settles it before it offers anything else: with a key it sends the newest marked version again, without one it looks up the current state.
 - **If the browser can't keep the text**, because its storage is full or blocked, the form says so, and what is typed stays on the screen. If it can't write the mark, nothing is sent: a reload would forget that the version was.
@@ -503,6 +503,7 @@ Operations come a page at a time, the newest first: on the page of an account, i
 | The ledger couldn't be asked, or the submission ended without an answer | "Look again", and nothing else |
 | What the ledger holds now | Each marked version with its own sentence, whether it is there, and what else is. The sentence of a change names only what that version sent, and one that sent nothing says so and claims nothing. The fields can be changed again. If a version that is there [says the same as the fields](#what-says-the-same), "It is saved, go back" is the main button, and "Save again anyway" stands beside it. Only a press of that button saves again, and Enter in a field does nothing. Otherwise Save. |
 
+- Asset registration also requires "Save again anyway" when an identifier-free request matches a catalog entry after a lost response. The matching name and class leave the identity of the original registration uncertain.
 - The look-up is a submission to the same action, which then only reads. So one code path answers after a lost answer and after a reload.
 - A request that the ledger is still working on can be recorded a moment after it was asked. So the form says "now", and offers to look again. A person decides.
 - `Form` sends with `useFetcher`, so the history has no entry for it. If another navigation begins meanwhile, React Router drops a redirect that comes as the answer. The submission then ends without one, and its mark stays.
@@ -555,6 +556,16 @@ Nobody may record a version again by only writing it another way. So `areSame` o
 - **Every other field goes by its characters.**
 - **An operation compares the fields of its request.** Fields kept for an inactive choice and fee row identities belong to the draft. The order and number of fee rows still count.
 
+### The asset catalog
+
+`/assets` sends name and identifier filters to the ledger. The search fields preserve embedded line breaks in names and identifiers, including when the browser goes back. The ledger decides how identifiers match, as described in [Assets](https://github.com/sokol88-dap/portled-api/blob/main/docs/api.md#assets). Currency assets have a detail page. They are created as part of using a currency and have no catalog edit form.
+
+An asset edit compares the submitted identifier values when restoring a draft and sends the whole list if it changed. Row keys are stored separately to keep each row’s identity when other rows are removed. A refusal points to the control with the scheme in its path. The ledger tells the UI which asset already owns a duplicate identifier.
+
+Opening asset registration from an operation or a new balance records a one-time token and the destination control in the tab's draft. If the browser cannot store that draft, the entry stays open with its fields and the storage warning. Saving or choosing an existing asset returns to the form with the token and the asset in `use_asset`. The form accepts only a token matching the pending registration in that draft. It checks the caller's catalog, applies the selection to the destination, and consumes the token with the draft change. Leaving registration without a selection clears the pending token when the draft next opens. For a repeatable control, the draft uses the row's identity to find it.
+
+When a look-up confirms that an asset registration or edit was recorded, an equivalent submission still requires explicit confirmation. The form compares the values sent to the ledger, including identifiers, independently of row keys. Ticker and contract fields preserve embedded line breaks in values and qualifiers.
+
 ### A page with several requests
 
 `Rows` of `app/forms/rows.tsx` is for a page on which each row is a request of its own, such as `/rates/update`. It shares the draft, the marks, the checks and the answers with `Form`, and what stands above holds for it, except as follows.
@@ -582,7 +593,7 @@ Nobody may record a version again by only writing it another way. So `areSame` o
 | `Referrer-Policy` | `same-origin` |
 | `X-Content-Type-Options` | `nosniff` |
 | `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy` | `same-origin` |
-| `Cache-Control` | `no-store`, except for `/assets/` |
+| `Cache-Control` | `no-store`, except for `/static/` |
 
 - **`Referrer-Policy: no-referrer` would break every form.** With it a browser sends `Origin: null` when a page posts a form ([Fetch](https://fetch.spec.whatwg.org/#origin-header)), and the gate refuses that.
 - **`form-action` names Keycloak's origin**, because signing out is a form post that is redirected there, and Chromium applies the directive to the redirect.

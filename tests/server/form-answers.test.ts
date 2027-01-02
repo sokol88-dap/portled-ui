@@ -7,9 +7,14 @@ import { UNSAFE_decodeViaTurboStream as decode } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 
 import { signInPath } from "../../app/.server/identity/return-to";
-import type { Quote, QuoteRequest } from "../../app/contract/api";
+import type { Asset, Quote, QuoteRequest } from "../../app/contract/api";
+import {
+  blankIdentifier,
+  editAssetFields,
+  withIdentifiers,
+} from "../../app/forms/asset-values";
 import { type Submission, written } from "../../app/forms/submission";
-import type { Values } from "../../app/forms/values";
+import { type Values, withWas } from "../../app/forms/values";
 import { text } from "../../app/text/text";
 import { elevenMinutesLater, MOVING_CLOCK } from "../support/moving-clock";
 import {
@@ -1175,4 +1180,101 @@ describe("an account", () => {
       expect(api.requests(it.person.subject).slice(before)).toEqual([]);
     },
   );
+});
+
+describe("asset catalog", () => {
+  const CATALOG = "GET /assets";
+  const ASSET_DETAIL = "GET /assets/{asset_id}";
+  const REGISTER = "POST /assets";
+  const UPDATE = "PATCH /assets/{asset_id}";
+
+  const share = {
+    id: ASSET.share,
+    class: "security",
+    name: "Example Share",
+    fiat_code: null,
+    identifiers: [{ scheme: "isin", value: "US0000000002" }],
+  } satisfies Asset;
+
+  test("each filter goes to the caller's catalog, and detail asks for that asset", async () => {
+    const { person, visitor } = await someone();
+    const as = api.for(person.subject);
+    as.answers(CATALOG, ({ query }) => (query.q === undefined ? [] : [share]));
+    as.answers(ASSET_DETAIL, share);
+    const listed = await visitor.open(
+      "/assets?q=Example&identifier=US0000000002",
+    );
+    expect(listed.status).toBe(200);
+    expect(listed.headers["cache-control"]).toBe("no-store");
+    expect(listed.body).toContain(share.name);
+    const detail = await visitor.open(`/assets/${share.id}`);
+    expect(detail.status).toBe(200);
+    const requests = api.requests(person.subject);
+    expect(requests).toContainEqual(
+      expect.objectContaining({
+        call: CATALOG,
+        query: { q: "Example", identifier: "US0000000002" },
+      }),
+    );
+    expect(requests).toContainEqual(
+      expect.objectContaining({
+        call: ASSET_DETAIL,
+        path: { asset_id: share.id },
+      }),
+    );
+  });
+
+  test("registration sends the identifiers with the asset and only returns to a local screen", async () => {
+    const someoneSignedIn = await someone();
+    const { person } = someoneSignedIn;
+    api.for(person.subject).answers(REGISTER, share);
+    const values = withIdentifiers({ name: share.name, class: share.class }, [
+      { ...blankIdentifier("one"), scheme: "isin", value: "US0000000002" },
+    ]);
+    const { visit, answer } = await answerTo(
+      someoneSignedIn,
+      save(someoneSignedIn, values),
+      "/assets/new?return_to=https%3A%2F%2Foutside.example",
+    );
+    expect(visit.status).toBe(200);
+    expect(answer).toMatchObject({
+      data: { state: "saved", to: `/assets/${share.id}` },
+    });
+    expect(
+      api.requests(person.subject).filter(({ call }) => call === REGISTER),
+    ).toEqual([
+      expect.objectContaining({
+        body: {
+          class: share.class,
+          name: share.name,
+          identifiers: share.identifiers,
+        },
+      }),
+    ]);
+  });
+
+  test("a submitted edit cannot change a currency asset", async () => {
+    const someoneSignedIn = await someone();
+    const { person } = someoneSignedIn;
+    const fiat = {
+      id: ASSET.usd,
+      class: "fiat",
+      name: "US Dollar",
+      fiat_code: "USD",
+      identifiers: [],
+    } satisfies Asset;
+    const as = api.for(person.subject);
+    as.answers(ASSET_DETAIL, fiat);
+    as.answers(UPDATE, fiat);
+    const values = { ...withWas(editAssetFields(fiat)), name: "Another name" };
+    const { visit } = await answerTo(
+      someoneSignedIn,
+      save(someoneSignedIn, values),
+      `/assets/${fiat.id}/edit`,
+    );
+    expect(visit.status).toBe(404);
+    expect(
+      api.requests(person.subject).filter(({ call }) => call === UPDATE),
+    ).toEqual([]);
+  });
 });

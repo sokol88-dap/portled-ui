@@ -8,6 +8,7 @@ import { DateField } from "../components/date-field";
 import { nameOfPlace } from "../components/names";
 import { SelectField } from "../components/select-field";
 import { text } from "../text/text";
+import { RegisterAsset } from "./asset-selection";
 import styles from "./FeeRows.module.css";
 import type { Fields } from "./form";
 import type { Entry } from "./operations/kinds";
@@ -137,6 +138,11 @@ export function FeeRows({
                   ))}
               </optgroup>
             </SelectField>
+            <RegisterAsset
+              target={`fees:${key}`}
+              readOnly={unit.readOnly}
+              label={text("asset_catalog.add_fee")}
+            />
             <AmountField
               {...field(name("quantity"))}
               label={text("entry.fee_amount")}

@@ -1557,7 +1557,7 @@ test("nothing can be typed before the page is hydrated", async ({
   await open(page, RATE);
   await type(page);
   const scripts = Promise.withResolvers<undefined>();
-  await page.route("**/assets/*.js", async (route) => {
+  await page.route("**/static/*.js", async (route) => {
     await scripts.promise;
     await route.continue();
   });

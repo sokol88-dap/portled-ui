@@ -25,6 +25,11 @@ import { TextField } from "../components/text-field";
 import { callerContext, viewContext } from "../context";
 import { otherPerson } from "../forms/answer";
 import {
+  AssetRegistration,
+  RegisterAsset,
+  useAssetRegistration,
+} from "../forms/asset-selection";
+import {
   BalancesThere,
   OpeningThere,
   PartsFields,
@@ -37,6 +42,7 @@ import {
   NEW_NAMES,
   PARTS,
 } from "../forms/balance-values";
+import type { Fields } from "../forms/form";
 import type { Row } from "../forms/row-values";
 import { Rows } from "../forms/rows";
 import { readSubmission } from "../forms/submission";
@@ -276,13 +282,14 @@ function Balances({
         )}
         title={(row) => <bdi>{nameOfUnit(row)}</bdi>}
         sentence={(row, sent) => <SentBalance values={sent} unit={row} />}
-        adding={(add, shown) => (
+        adding={(add, shown, draft) => (
           <Adder
             choices={choices}
             assets={assets}
             shown={shown}
-            onAdd={(target) => {
-              add(rowFor(target));
+            {...draft}
+            onAdd={(target, next) => {
+              add(rowFor(target), next);
             }}
           />
         )}
@@ -311,13 +318,33 @@ function Adder({
   choices,
   assets,
   shown,
+  values,
+  change,
+  readOnly,
   onAdd,
 }: Pick<Shown, "choices" | "assets"> & {
   shown: readonly BalanceRow[];
-  onAdd: (target: Target) => void;
+  values: Values;
+  change: Fields["change"];
+  readOnly: boolean;
+  onAdd: (target: Target, next?: Values) => void;
 }) {
   const select = useRef<HTMLSelectElement>(null);
   const has = new Set(shown.map(({ key }) => key));
+  const startRegistration = useAssetRegistration({
+    values,
+    change,
+    readOnly,
+    select: (assetId, target, next) => {
+      if (
+        target === "balance" &&
+        !has.has(`asset ${assetId}`) &&
+        assets.some(({ id }) => id === assetId)
+      )
+        onAdd({ assetId }, next);
+      else change(next);
+    },
+  });
   const unshown = ({ code }: { code: string }) => !has.has(`currency ${code}`);
   const add = () => {
     const chosen = select.current;
@@ -355,6 +382,9 @@ function Adder({
       <div>
         <Button onClick={add}>{text("balance.add_button")}</Button>
       </div>
+      <AssetRegistration value={startRegistration}>
+        <RegisterAsset target="balance" readOnly={readOnly} />
+      </AssetRegistration>
     </div>
   );
 }
