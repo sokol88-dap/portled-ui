@@ -2,6 +2,7 @@
 
 import { describe, expect, test } from "vitest";
 
+import { lotFieldOrigin } from "../../app/forms/LotRows";
 import { incomeFieldOrigin } from "../../app/forms/operations/income";
 import { KINDS, kindOf } from "../../app/forms/operations/kinds";
 import { readVersions, type Values } from "../../app/forms/values";
@@ -28,18 +29,20 @@ function requestOf(type: string, values: Values) {
 }
 
 describe("manual operations", () => {
-  test("offers money in, money out, transfers, exchanges, income, fees and tax withheld", () => {
+  test("offers money in, money out, transfers, exchanges, buys, sells, income, fees and tax withheld", () => {
     expect(KINDS.map(({ type }) => type)).toEqual([
       "cash_in",
       "cash_out",
       "transfer",
       "fx",
+      "buy",
+      "sell",
       "interest",
       "dividend",
       "fee",
       "tax_withheld",
     ]);
-    expect(kindOf("buy")).toBeNull();
+    expect(kindOf("restrict")).toBeNull();
     expect(kindOf("constructor")).toBeNull();
     expect(kindOf("")).toBeNull();
   });
@@ -340,4 +343,146 @@ describe("manual operations", () => {
       });
     },
   );
+
+  test("buy uses trade_currency and trade_amount, with optional settle_on and fees", () => {
+    const B = "0193a6d0-0000-7000-8000-000000000012";
+    expect(
+      requestOf("buy", {
+        type: "buy",
+        custody_account_id: A,
+        cash_account_id: B,
+        asset_id: ASSET,
+        units: "10.5",
+        trade_amount: "1,050.00",
+        trade_currency: "USD",
+        trade_on: "2026-10-10",
+        settle_on: "2026-10-12",
+        "fees.0._row": "f1",
+        "fees.0.account_id": B,
+        "fees.0.currency": "USD",
+        "fees.0.quantity": "2.50",
+      }),
+    ).toEqual({
+      type: "buy",
+      custody_account_id: A,
+      cash_account_id: B,
+      asset_id: ASSET,
+      units: "10.5",
+      trade_amount: "1050.00",
+      trade_currency: "USD",
+      trade_on: "2026-10-10",
+      settle_on: "2026-10-12",
+      fees: [{ account_id: B, currency: "USD", quantity: "2.50" }],
+    });
+  });
+
+  test("sell uses currency and proceeds, and includes named lots only when entered", () => {
+    const B = "0193a6d0-0000-7000-8000-000000000012";
+    const LOT1 = "0193a6d0-0000-7000-8000-000000000091";
+    const LOT2 = "0193a6d0-0000-7000-8000-000000000092";
+    const base: Values = {
+      type: "sell",
+      custody_account_id: A,
+      cash_account_id: B,
+      asset_id: ASSET,
+      units: "15",
+      proceeds: "1,800.00",
+      currency: "USD",
+      trade_on: "2026-10-20",
+      settle_on: "",
+    };
+    expect(requestOf("sell", base)).toEqual({
+      type: "sell",
+      custody_account_id: A,
+      cash_account_id: B,
+      asset_id: ASSET,
+      units: "15",
+      proceeds: "1800.00",
+      currency: "USD",
+      trade_on: "2026-10-20",
+    });
+    expect(
+      requestOf("sell", {
+        ...base,
+        "lots.0.lot_id": LOT1,
+        "lots.0.quantity": "   ",
+      }),
+    ).toEqual({
+      type: "sell",
+      custody_account_id: A,
+      cash_account_id: B,
+      asset_id: ASSET,
+      units: "15",
+      proceeds: "1800.00",
+      currency: "USD",
+      trade_on: "2026-10-20",
+    });
+    expect(
+      requestOf("sell", {
+        ...base,
+        "lots.0.lot_id": LOT1,
+        "lots.0.quantity": "10",
+        "lots.1.lot_id": LOT2,
+        "lots.1.quantity": "5",
+      }),
+    ).toEqual({
+      type: "sell",
+      custody_account_id: A,
+      cash_account_id: B,
+      asset_id: ASSET,
+      units: "15",
+      proceeds: "1800.00",
+      currency: "USD",
+      trade_on: "2026-10-20",
+      lots: [
+        { lot_id: LOT1, quantity: "10" },
+        { lot_id: LOT2, quantity: "5" },
+      ],
+    });
+  });
+
+  test("transfer includes named lots when entered", () => {
+    const B = "0193a6d0-0000-7000-8000-000000000012";
+    const LOT1 = "0193a6d0-0000-7000-8000-000000000091";
+    expect(
+      requestOf("transfer", {
+        type: "transfer",
+        from_account_id: A,
+        to_account_id: B,
+        asset_id: ASSET,
+        quantity: "4",
+        sent_on: "2026-10-20",
+        "lots.0.lot_id": LOT1,
+        "lots.0.quantity": "4",
+      }),
+    ).toEqual({
+      type: "transfer",
+      from_account_id: A,
+      to_account_id: B,
+      asset_id: ASSET,
+      quantity: "4",
+      sent_on: "2026-10-20",
+      received_on: "2026-10-20",
+      lots: [{ lot_id: LOT1, quantity: "4" }],
+    });
+  });
+
+  test("lotFieldOrigin follows a lot row after an earlier lot is cleared", () => {
+    const LOT1 = "0193a6d0-0000-7000-8000-000000000091";
+    const LOT2 = "0193a6d0-0000-7000-8000-000000000092";
+    const before: Values = {
+      "lots.0.lot_id": LOT1,
+      "lots.0.quantity": "10",
+      "lots.1.lot_id": LOT2,
+      "lots.1.quantity": "5",
+    };
+    const after: Values = {
+      "lots.0.lot_id": LOT2,
+      "lots.0.quantity": "5",
+    };
+    expect(lotFieldOrigin("lots.0.quantity", after, before)).toBe(
+      "lots.1.quantity",
+    );
+    expect(lotFieldOrigin("units", after, before)).toBe("units");
+  });
 });

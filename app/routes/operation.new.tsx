@@ -17,6 +17,7 @@ import {
 } from "../forms/asset-selection";
 import { feeFieldOrigin, feeKeys } from "../forms/FeeRows";
 import { type Fields, Form } from "../forms/form";
+import { lotFieldOrigin, syncLots } from "../forms/LotRows";
 import { cashIn } from "../forms/operations/cash";
 import { chargeLabels, syncRelatedOperation } from "../forms/operations/charge";
 import { fxLabels, syncFxCreditDay } from "../forms/operations/fx";
@@ -33,6 +34,7 @@ import {
   KINDS,
   kindOf,
 } from "../forms/operations/kinds";
+import { buyLabels, sellLabels } from "../forms/operations/trade";
 import { transferLabels } from "../forms/operations/transfer";
 import { readSubmission } from "../forms/submission";
 import { areSame, valueOf, type Values } from "../forms/values";
@@ -138,6 +140,8 @@ function operationFieldOrigin(
 ): string | null {
   const fromFee = feeFieldOrigin(name, values, before);
   if (fromFee !== name) return fromFee;
+  const fromLot = lotFieldOrigin(name, values, before);
+  if (fromLot !== name) return fromLot;
   return incomeFieldOrigin(name, values, before);
 }
 
@@ -146,7 +150,10 @@ function sameOperation(one: Values, other: Values): boolean {
   if (kind.type !== kindIn(other).type) return false;
   // An empty fee or disclosed row still changes the request's list. A row's draft identity does not.
   if (
-    (kind.type === "transfer" || kind.type === "fx") &&
+    (kind.type === "transfer" ||
+      kind.type === "fx" ||
+      kind.type === "buy" ||
+      kind.type === "sell") &&
     feeKeys(one).length !== feeKeys(other).length
   )
     return false;
@@ -193,13 +200,57 @@ function forKind(
     }
   }
   if (before.type !== "transfer" && after.type === "transfer") {
-    const currency = valueOf(next, "currency");
-    if (currency) {
-      const asset = entry.assets.find(
-        ({ name, isCurrency }) => isCurrency && name === currency,
-      );
-      next = { ...next, asset_id: asset?.id ?? "" };
+    const keepAsset =
+      (before.type === "buy" || before.type === "sell") &&
+      valueOf(next, "asset_id") !== "";
+    if (!keepAsset) {
+      const currency = valueOf(next, "currency");
+      if (currency) {
+        const asset = entry.assets.find(
+          ({ name, isCurrency }) => isCurrency && name === currency,
+        );
+        next = { ...next, asset_id: asset?.id ?? "" };
+      }
     }
+  }
+  if (after.type === "buy" || after.type === "sell") {
+    const chosenAsset = entry.assets.find(
+      ({ id }) => id === valueOf(next, "asset_id"),
+    );
+    if (chosenAsset?.isCurrency) next = { ...next, asset_id: "" };
+    if (after.type === "buy") {
+      const currency = valueOf(next, "currency");
+      if (currency !== "") {
+        next = {
+          ...next,
+          ...(valueOf(next, "trade_currency") === "" && {
+            trade_currency: currency,
+          }),
+          currency: "",
+        };
+      }
+    }
+    if (after.type === "sell" && valueOf(next, "currency") === "") {
+      const tradeCurrency = valueOf(next, "trade_currency");
+      if (tradeCurrency !== "") next = { ...next, currency: tradeCurrency };
+    }
+  }
+  if (
+    after.type === "cash_in" ||
+    after.type === "cash_out" ||
+    after.type === "interest" ||
+    after.type === "dividend" ||
+    after.type === "fee" ||
+    after.type === "tax_withheld"
+  ) {
+    if (valueOf(next, "asset_id") !== "") next = { ...next, currency: "" };
+  }
+  if (after.type === "sell" || after.type === "transfer") {
+    next = syncLots(
+      next,
+      valueOf(next, after.account),
+      valueOf(next, "asset_id"),
+    );
   }
   return syncRelatedOperation(next, valueOf(next, after.account));
 }
@@ -225,6 +276,8 @@ function Adding({ person, back, entry, initial }: Shown) {
         const { type } = kindIn(values);
         if (type === "transfer") return transferLabels;
         if (type === "fx") return fxLabels;
+        if (type === "buy") return buyLabels;
+        if (type === "sell") return sellLabels;
         if (type === "interest" || type === "dividend") return incomeLabels;
         if (type === "fee" || type === "tax_withheld") return chargeLabels;
         return {
@@ -271,11 +324,17 @@ function OperationFields({ entry, ...fields }: Fields & { entry: Entry }) {
         return;
       }
       const [asset, currency] = names;
-      change({
+      const updated: Values = {
         ...next,
         [asset]: assetId,
         ...(currency !== undefined && { [currency]: "" }),
-      });
+      };
+      change(
+        asset === "asset_id" &&
+          (kind.type === "sell" || kind.type === "transfer")
+          ? syncLots(updated, valueOf(updated, kind.account), assetId)
+          : updated,
+      );
     },
   });
   return (
@@ -313,8 +372,15 @@ function assetFields(
   target: string,
 ): readonly [string, string?] | undefined {
   if (target === "asset_id" && type !== "fx")
-    return type === "transfer" ? ["asset_id"] : ["asset_id", "currency"];
-  if (type === "transfer" || type === "fx") {
+    return type === "transfer" || type === "buy" || type === "sell"
+      ? ["asset_id"]
+      : ["asset_id", "currency"];
+  if (
+    type === "transfer" ||
+    type === "fx" ||
+    type === "buy" ||
+    type === "sell"
+  ) {
     const index = feeKeys(values).findIndex((key) => target === `fees:${key}`);
     if (index >= 0) return [`fees.${index}.asset_id`, `fees.${index}.currency`];
   }

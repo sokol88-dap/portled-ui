@@ -12,6 +12,7 @@ import type {
   GroupBy,
   Institution,
   Leg,
+  LotHolding,
   Operation,
   OperationDetail,
   OperationType,
@@ -55,6 +56,8 @@ export interface Portfolio {
   statements: BalanceSnapshot[];
   /** What the ledger says of one operation. One that is only in a list was entered by hand, and has no facts here. */
   details: OperationDetail[];
+  /** Lot holdings on the chosen date, by `asset_id`. */
+  lots?: Record<string, LotHolding[]>;
 }
 
 type Totals = Pick<
@@ -926,6 +929,18 @@ export function holds(
   person.answers("GET /portfolio/summary", ({ query }) =>
     summary(portfolio, query),
   );
+  person.answers("GET /lots", ({ query }) => {
+    const all = portfolio.lots?.[query.asset_id ?? ""] ?? [];
+    const items =
+      query.account_id === undefined
+        ? all
+        : all.filter(
+            ({ holder }) =>
+              holder.kind === "account" &&
+              holder.account_id === query.account_id,
+          );
+    return { items, next_cursor: null };
+  });
 }
 
 /** Where the page with this number begins, as the ledger writes a cursor. */

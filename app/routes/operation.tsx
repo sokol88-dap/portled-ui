@@ -95,6 +95,10 @@ function Shown(operation: OperationPage & { operationId: string }) {
       )}
       {operation.lots.length > 0 && (
         <Part name={text("operation.lots")}>
+          {!operation.isVoided &&
+            operation.lots.some(({ basis }) => basis === null) && (
+              <p>{text("operation.lots_open")}</p>
+            )}
           <FactList
             facts={operation.lots.map(({ role, basis, ...lot }) => ({
               ...lot,

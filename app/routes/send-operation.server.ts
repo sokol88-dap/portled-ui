@@ -62,11 +62,13 @@ export async function sendOperation(
     details: (error) =>
       refusalDetails(api, error, {
         currency:
-          "currency" in request
+          "currency" in request && request.type !== "sell"
             ? request.currency
-            : request.type === "fx" && !request.fees?.length
-              ? request.debit.currency
-              : null,
+            : request.type === "buy" && !request.fees?.length
+              ? request.trade_currency
+              : request.type === "fx" && !request.fees?.length
+                ? request.debit.currency
+                : null,
         signal,
       }),
   });

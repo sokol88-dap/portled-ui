@@ -120,7 +120,7 @@ test.each<[string, Partial<Submission>]>([
   ["with a key that isn't one", { key: "1" }],
   ["with a key of two lines", { key: `${KEY}\r\nx: y` }],
   ["that only asks", { values: null, version: null }],
-  ["of a kind that isn't there", { values: { ...VALUES, type: "buy" } }],
+  ["of a kind that isn't there", { values: { ...VALUES, type: "restrict" } }],
   ["without a kind", { values: {} }],
 ])("a submission %s is refused, and nothing is sent", async (_, more) => {
   const { person, visitor } = await someone();
@@ -338,6 +338,54 @@ test.each([
       api
         .requests(person.subject)
         .filter(({ call }) => call === "GET /operations"),
+    ).toEqual([]);
+  },
+);
+
+const LOTS_ASKED = {
+  account_id: ACCOUNT.brokerC,
+  asset_id: ASSET.share,
+  as_of: "2026-10-31",
+  return_to: "/operations/new/sell?on=2026-10-31",
+};
+const lotsPath = (query: Record<string, string>, data = false) =>
+  `/operations/lots${data ? ".data" : ""}?${new URLSearchParams(query)}`;
+
+test("available lots needs a session, and leads to sign in and back", async () => {
+  const path = lotsPath(LOTS_ASKED);
+  const { status, headers } = await new Visitor(server).open(path);
+  expect(status).toBe(302);
+  expect(headers.location).toBe(signInPath(path));
+});
+
+test.each([
+  ["with no account", { ...LOTS_ASKED, account_id: "" }],
+  ["with no asset", { ...LOTS_ASKED, asset_id: "" }],
+  ["with an invalid date", { ...LOTS_ASKED, as_of: "2026-02-30" }],
+])("available lots %s is refused", async (_, query) => {
+  const { person, visitor } = await someone();
+  const { status } = await visitor.open(lotsPath(query, true));
+  expect(status).toBe(400);
+  expect(
+    api.requests(person.subject).filter(({ call }) => call === "GET /lots"),
+  ).toEqual([]);
+});
+
+test.each([
+  [LOTS_ASKED.return_to, LOTS_ASKED.return_to],
+  ["https://elsewhere.example/", "/"],
+  ["//elsewhere.example/", "/"],
+])(
+  "available lots as a page of its own leads to the form, and never away: %s",
+  async (return_to, expected) => {
+    const { person, visitor } = await someone();
+    const { status, headers } = await visitor.open(
+      lotsPath({ ...LOTS_ASKED, return_to }),
+    );
+    expect(status).toBe(302);
+    expect(headers.location).toBe(expected);
+    expect(
+      api.requests(person.subject).filter(({ call }) => call === "GET /lots"),
     ).toEqual([]);
   },
 );

@@ -23,6 +23,9 @@ export const specimen = {
   "fields.asset_heading": "Asset name and identifier rows",
   "fields.transfer_heading": "Transfer with a fee",
   "fields.transfer_fee_refusal": "The fee needs an amount.",
+  "fields.lots_heading": "Lots to draw from",
+  "fields.lots_refusal":
+    "The chosen lots come to more than the whole quantity.",
   "fields.name": "Name of the account",
   "fields.name_hint": "As the bank calls it",
   "fields.name_refused": "Name of another account",

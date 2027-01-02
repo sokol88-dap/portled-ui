@@ -74,7 +74,10 @@ export default function AssetDetail({ loaderData }: Route.ComponentProps) {
             )}
           >
             {text("asset_catalog.edit")}
-          </LinkButton>
+          </LinkButton>{" "}
+          <ViewLink to={href("/assets/:assetId/lots", { assetId })}>
+            {text("asset_catalog.lots")}
+          </ViewLink>
         </div>
       )}
     </Page>
