@@ -1128,3 +1128,83 @@ test("catalog filters send and restore embedded line breaks", async ({
   ]);
   await checkScreen(page);
 });
+
+test("editing an identifier after adding a trailing space preserves a concurrent rename", async ({
+  page,
+  context,
+  api,
+  person,
+}) => {
+  editLedger(api, person);
+  const updated = "Updated elsewhere";
+  const changedIsin = "US0000000009";
+  await open(page, EDIT);
+  await nameField(page).fill(SHARE.name + " ");
+
+  const other = await context.newPage();
+  try {
+    await open(other, EDIT);
+    await nameField(other).fill(updated);
+    await save(other).click();
+    await expect(heading(other)).toHaveText(updated);
+  } finally {
+    await other.close();
+  }
+
+  await row(page, 1).getByLabel(text("asset_catalog.isin")).fill(changedIsin);
+  await save(page).click();
+  await expect(heading(page)).toHaveText(updated);
+  await expect(
+    main(page).getByText(changedIsin, { exact: true }),
+  ).toBeVisible();
+  expect(bodies(api, person, PATCH)).toEqual([
+    { name: updated },
+    { identifiers: [{ scheme: "isin", value: changedIsin }] },
+  ] satisfies AssetChanges[]);
+});
+
+test("primary recovery after a lost registration returns the confirmed asset to the transfer draft", async ({
+  page,
+  api,
+  person,
+}) => {
+  const { mine } = catalog(api, person);
+  await open(page, TRANSFER);
+  await field(page, text("entry.from_account")).selectOption(ACCOUNT.brokerC);
+  await field(page, text("entry.what")).selectOption(ASSET.share);
+  await field(page, text("entry.amount")).fill("6.125");
+  await field(page, text("entry.sent_on")).fill("2026-10-28");
+
+  await link(page, text("asset_catalog.add")).click();
+  await startAsset(page, COIN);
+  const contract = await addIdentifier(page, 1, "contract");
+  await contract.getByLabel(text("asset_catalog.contract")).fill(ADDRESS);
+  await contract.getByLabel(text("asset_catalog.network")).fill("example");
+
+  api.closeAfterRequest(POST);
+  mine.assets.push(COIN);
+  await save(page).click();
+
+  await expect(current(page).getByText(text("form.is_there"))).toBeVisible();
+  await checkScreen(page, { refused: 502 });
+
+  await button(page, text("form.go_back")).click();
+  await expect(page).toHaveURL(TRANSFER);
+  await expect(field(page, text("entry.what"))).toHaveValue(COIN.id);
+  await expect(field(page, text("entry.from_account"))).toHaveValue(
+    ACCOUNT.brokerC,
+  );
+  await expect(field(page, text("entry.amount"))).toHaveValue("6.125");
+  await expect(field(page, text("entry.sent_on"))).toHaveValue("2026-10-28");
+
+  await page.reload();
+  await untilHydrated(page);
+  await expect(field(page, text("entry.what"))).toHaveValue(COIN.id);
+  await expect(field(page, text("entry.from_account"))).toHaveValue(
+    ACCOUNT.brokerC,
+  );
+  await expect(field(page, text("entry.amount"))).toHaveValue("6.125");
+  await expect(field(page, text("entry.sent_on"))).toHaveValue("2026-10-28");
+  expect(bodies(api, person, POST)).toHaveLength(1);
+  expect(bodies(api, person, "POST /operations")).toEqual([]);
+});

@@ -38,6 +38,7 @@ const backFrom = (search: URLSearchParams) =>
 interface Registration {
   version: string;
   named: Asset[];
+  assetId: string | null;
   isThere: boolean | null;
 }
 
@@ -68,15 +69,17 @@ export async function action({ request, url, context }: Route.ActionArgs) {
             : listed.filter(
                 (one) => one.class === asked.class && one.name === asked.name,
               );
-        const exact =
-          asked !== null &&
-          (asked.identifiers?.length ?? 0) > 0 &&
-          named.some((one) => isAssetOf(one, asked));
+        const matched =
+          asked !== null && (asked.identifiers?.length ?? 0) > 0
+            ? named.find((one) => isAssetOf(one, asked))
+            : undefined;
         return {
           version: item.id,
           named,
+          assetId: matched?.id ?? null,
           // The ledger may have canonicalized the requested identifiers. Show its candidates without asserting a match.
-          isThere: exact ? true : named.length === 0 ? false : null,
+          isThere:
+            matched !== undefined ? true : named.length === 0 ? false : null,
         };
       });
     });
@@ -136,6 +139,13 @@ export default function NewAsset({ loaderData }: Route.ComponentProps) {
           there: current
             .filter(({ isThere }) => isThere)
             .map(({ version }) => version),
+          thereTo: Object.fromEntries(
+            current.flatMap(({ version, isThere, assetId }) => {
+              if (!isThere || assetId === null) return [];
+              const to = assetSelectionPath(back, assetId, registration);
+              return to === undefined ? [] : [[version, to] as const];
+            }),
+          ),
           content: current.map(({ version, isThere }, index) => {
             const sent = marked.find(({ id }) => id === version);
             const asked = sent === undefined ? null : newAssetOf(sent.values);
