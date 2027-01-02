@@ -672,6 +672,23 @@ The skills are complete already: they came with the design. This step proves the
 
 **Done when.** `npm run test:browser -- assets-catalog` passes. The identifier edit preserves the concurrent rename, and the primary recovery action returns the confirmed asset to the transfer draft, where the selection and the typed fields survive reload.
 
+### 3.5.3 Buying, selling and lots: findings left open by review
+**Goal.** Links on the lots and asset detail screens meet target-size minimums, lot loading recovers automatically after an interrupted save without stealing focus after a failed reload, and the architecture document and routing skill name the lots helpers.
+
+**Follows.** Step 3.5.1.
+
+**Build.**
+- Style links on `/assets/:assetId/lots` with `min-height: var(--target)` (`display: inline-flex; align-items: center`), wrap multi-node link text so long words break, and add `flex-wrap: wrap` to `.pages`. Render "View lots" on `/assets/:assetId` as a `<LinkButton>` or `min-height: var(--target)` link inside a flex-wrap gap container matching `account.module.css`.
+- Reload lots automatically in `LotRows` when `readOnly` becomes `false` after an interrupted save settles into an editable refusal or unknown state, skipping the fetch when `answer !== null`.
+- Reset `isPressedRef.current` in `loadForSelection` and when `answer !== null && loaded === null` so a failed manual reload does not steal focus on a later account or asset selection change.
+- Add `operation.lots.ts` to `docs/architecture.md` and `app/forms/LotRows.tsx` and `app/routes/operation.lots.ts` to `.agents/skills/writing-routes/SKILL.md`.
+
+**Files.** `app/routes/asset.lots.tsx`, `app/routes/asset.lots.module.css`, `app/routes/assets.detail.tsx`, `app/forms/LotRows.tsx`, `docs/architecture.md`, `.agents/skills/writing-routes/SKILL.md`, `tests/browser/trades.spec.ts`.
+
+**Tests to write first.** In `trades.spec.ts`, assert interactive link heights are at least 44 px at 360 px and at least 24 px at 1280 px on `/assets/:assetId/lots` and `/assets/:assetId`; reload a sell or transfer with a pending mark that settles into a refusal and verify lots load automatically; fail a manual "Show lots for this day" reload with `503`, then change the account or asset select and verify focus stays on the select when automatic loading succeeds. Run `node scripts/check-skills.ts`.
+
+**Done when.** `npm run test:browser -- trades` and `node scripts/check-skills.ts` pass. Links meet target sizes at 360 px and 1280 px, lots load automatically after an interrupted save settles, failed manual reloads do not steal focus on later select changes, and the docs and skills list `operation.lots.ts` and `LotRows.tsx`.
+
 ### 3.6 Blocked units
 **Goal.** What is held but can't be used is known as such.
 

@@ -12,6 +12,7 @@ import { cashIn, cashOut } from "./cash";
 import { fee, taxWithheld } from "./charge";
 import { fx } from "./fx";
 import { dividend, interest } from "./income";
+import { buy, sell } from "./trade";
 import { transfer } from "./transfer";
 
 type OperationRequest = Calls["POST /operations"]["body"];
@@ -63,6 +64,8 @@ export const KINDS: readonly Kind[] = [
   cashOut,
   transfer,
   fx,
+  buy,
+  sell,
   interest,
   dividend,
   fee,

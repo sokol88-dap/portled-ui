@@ -1,0 +1,12 @@
+.words {
+  overflow-wrap: anywhere;
+}
+
+.quiet {
+  color: var(--text-quiet);
+}
+
+.pages {
+  display: flex;
+  gap: var(--space-4);
+}

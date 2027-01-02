@@ -1,5 +1,6 @@
 import type {
   Calls,
+  Page_LotHolding_,
   PortfolioSummary,
   Positions,
   Quote,
@@ -23,6 +24,15 @@ export function positions(
   signal: AbortSignal,
 ): Promise<Positions> {
   return api.read("GET /positions", { query, signal });
+}
+
+/** The asset's units at each holder at the end of a day, by lot and unallocated units. */
+export function lots(
+  api: CallerApi,
+  query: Calls["GET /lots"]["query"],
+  signal: AbortSignal,
+): Promise<Page_LotHolding_> {
+  return api.read("GET /lots", { query, signal });
 }
 
 /** The rates and prices that were recorded, as far as they match. A summary says which of them are in use. */

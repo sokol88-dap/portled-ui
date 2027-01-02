@@ -10,7 +10,7 @@ import {
 import { accounts, assets, institutions, settings } from "../api/catalog";
 import type { CallerApi } from "../api/client";
 import { operations } from "../api/ledger";
-import { positions } from "../api/portfolio";
+import { lots, positions } from "../api/portfolio";
 import { choicesOf } from "./frame";
 import { byName, namesOf } from "./names";
 
@@ -154,4 +154,59 @@ export async function latestOperations(
         quantity: leg?.quantity ?? null,
       };
     });
+}
+
+/** Lots of an asset held at one account on a day, for choosing lots on a sale or transfer. */
+export async function availableLots(
+  api: CallerApi,
+  {
+    accountId,
+    assetId,
+    asOf,
+  }: { accountId: string; assetId: string; asOf: BusinessDate },
+  listed: readonly Currency[],
+  signal: AbortSignal,
+) {
+  const [page, assetList] = await Promise.all([
+    lots(
+      api,
+      {
+        as_of: asOf,
+        asset_id: assetId,
+        account_id: accountId,
+        limit: 200,
+      },
+      signal,
+    ),
+    assets(api, {}, signal),
+  ]);
+  const names = namesOf({
+    accounts: [],
+    institutions: [],
+    assets: assetList,
+    currencies: listed,
+  });
+  const unit = names.unitOf(assetId);
+  const items = page.items.flatMap(({ lot, quantity, attributable_cost }) => {
+    if (lot === null) return [];
+    const costCurrency = lot.cost_currency;
+    return [
+      {
+        id: lot.id,
+        acquiredOn: lot.acquired_on,
+        quantity,
+        costStatus: lot.cost_status,
+        attributableCost: attributable_cost,
+        costCurrency,
+        costMinorUnits:
+          costCurrency === null ? null : names.minorUnitsOf(costCurrency),
+      },
+    ];
+  });
+  return {
+    items,
+    unit: unit.name,
+    minorUnits: unit.minorUnits,
+    hasMore: page.next_cursor !== null,
+  };
 }

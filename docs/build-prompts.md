@@ -782,6 +782,38 @@ Focus:
    - Tests: Use the primary recovery button in a browser regression. Verify the new asset is selected on return and both the selection and the other draft fields survive reload.
 ```
 
+#### 3.5.3 Buying, selling and lots: findings left open by review
+
+```text
+Implement step 3.5.3 (Buying, selling and lots: findings left open by review) from docs/development-plan.md.
+
+Read: docs/architecture.md#source-layout, docs/testing.md#the-browser-layer, and .agents/skills/building-components/SKILL.md.
+
+Skills: building-components, building-forms, writing-routes, writing-tests, writing-docs, verifying-work.
+
+Focus:
+
+1. Important. Interactive links fall below 24 px / 44 px target size (app/routes/asset.lots.tsx:102-200, app/routes/asset.lots.module.css:9-12, app/routes/assets.detail.tsx:67-79).
+   - Repro: At 360 px, "Back to asset", holder/lot links, "First page"/"Next page", and "View lots" beside "Edit asset" render as inline <a> (~20 px desktop / ~23 px at 360 px) without min-height: var(--target); .pages omits flex-wrap: wrap; "Edit asset" and "View lots" are separated by one space.
+   - Expected fix: Style links in asset.lots.module.css with display: inline-flex; align-items: center; min-height: var(--target) (wrapping multi-node text in a span with overflow-wrap: anywhere) and add flex-wrap: wrap to .pages. Render "View lots" in assets.detail.tsx as a <LinkButton> or min-height: var(--target) link in a flex-wrap gap container matching account.module.css.
+   - Tests: Assert link heights >= 44 px at 360 px (and >= 24 px at 1280 px) on /assets/:assetId/lots and /assets/:assetId in tests/browser/trades.spec.ts.
+
+2. Minor. Lots do not load automatically after an interrupted save settles into an editable refusal or unknown state (app/forms/LotRows.tsx:221-232).
+   - Repro: Reload sell/transfer with a pending mark; OpenedForm mounts readOnly so LotRows skips loading; when replay settles into refusal/unknown and readOnly becomes false, LotRows does not fetch GET /lots until manual click.
+   - Expected fix: Include readOnly in useEffect deps and return early in loadForSelection when answer !== null.
+   - Tests: Browser test in tests/browser/trades.spec.ts for reload with a pending mark settling to refusal, verifying lots load automatically.
+
+3. Minor. Failed manual lot reload leaves isPressedRef set and steals focus on a later account/asset change (app/forms/LotRows.tsx:251-285).
+   - Repro: Press "Show lots for this day" while GET /lots returns 503; then change account/asset select; when automatic load succeeds, focus moves out of the select into the lot input/fieldset.
+   - Expected fix: Reset isPressedRef.current = false in loadForSelection and when answer !== null && loaded === null.
+   - Tests: Browser test in tests/browser/trades.spec.ts verifying focus stays on the select after a failed manual reload and select change.
+
+4. Minor. Docs/skills omit operation.lots.ts and LotRows.tsx (docs/architecture.md:44, .agents/skills/writing-routes/SKILL.md:24-25).
+   - Repro: docs/architecture.md and .agents/skills/writing-routes/SKILL.md list operation.held.ts and operation.latest.ts but omit operation.lots.ts and LotRows.tsx.
+   - Expected fix: Add operation.lots.ts to docs/architecture.md:44 and app/forms/LotRows.tsx + app/routes/operation.lots.ts to .agents/skills/writing-routes/SKILL.md:24-25.
+   - Tests: node scripts/check-skills.ts.
+```
+
 #### 3.6 Blocked units
 
 ```text

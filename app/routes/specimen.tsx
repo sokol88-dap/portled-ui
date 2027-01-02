@@ -47,6 +47,7 @@ import type { Timestamp as Moment } from "../dates/timestamp";
 import { AssetFields, AssetIdentifiers } from "../forms/asset-fields";
 import { newAssetFields, withIdentifiers } from "../forms/asset-values";
 import { Bound, nothing, Refusal } from "../forms/form";
+import { LotRowsView } from "../forms/LotRows";
 import { HeldFigures } from "../forms/operations/held-before";
 import { TransferFields } from "../forms/operations/transfer";
 import { SignOutButton } from "../forms/sign-out-button";
@@ -125,6 +126,9 @@ export default function Specimen() {
           <Fields />
           <Section title={caption("fields.transfer_heading")}>
             <TransferExample />
+          </Section>
+          <Section title={caption("fields.lots_heading")}>
+            <LotsExample />
           </Section>
           <CatalogExamples />
           <Messages />
@@ -273,6 +277,67 @@ function TransferExample() {
               ],
               currencies: FRAME.currencies,
               minorUnits: {},
+            }}
+          />
+        </div>
+      )}
+    </Bound>
+  );
+}
+
+function LotsExample() {
+  const [values, change] = useState<Record<string, string>>({
+    "lots.0.lot_id": "0193a6d0-0000-7000-8000-000000000701",
+    "lots.0.quantity": "5",
+  });
+  return (
+    <Bound
+      values={values}
+      change={change}
+      refusalOf={(name) =>
+        name === "lots.0.quantity" ? caption("fields.lots_refusal") : null
+      }
+      readOnly={false}
+    >
+      {(fields) => (
+        <div className={styles.fields}>
+          <LotRowsView
+            {...fields}
+            accountId="current"
+            assetId="asset"
+            loaded={{
+              unit: LONG_NAME,
+              minorUnits: null,
+              hasMore: false,
+              items: [
+                {
+                  id: "0193a6d0-0000-7000-8000-000000000701",
+                  acquiredOn: FIRST,
+                  quantity: amount("5"),
+                  costStatus: "known",
+                  attributableCost: amount("1000.00"),
+                  costCurrency: "USD",
+                  costMinorUnits: 2,
+                },
+                {
+                  id: "0193a6d0-0000-7000-8000-000000000702",
+                  acquiredOn: SENT,
+                  quantity: amount("5"),
+                  costStatus: "unknown",
+                  attributableCost: null,
+                  costCurrency: null,
+                  costMinorUnits: null,
+                },
+                {
+                  id: "0193a6d0-0000-7000-8000-000000000703",
+                  acquiredOn: CHOSEN,
+                  quantity: amount("5"),
+                  costStatus: "partial",
+                  attributableCost: amount("748.15"),
+                  costCurrency: "GEL",
+                  costMinorUnits: 2,
+                },
+              ],
             }}
           />
         </div>
