@@ -154,7 +154,7 @@ test.describe("the chosen date and currency", () => {
     test(`${when} before the page is hydrated, and count`, async ({ page }) => {
       await open(page, "/");
       const scripts = Promise.withResolvers<undefined>();
-      await page.route("**/assets/*.js", async (route) => {
+      await page.route("**/static/*.js", async (route) => {
         await scripts.promise;
         await route.continue();
       });

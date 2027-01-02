@@ -760,6 +760,28 @@ Focus:
 - Whether the chosen lots cover the sale is the API's to say. Don't show a remainder.
 ```
 
+#### 3.5.2 The catalog of assets: findings left open by review
+
+```text
+Implement step 3.5.2 (The catalog of assets: findings left open by review) from docs/development-plan.md.
+
+Read: docs/architecture.md#the-asset-catalog, docs/testing.md#the-browser-layer, and portled-api's docs/api.md#assets.
+
+Skills: building-forms, writing-routes, writing-typescript, writing-tests, verifying-work.
+
+Focus:
+
+1. Critical. A trailing space can overwrite a concurrent asset rename (app/forms/asset-values.ts:272).
+   - Repro: Add a trailing space to "Example Share" in the edit form. Rename the asset to "Updated elsewhere" in another tab, then edit the ISIN and save in the first tab. changedIn compares raw names, and PATCH trims the name afterward. The request sends "Example Share" and overwrites the newer name.
+   - Expected fix: Compare normalized asset names consistently across the draft, the original values and marked versions. Use the same normalization for the submitted name.
+   - Tests: Add a two-tab browser regression that asserts the PATCH contains only identifiers and the asset still has the name "Updated elsewhere".
+
+2. Important. The primary recovery action loses the confirmed asset selection (app/forms/form.tsx:826).
+   - Repro: Open a partially filled transfer with an asset already selected. Register a different asset, lose the registration response, and let the lookup confirm the new asset. Click "It is saved, go back" and reload the transfer. The previous asset remains because the return address lacks the selection token.
+   - Expected fix: Give the confirmed version a return address carrying the matching registered asset and the pending registration token. Use that destination for "It is saved, go back".
+   - Tests: Use the primary recovery button in a browser regression. Verify the new asset is selected on return and both the selection and the other draft fields survive reload.
+```
+
 #### 3.6 Blocked units
 
 ```text

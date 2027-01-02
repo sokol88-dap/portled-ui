@@ -65,6 +65,8 @@ export interface RefusalDetails {
   newer?: { accountId: string; balanceId: string };
   /** What changed while a transfer was being marked received. */
   latestTransfer?: { revision: number; receivedOn: BusinessDate | null };
+  /** An asset that already owns one of the identifiers, and the way to use it in the paused form. */
+  existingAsset?: { assetId: string; useTo?: string };
 }
 
 /** What an `ApiRefused` has. */

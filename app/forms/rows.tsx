@@ -90,7 +90,15 @@ export interface RowsProps<R extends Row, Current> extends Pick<
    * For a page on which a person adds rows: what stands below them to add one that `shown` lacks. The draft keeps each row
    * that was added, and the page has its form also without any row.
    */
-  adding?: (add: (row: R) => void, shown: readonly R[]) => ReactNode;
+  adding?: (
+    add: (row: R, next?: Values) => void,
+    shown: readonly R[],
+    draft: {
+      values: Values;
+      change: Fields["change"];
+      readOnly: boolean;
+    },
+  ) => ReactNode;
   /** What stands after the rows, and a save makes old: `readAt` is another object once it is read anew. */
   after?: ReactNode;
   readAt?: object;
@@ -490,10 +498,10 @@ function OpenedRows<R extends Row, Current>({
   }, [attention]);
 
   /** A row that the list lacks is in the draft from now on, by what it is about. */
-  const add = (row: R) => {
+  const add = (row: R, next = values) => {
     // It sends nothing, so it needs no more than what was rendered.
     if (running !== null) return;
-    draft.change(withTyped(values, row, typedIn(values, row)));
+    draft.change(withTyped(next, row, typedIn(next, row)));
     setAdded(row.key);
   };
   useEffect(() => {
@@ -790,7 +798,12 @@ function OpenedRows<R extends Row, Current>({
               );
             },
           )}
-          {adding?.(add, shown)}
+          {adding?.(add, shown, {
+            values,
+            change: (next, options) =>
+              running === null && draft.change(next, options),
+            readOnly: running !== null,
+          })}
           <div className={styles.actions}>
             {/* Not disabled while it saves, or it would lose the focus. */}
             <Button ref={saveButton} type="submit" primary>

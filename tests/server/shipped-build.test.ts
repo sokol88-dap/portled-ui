@@ -48,7 +48,7 @@ test("the error page has only what the policy allows", async () => {
   );
   expect(sheets).not.toEqual([]);
   for (const path of sheets) {
-    expect(path).toMatch(/^\/assets\//);
+    expect(path).toMatch(/^\/static\//);
     const sheet = await ask(server, { path });
     expect(sheet.status).toBe(200);
     expect(sheet.headers["content-type"]).toContain("text/css");

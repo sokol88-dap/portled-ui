@@ -11,6 +11,10 @@ import { Choice } from "../components/choice";
 import { Page } from "../components/page";
 import { callerContext, viewContext } from "../context";
 import { otherPerson } from "../forms/answer";
+import {
+  AssetRegistration,
+  useAssetRegistration,
+} from "../forms/asset-selection";
 import { feeFieldOrigin, feeKeys } from "../forms/FeeRows";
 import { type Fields, Form } from "../forms/form";
 import { cashIn } from "../forms/operations/cash";
@@ -20,6 +24,7 @@ import { HeldBefore } from "../forms/operations/held-before";
 import {
   incomeFieldOrigin,
   incomeLabels,
+  incomeAssetFields,
   sameIncomeRowCounts,
 } from "../forms/operations/income";
 import {
@@ -229,8 +234,8 @@ function Adding({ person, back, entry, initial }: Shown) {
         };
       }}
       submitLabel={text("form.save")}
+      sameVersion={sameOperation}
       keyed={{
-        sameVersion: sameOperation,
         showVersion: (values) => {
           const { Sentence } = kindIn(values);
           return <Sentence values={values} entry={entry} />;
@@ -250,6 +255,29 @@ function OperationFields({ entry, ...fields }: Fields & { entry: Entry }) {
   const { values, field, change } = fields;
   const kind = kindIn(values);
   const { readOnly } = field("type");
+  const startRegistration = useAssetRegistration({
+    values,
+    change,
+    readOnly,
+    select: (assetId, target, next) => {
+      const names = assetFields(kind.type, next, target);
+      if (
+        names === undefined ||
+        !entry.assets.some(
+          ({ id, isCurrency }) => id === assetId && !isCurrency,
+        )
+      ) {
+        change(next);
+        return;
+      }
+      const [asset, currency] = names;
+      change({
+        ...next,
+        [asset]: assetId,
+        ...(currency !== undefined && { [currency]: "" }),
+      });
+    },
+  });
   return (
     <div data-beside className={styles.room}>
       <div className={styles.columns}>
@@ -265,7 +293,9 @@ function OperationFields({ entry, ...fields }: Fields & { entry: Entry }) {
             readOnly={readOnly}
             options={KINDS.map(({ type, label }) => ({ value: type, label }))}
           />
-          <kind.Fields {...fields} entry={entry} />
+          <AssetRegistration value={startRegistration}>
+            <kind.Fields {...fields} entry={entry} />
+          </AssetRegistration>
         </div>
         <HeldBefore
           accountId={valueOf(values, kind.account)}
@@ -274,4 +304,20 @@ function OperationFields({ entry, ...fields }: Fields & { entry: Entry }) {
       </div>
     </div>
   );
+}
+
+/** An existing control in this kind, and the currency that shares the same select. */
+function assetFields(
+  type: Kind["type"],
+  values: Values,
+  target: string,
+): readonly [string, string?] | undefined {
+  if (target === "asset_id" && type !== "fx")
+    return type === "transfer" ? ["asset_id"] : ["asset_id", "currency"];
+  if (type === "transfer" || type === "fx") {
+    const index = feeKeys(values).findIndex((key) => target === `fees:${key}`);
+    if (index >= 0) return [`fees.${index}.asset_id`, `fees.${index}.currency`];
+  }
+  if (type === "dividend" || type === "interest")
+    return incomeAssetFields(values, target);
 }

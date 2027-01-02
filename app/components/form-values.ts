@@ -18,7 +18,8 @@ export function useAddressValues(
       const control = form.current?.elements.namedItem(name);
       if (
         control instanceof HTMLInputElement ||
-        control instanceof HTMLSelectElement
+        control instanceof HTMLSelectElement ||
+        control instanceof HTMLTextAreaElement
       )
         control.value = value;
     }

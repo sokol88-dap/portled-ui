@@ -4,10 +4,12 @@ import type {
   Account,
   AccountChanges,
   Asset,
-  AssetClassInput,
+  AssetChanges,
+  Calls,
   Institution,
   InstitutionChanges,
   NewAccount,
+  NewAsset,
   NewInstitution,
   PortfolioSummary,
   Settings,
@@ -107,13 +109,35 @@ export function changeInstitution(
   });
 }
 
-/** All of them, or those of one class. */
+/** The caller’s assets that match every filter sent. */
 export function assets(
   api: CallerApi,
-  query: { class?: AssetClassInput },
+  query: Calls["GET /assets"]["query"],
   signal: AbortSignal,
 ): Promise<Asset[]> {
   return api.read("GET /assets", { query, signal });
+}
+
+export function asset(
+  api: CallerApi,
+  asset_id: string,
+  signal: AbortSignal,
+): Promise<Asset> {
+  return api.read("GET /assets/{asset_id}", { path: { asset_id }, signal });
+}
+
+/** The API assigns the ID and canonicalizes each identifier. */
+export function createAsset(api: CallerApi, body: NewAsset): Promise<Asset> {
+  return api.change("POST /assets", { body });
+}
+
+/** When sent, identifiers replace the entire list. */
+export function changeAsset(
+  api: CallerApi,
+  asset_id: string,
+  body: AssetChanges,
+): Promise<Asset> {
+  return api.change("PATCH /assets/{asset_id}", { path: { asset_id }, body });
 }
 
 export function settings(

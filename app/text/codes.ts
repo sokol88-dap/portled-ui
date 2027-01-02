@@ -157,6 +157,11 @@ export const CODES = {
 
 /** From a value to the key of its words, by the name of the contract's enumeration. */
 export const WORDS = {
+  AssetClass: {
+    security: "asset_catalog.security",
+    crypto: "asset_catalog.crypto",
+    fiat: "asset_catalog.fiat",
+  },
   OperationType: {
     cash_in: "operation.cash_in",
     cash_out: "operation.cash_out",
@@ -245,6 +250,7 @@ export const WORDS = {
 
 /** For a value that the table doesn't have. */
 const GENERAL = {
+  AssetClass: "asset_catalog.unknown_class",
   OperationType: "operation.unknown",
   AccountKind: "account.kind_unknown",
   InstitutionType: "institution.type_unknown",

@@ -14,7 +14,7 @@ let asset: string;
 beforeAll(async () => {
   server = await startServer();
   const page = await ask({ path: "/signed-out" });
-  asset = /"(\/assets\/[^"]+\.js)"/.exec(page.body)?.[1] ?? "";
+  asset = /"(\/static\/[^"]+\.js)"/.exec(page.body)?.[1] ?? "";
 });
 
 afterAll(async () => {
@@ -189,7 +189,7 @@ test("an error of the server has every header", async () => {
 });
 
 test("a missing asset and a bad range aren't cached", async () => {
-  const missing = await ask({ path: "/assets/missing.js" });
+  const missing = await ask({ path: "/static/missing.js" });
   const range = await ask({
     path: asset,
     headers: { Range: "bytes=99999999-" },
@@ -202,7 +202,7 @@ test("a missing asset and a bad range aren't cached", async () => {
 });
 
 test("a directory isn't redirected", async () => {
-  const answer = await ask({ path: "/assets" });
+  const answer = await ask({ path: "/static" });
 
   expect(answer.status).toBe(404);
   expectHeaders(answer);

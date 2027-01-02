@@ -182,6 +182,9 @@ export default function Home({ loaderData, matches }: Route.ComponentProps) {
   const remember = useRowInPlace(openedBy);
   return (
     <Page title={text("assets.title")} panel={useOutlet()} openedBy={openedBy}>
+      <p>
+        <ViewLink to={href("/assets")}>{text("asset_catalog.title")}</ViewLink>
+      </p>
       {loaderData === null ? (
         <p>{text("assets.no_day")}</p>
       ) : (

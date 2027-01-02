@@ -5,9 +5,10 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { isRouteErrorResponse } from "react-router";
 
 import { now } from "../dates/timestamp";
-import { queryOf } from "../view/view";
+import { ASSET_REGISTRATION, queryOf, USE_ASSET } from "../view/view";
 import { isKey, newKey } from "./key";
 import {
+  type FieldView,
   inFields,
   readValues,
   readVersions,
@@ -38,7 +39,7 @@ let endings = 0;
 
 /**
  * Which form an address is: the path and the query without `on`, `in` and `return_to`, which say where a person looks
- * from. So another date at the top leaves what was typed where it is.
+ * from, and without the one-time asset selection or its registration token.
  */
 export function formAddress({
   pathname,
@@ -48,7 +49,8 @@ export function formAddress({
   search: string;
 }): string {
   const query = new URLSearchParams(search);
-  for (const name of ["on", "in", "return_to"]) query.delete(name);
+  for (const name of ["on", "in", "return_to", ASSET_REGISTRATION, USE_ASSET])
+    query.delete(name);
   return pathname + queryOf(query);
 }
 
@@ -144,8 +146,8 @@ export interface Draft {
   saved: readonly Version[];
   /** Whether somebody has signed out since the form was opened. It asks each time, because no rendering follows that. */
   hasEnded(): boolean;
-  /** Replaces the whole record at once, so a name that `next` lacks is gone, as when a row is taken out. */
-  change(next: Values): void;
+  /** Replaces the whole record at once and reports whether it was stored. */
+  change(next: Values, options?: { requireStorage?: boolean }): boolean;
   /**
    * Writes a marked version, synchronously: of the values, or of `sent` if a request has other ones, as that of one row
    * does. Only with a `Version` may anything be sent.
@@ -171,6 +173,7 @@ export function useDraft(
   initial: Values,
   lookedUp?: Values,
   keyed = false,
+  fieldView?: FieldView,
 ): Draft {
   const [opening] = useState(
     () => new Opening(`${DRAFT_PREFIX}${person}:${address}`, keyed),
@@ -181,10 +184,10 @@ export function useDraft(
   );
   return {
     ...state,
-    values: inFields(values, state.marked, initial, lookedUp),
+    values: inFields(values, state.marked, initial, lookedUp, fieldView),
     hasEnded: opening.hasEnded,
     change: opening.change,
-    mark: (sent) => opening.mark({ initial, lookedUp }, sent),
+    mark: (sent) => opening.mark({ initial, lookedUp, fieldView }, sent),
     unmark: opening.unmark,
     save: opening.save,
     clear: opening.clear,
@@ -235,19 +238,37 @@ export class Opening {
 
   readonly hasEnded = () => this.#endings !== endings;
 
-  readonly change = (values: Values) => {
+  readonly change: Draft["change"] = (
+    values,
+    { requireStorage = false } = {},
+  ) => {
     const { marked, saved } = this.#state;
     const kept = this.#write({ values, marked, saved });
-    this.#becomes({ values, kept });
+    this.#becomes(requireStorage && !kept ? { kept } : { values, kept });
+    return kept;
   };
 
   readonly mark = (
-    { initial, lookedUp }: { initial: Values; lookedUp: Values | undefined },
+    {
+      initial,
+      lookedUp,
+      fieldView,
+    }: {
+      initial: Values;
+      lookedUp: Values | undefined;
+      fieldView?: FieldView | undefined;
+    },
     sent?: Values,
   ): ReturnType<Draft["mark"]> => {
     if (this.hasEnded()) return "signed_out";
     const { marked: before } = this.#state;
-    const values = inFields(this.#state.values, before, initial, lookedUp);
+    const values = inFields(
+      this.#state.values,
+      before,
+      initial,
+      lookedUp,
+      fieldView,
+    );
     const version = { id: crypto.randomUUID(), values: sent ?? values };
     const marked = [...before, version];
     const kept = this.#write({ values, marked, saved: this.#state.saved });

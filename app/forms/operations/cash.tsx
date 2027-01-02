@@ -12,6 +12,7 @@ import { SelectField } from "../../components/select-field";
 import type { CashInRequest } from "../../contract/api";
 import { isCalendarDate } from "../../dates/business-date";
 import { Text, text } from "../../text/text";
+import { RegisterAsset } from "../asset-selection";
 import type { Fields } from "../form";
 import { toBody, valueOf, type Values } from "../values";
 import type { Entry, Kind } from "./kinds";
@@ -125,6 +126,7 @@ function CashFields({
             ))}
         </optgroup>
       </SelectField>
+      <RegisterAsset target="asset_id" readOnly={currency.readOnly} />
       <AmountField {...field("quantity")} label={text("entry.amount")} />
       <DateField {...field("booked_on")} label={text("entry.day")} />
     </>
