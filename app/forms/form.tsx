@@ -53,6 +53,8 @@ export type ShowCurrent<Current> = (
   marked: readonly Version[],
 ) => {
   there: readonly string[];
+  /** Destination for "It is saved, go back" when a confirmed version carries its own return address. */
+  thereTo?: Readonly<Record<string, string>>;
   content: ReactNode;
   /** An uncertain match can still make an ordinary submission too easy to repeat. */
   needsConfirmation?: (values: Values) => boolean;
@@ -546,14 +548,18 @@ function OpenedForm<Current>({
       ? showCurrent(known.current, known.marked)
       : null;
   /** Whether what stands in the fields is what the ledger has. A version is read as the fields are. */
-  const isThere =
-    known?.marked.some(
-      (version) =>
-        current?.there.includes(version.id) &&
-        sameAsCurrent(
-          inFields(version.values, marked, initial, lookedUp, fieldView),
-        ),
-    ) ?? false;
+  const confirmed = known?.marked.find(
+    (version) =>
+      current?.there.includes(version.id) &&
+      sameAsCurrent(
+        inFields(version.values, marked, initial, lookedUp, fieldView),
+      ),
+  );
+  const isThere = confirmed !== undefined;
+  const confirmedBack =
+    confirmed !== undefined && current?.thereTo !== undefined
+      ? valueOf(current.thereTo, confirmed.id) || back
+      : back;
   const mustConfirm = isThere || current?.needsConfirmation?.(values) === true;
   const saved = marked.find(({ id }) => id === savedBefore?.version);
   /**
@@ -823,7 +829,12 @@ function OpenedForm<Current>({
     return (
       <>
         {isThere && (
-          <Button primary onClick={leave}>
+          <Button
+            primary
+            onClick={() => {
+              leaveFor(confirmedBack);
+            }}
+          >
             {text("form.go_back")}
           </Button>
         )}

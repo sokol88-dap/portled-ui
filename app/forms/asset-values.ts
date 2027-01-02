@@ -5,7 +5,6 @@ import type {
   RegisteredClass,
 } from "../contract/api";
 import {
-  changedIn,
   type FieldView,
   readValues,
   valueOf,
@@ -237,15 +236,20 @@ function sameIdentifierRows(one: string, other: string): boolean {
   return left !== null && right !== null && sameIdentifiers(left, right);
 }
 
+const normalizedName = (value: string) => value.trim();
+
 export const assetFieldView: FieldView = {
   project: assetFieldValues,
   same: (name, one, other) =>
-    one === other || (name === ROWS && sameIdentifierRows(one, other)),
+    one === other ||
+    (name === "name" && normalizedName(one) === normalizedName(other)) ||
+    (name === ROWS && sameIdentifierRows(one, other)),
 };
 
 export function sameAssetEdit(one: Values, other: Values): boolean {
   return (
-    valueOf(one, "name").trim() === valueOf(other, "name").trim() &&
+    normalizedName(valueOf(one, "name")) ===
+      normalizedName(valueOf(other, "name")) &&
     sameIdentifierRows(valueOf(one, ROWS), valueOf(other, ROWS))
   );
 }
@@ -257,7 +261,7 @@ export function newAssetOf(values: Values): NewAsset | null {
   if (identifiers === null) return null;
   return {
     class: assetClass,
-    name: valueOf(values, "name").trim(),
+    name: normalizedName(valueOf(values, "name")),
     identifiers,
   };
 }
@@ -269,7 +273,13 @@ export function assetChangesOf(
   const identifiers = identifiersIn(readRows(valueOf(values, ROWS)));
   const before = identifiersIn(readRows(valueOf(values, BEFORE_ROWS)));
   if (identifiers === null || before === null) return null;
-  const changes = changedIn(values, marked, ["name"]);
+  const name = normalizedName(valueOf(values, "name"));
+  const nameBefore = normalizedName(valueOf(values, "_was.name"));
+  const earlierNames = marked.flatMap((version) => {
+    const sent = normalizedName(valueOf(version.values, "name"));
+    const was = normalizedName(valueOf(version.values, "_was.name"));
+    return sent !== "" && sent !== was ? [sent] : [];
+  });
   const earlier = marked.flatMap((version) => {
     const sent = identifiersIn(readRows(valueOf(version.values, ROWS)));
     const was = identifiersIn(readRows(valueOf(version.values, BEFORE_ROWS)));
@@ -278,7 +288,10 @@ export function assetChangesOf(
       : [];
   });
   return {
-    ...(changes.name !== undefined && { name: changes.name.trim() }),
+    ...(name !== "" &&
+      (name !== nameBefore || earlierNames.some((sent) => sent !== name)) && {
+        name,
+      }),
     ...((!sameIdentifiers(before, identifiers) ||
       earlier.some((list) => !sameIdentifiers(list, identifiers))) && {
       identifiers,
